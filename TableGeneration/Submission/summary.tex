@@ -1,0 +1,24 @@
+\section*{Tied entry on the tree design of ForShor PR 357}
+
+This submission is not new work. It is the policy of ForShor PR 357 by
+MarkNDeaconu, published on 12 December 2026, with one change: the data
+Fourier transform allowance is raised by $10^{-30}$, the smallest step the
+declaration admits. The estimated T count and the qubit count are unchanged,
+so this entry ties PR 357 rather than improving on it. PR 357 was published
+first and ranks ahead of this entry.
+
+Full credit for the design belongs to its authors. It names the same
+PhaseProduct tree entry, commit 8911128, by MarkNDeaconu. That tree chooses
+the recursion separately at each evaluation point of a reversible product.
+The surrounding design follows the public policies of ssenge in ForShor
+PRs 332 and 345: the semiclassical readout, the HRS hybrid comparator with a
+carry flag, the catalytic data and work Fourier transforms, mixed fallback
+synthesis and the signed-product leaf. The four comparator cutoffs are 33
+bits, as in PR 357.
+
+We publish it so that our own entry on the board carries the current best
+known design while we continue to search for a strictly better one. Our
+local estimate reproduces the published row exactly at $n=2048$ and
+$\delta=10^{-2}$: $5314$ qubits and approximately $470.474$ billion expected
+T gates. These are model estimates for the specified circuit and precision,
+not formally verified gate counts.
