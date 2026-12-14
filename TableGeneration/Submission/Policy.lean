@@ -296,22 +296,22 @@ def band3 : ShorLoweringSetup where
 abbrev band4K : ℕ := 3
 
 def band4Pts : List Point :=
-  [Point.frac 0, Point.frac (-2), Point.int (-1), Point.int 1, Point.int 0]
+  [Point.int 0, Point.frac 0, Point.int (-1), Point.int 1, Point.frac (-2)]
 
 def band4Ops : Prog band4K :=
-  [ valid_ops.phaseProduct 2
-  , valid_ops.addScaled 2 1 true 1
-  , valid_ops.addScaled 2 0 false 2
+  [ valid_ops.phaseProduct 0
   , valid_ops.phaseProduct 2
-  , valid_ops.addScaled 2 1 false 0
-  , valid_ops.addScaled 2 0 true 2
+  , valid_ops.addScaled 0 1 true 0
   , valid_ops.addScaled 2 0 false 0
   , valid_ops.phaseProduct 2
   , valid_ops.addScaled 2 1 false 1
   , valid_ops.phaseProduct 2
-  , valid_ops.addScaled 2 1 true 0
-  , valid_ops.addScaled 2 0 true 0
-  , valid_ops.phaseProduct 0
+  , valid_ops.addScaled 2 0 false 0
+  , valid_ops.addScaled 2 0 false 1
+  , valid_ops.phaseProduct 2
+  , valid_ops.addScaled 0 1 false 0
+  , valid_ops.addScaled 2 0 true 2
+  , valid_ops.addScaled 2 1 false 1
   ]
 
 theorem band4Hpts : band4Pts.length = q band4K := rfl
@@ -329,22 +329,22 @@ def band4 : ShorLoweringSetup where
 abbrev band5K : ℕ := 3
 
 def band5Pts : List Point :=
-  [Point.int 0, Point.frac 0, Point.int (-1), Point.int 1, Point.frac (-2)]
+  [Point.frac 0, Point.frac (-2), Point.int (-1), Point.int 1, Point.int 0]
 
 def band5Ops : Prog band5K :=
-  [ valid_ops.phaseProduct 0
+  [ valid_ops.phaseProduct 2
+  , valid_ops.addScaled 2 1 true 1
+  , valid_ops.addScaled 2 0 false 2
   , valid_ops.phaseProduct 2
-  , valid_ops.addScaled 0 1 true 0
-  , valid_ops.addScaled 2 0 false 0
-  , valid_ops.phaseProduct 2
-  , valid_ops.addScaled 2 1 false 1
-  , valid_ops.phaseProduct 2
-  , valid_ops.addScaled 2 0 false 0
-  , valid_ops.addScaled 2 0 false 1
-  , valid_ops.phaseProduct 2
-  , valid_ops.addScaled 0 1 false 0
+  , valid_ops.addScaled 2 1 false 0
   , valid_ops.addScaled 2 0 true 2
+  , valid_ops.addScaled 2 0 false 0
+  , valid_ops.phaseProduct 2
   , valid_ops.addScaled 2 1 false 1
+  , valid_ops.phaseProduct 2
+  , valid_ops.addScaled 2 1 true 0
+  , valid_ops.addScaled 2 0 true 0
+  , valid_ops.phaseProduct 0
   ]
 
 theorem band5Hpts : band5Pts.length = q band5K := rfl
@@ -359,45 +359,12 @@ def band5 : ShorLoweringSetup where
   consumes := by decide +kernel
   returns := by decide +kernel
 
-abbrev band6K : ℕ := 3
+abbrev band6K : ℕ := 5
 
 def band6Pts : List Point :=
-  [Point.frac 0, Point.int 0, Point.int (-1), Point.int 1, Point.int (-2)]
-
-def band6Ops : Prog band6K :=
-  [ valid_ops.phaseProduct 2
-  , valid_ops.phaseProduct 0
-  , valid_ops.addScaled 2 1 true 0
-  , valid_ops.addScaled 0 2 false 0
-  , valid_ops.phaseProduct 0
-  , valid_ops.addScaled 0 1 false 1
-  , valid_ops.phaseProduct 0
-  , valid_ops.addScaled 0 2 false 0
-  , valid_ops.addScaled 0 2 false 1
-  , valid_ops.phaseProduct 0
-  , valid_ops.addScaled 2 1 false 0
-  , valid_ops.addScaled 0 2 true 2
-  , valid_ops.addScaled 0 1 false 1
-  ]
-
-theorem band6Hpts : band6Pts.length = q band6K := rfl
-
-def band6 : ShorLoweringSetup where
-  k := band6K
-  hk := by decide
-  pts := band6Pts
-  hpts := band6Hpts
-  good := goodToomCookPoints_of_distinct band6Hpts (by decide +kernel)
-  ops := band6Ops
-  consumes := by decide +kernel
-  returns := by decide +kernel
-
-abbrev band7K : ℕ := 5
-
-def band7Pts : List Point :=
   [Point.int 0, Point.frac 0, Point.int (-2), Point.int 2, Point.int 1, Point.int (-1), Point.frac 3, Point.frac (-2), Point.frac 2]
 
-def band7Ops : Prog band7K :=
+def band6Ops : Prog band6K :=
   [ valid_ops.phaseProduct 0
   , valid_ops.phaseProduct 4
   , valid_ops.shiftL 2 2
@@ -445,6 +412,101 @@ def band7Ops : Prog band7K :=
   , valid_ops.addScaled 4 2 true 2
   , valid_ops.addScaled 0 1 true 0
   , valid_ops.shiftR 0 1
+  ]
+
+theorem band6Hpts : band6Pts.length = q band6K := rfl
+
+def band6 : ShorLoweringSetup where
+  k := band6K
+  hk := by decide
+  pts := band6Pts
+  hpts := band6Hpts
+  good := goodToomCookPoints_of_distinct band6Hpts (by decide +kernel)
+  ops := band6Ops
+  consumes := by decide +kernel
+  returns := by decide +kernel
+
+abbrev band7K : ℕ := 6
+
+def band7Pts : List Point :=
+  [Point.int 0, Point.frac 0, Point.int 2, Point.int (-2), Point.frac 2, Point.frac (-2), Point.int 1, Point.int (-1), Point.int 3, Point.frac 3, Point.frac (-3)]
+
+def band7Ops : Prog band7K :=
+  [ valid_ops.phaseProduct 0
+  , valid_ops.phaseProduct 5
+  , valid_ops.addScaled 2 4 false 2
+  , valid_ops.addScaled 4 0 true 0
+  , valid_ops.addScaled 0 2 false 2
+  , valid_ops.addScaled 3 5 false 2
+  , valid_ops.addScaled 5 1 true 0
+  , valid_ops.addScaled 1 3 false 2
+  , valid_ops.addScaled 0 1 false 1
+  , valid_ops.phaseProduct 0
+  , valid_ops.addScaled 0 1 true 2
+  , valid_ops.phaseProduct 0
+  , valid_ops.addScaled 0 1 false 1
+  , valid_ops.addScaled 0 4 true 4
+  , valid_ops.addScaled 0 4 false 0
+  , valid_ops.addScaled 1 5 true 4
+  , valid_ops.addScaled 1 5 false 0
+  , valid_ops.addScaled 1 0 false 1
+  , valid_ops.phaseProduct 1
+  , valid_ops.addScaled 1 0 true 2
+  , valid_ops.phaseProduct 1
+  , valid_ops.addScaled 1 0 false 1
+  , valid_ops.addScaled 0 4 false 4
+  , valid_ops.addScaled 0 2 true 2
+  , valid_ops.addScaled 2 0 true 1
+  , valid_ops.shiftL 0 3
+  , valid_ops.addScaled 0 2 false 0
+  , valid_ops.addScaled 2 4 true 0
+  , valid_ops.addScaled 1 5 false 4
+  , valid_ops.addScaled 1 3 true 2
+  , valid_ops.addScaled 3 1 true 1
+  , valid_ops.shiftL 1 3
+  , valid_ops.addScaled 1 3 false 0
+  , valid_ops.addScaled 3 5 true 0
+  , valid_ops.addScaled 2 3 false 0
+  , valid_ops.phaseProduct 2
+  , valid_ops.addScaled 2 3 true 1
+  , valid_ops.phaseProduct 2
+  , valid_ops.addScaled 2 3 false 0
+  , valid_ops.shiftL 0 3
+  , valid_ops.addScaled 0 2 false 0
+  , valid_ops.shiftL 1 3
+  , valid_ops.addScaled 1 3 false 0
+  , valid_ops.addScaled 0 1 false 1
+  , valid_ops.addScaled 0 1 false 0
+  , valid_ops.phaseProduct 0
+  , valid_ops.addScaled 0 5 false 4
+  , valid_ops.addScaled 0 4 true 4
+  , valid_ops.addScaled 0 4 true 6
+  , valid_ops.shiftL 1 2
+  , valid_ops.addScaled 1 0 true 0
+  , valid_ops.addScaled 0 1 true 2
+  , valid_ops.addScaled 1 5 true 6
+  , valid_ops.addScaled 0 1 false 1
+  , valid_ops.phaseProduct 0
+  , valid_ops.addScaled 0 1 true 0
+  , valid_ops.shiftR 0 2
+  , valid_ops.addScaled 1 0 true 1
+  , valid_ops.phaseProduct 1
+  , valid_ops.addScaled 1 0 false 1
+  , valid_ops.addScaled 1 0 false 0
+  , valid_ops.addScaled 0 2 true 0
+  , valid_ops.shiftR 0 3
+  , valid_ops.addScaled 2 4 true 0
+  , valid_ops.addScaled 0 2 true 0
+  , valid_ops.shiftR 0 3
+  , valid_ops.addScaled 2 0 true 1
+  , valid_ops.addScaled 4 0 false 0
+  , valid_ops.addScaled 1 3 true 0
+  , valid_ops.shiftR 1 3
+  , valid_ops.addScaled 3 5 true 0
+  , valid_ops.addScaled 1 3 true 0
+  , valid_ops.shiftR 1 3
+  , valid_ops.addScaled 3 1 true 1
+  , valid_ops.addScaled 5 1 false 0
   ]
 
 theorem band7Hpts : band7Pts.length = q band7K := rfl
@@ -531,7 +593,7 @@ def bands : ShorPolicySubmission where
   widthRule := .exact
 
 def tree : ShorLoweringTree :=
-  .node 0 15 ![.node 1 9 ![.node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 1 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 7 9 ![.node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 1 9 ![.node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 8 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 8 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 8 9 ![.node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 7 9 ![.node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 7 9 ![.node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 8 9 ![.node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 6 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]]]
+  .node 0 15 ![.node 1 9 ![.node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 1 9 ![.node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 4 5 ![.leaf, .leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 5 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 6 9 ![.node 4 5 ![.leaf, .leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 1 9 ![.node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 1 9 ![.node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]]], .node 7 11 ![.node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf]], .node 7 11 ![.node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 2 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf]], .node 8 9 ![.node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 8 9 ![.node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 8 9 ![.node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 4 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 5 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.leaf, .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf]], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf], .node 2 5 ![.node 3 3 ![.leaf, .leaf, .leaf], .node 3 3 ![.leaf, .leaf, .leaf], .leaf, .node 3 3 ![.leaf, .leaf, .leaf], .leaf]], .node 7 11 ![.node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf]], .node 7 11 ![.node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf]], .node 7 11 ![.node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 4 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf], .node 5 5 ![.leaf, .leaf, .leaf, .leaf, .leaf]]]
 
 def policy : ShorTreeSubmission where
   bands := bands
