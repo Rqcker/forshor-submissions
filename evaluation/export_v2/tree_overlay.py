@@ -79,7 +79,6 @@ def _eng():
         sys.path.insert(0, str(fullalg_dir))
     import sto_currency
     import tcost.score as score
-    import tcost.tables as tables
     from forshor_qualtran import cost_conventions
     from l2q_full import policy_peak
     from site_engine import frontier
@@ -88,7 +87,10 @@ def _eng():
         pass
 
     e = Engine()
-    e.tables, e.score, e.cc, e.currency, e.peak, e.frontier = (tables, score, cost_conventions, sto_currency,
+    # The loader's view of the engine's tables, not the engine's module: its `Table.from_json` keeps `frac +-1` (`unit_points.py`),
+    # which `policy_of` below spells as "1/1" or "-1/1". The module's own reader collapses those into `int +-1`, and a table
+    # that consumes `Point.frac (-1)` (accepted by Lean) is then refused at the policy stage.
+    e.tables, e.score, e.cc, e.currency, e.peak, e.frontier = (loaded.tables, score, cost_conventions, sto_currency,
                                                                  policy_peak, frontier)
     return e
 
