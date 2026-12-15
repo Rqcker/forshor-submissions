@@ -27,10 +27,10 @@ EPOCH = "ab1f8887b1b50e56"
 MODEL_PIN = "21e129aeefc0fd1bbb8fa63402f5799af2490788"
 #: The OPERATIONAL pin: the ForShor commit the verifier checkout is provisioned at. It is also the readout
 #: verifier pin (`export_v2/readout_overlay.py` -> VERIFIER_PIN); the two are one checkout and must not diverge.
-OPERATIONAL_PIN = "ef6ae76d97062a3e91202e2aa4d1173ac68892d0"
+OPERATIONAL_PIN = "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2"
 #: `sha256` of `export_v2/readout_overlay.py`, which is the `ruleSha256` every measured row carries and which the
 #: published contract pins as a literal on the publisher side. One byte of drift in that file rejects every readout panel.
-READOUT_RULE_SHA256 = "d766cdf7856f12caf763ae49bf12929bd11a260ca7b105cb3636fc766694e512"
+READOUT_RULE_SHA256 = "88ee5a27a7b4cdcdf2456770453d9c8e45024b57003b61cf173634d00b26b2ab"
 
 
 def operational_pin() -> str:

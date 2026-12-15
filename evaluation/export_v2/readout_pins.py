@@ -51,12 +51,15 @@ RECORDED_READOUT_PAIRS: Dict[Tuple[str, str], str] = {
     ("b5f9485a850a89c046c5c73a21929c4d4a000a2b",
      "ac8417a2e9bdb22fe477d83ef05714c27252cfee575735afef4e101168998af2"):
         "the operational pin before the move to ForShor ef6ae76 (ForShor b5f9485); the measured receipts archived on submission-results",
+    ("ef6ae76d97062a3e91202e2aa4d1173ac68892d0",
+     "d766cdf7856f12caf763ae49bf12929bd11a260ca7b105cb3636fc766694e512"):
+        "operational pin before the ancilla-free arithmetic release; archived evidence only",
 }
 #: The first recorded pin: the only one whose receipts were published with design rule labels older than the current ones.
 FIRST_RECORDED_PIN = "3a2b878c7e6194e182e10ad9bc06dec90e027a06"
 #: The `submission-results` commit the ledger below was read from (every measured receipt archived up to and including
 #: it). A receipt archived under a recorded pair after this snapshot is refused (`RECORDED_ONLY`) until it is appended.
-RECORDED_SNAPSHOT = "cd12b84b3a2f2f29208c8078529e08c67bbbe1bd"
+RECORDED_SNAPSHOT = "a2d62f388d282ea2e7f0213745d0da57b4c642bb"
 #: sha256 of `canonical_json` of every measured readout evidence object archived under a recorded pair
 #: (`origin/submission-results`, `results/policy-submissions/<head>/verification.json`). Append-only, one block per
 #: snapshot read.
@@ -121,6 +124,28 @@ RECORDED_READOUT_EVIDENCE = frozenset({
     # cd12b84: the receipts archived under the b5f9485 pair (verifierPin b5f9485, ruleSha256 ac8417a2): 2 objects
     "766840f53516c7e8448b7da55e0f46242e415dc0211105c19d8a948bc28a90bc",  # a6c11c7e3091
     "9ef118051f263d1f56ee64c8f3d0c298f70dc641f01ec6e237a35655a6fba125",  # e90b15ac5141
+    # a2d62f3: measured receipts at ef6ae76
+    "010d0773633e9c50a8da3a2692e91661b81e26010046d66960b4dfa71f6e2860",  # 5a8035f39bff
+    "046fb35b7abdedc0f4429ebb76247ac5a947d7e2094082fdf25427b33545b5fd",  # 9e05756d86ae
+    "114f7f7cb55c9695483e421d1392f0fb4621e017e345a07220b714830c6b488d",  # ac5e8012913a
+    "489747321eb940f2c52c97195c182d4a2c1abc7788191649e50dae18368a964e",  # 181bc22e0043
+    "4c709931180b8272abff594607667c84d709e306e411adc333f6a20de482c5b2",  # 716f5c620ce8
+    "5e6e305cc71ae714a32be82db3ba8546affb4abffa53b1ed980d74eb743a8b68",  # b23a52ccfc7e
+    "5eaf292d2b476c761da86f9c151f5c691e28dcf80c19f1245c6aa15082723672",  # 0575d97061b2
+    "646bbc7a4490322aeb0f2f33032879301c9fa9d360632851b3e02cda7be8a6f6",  # 1b472b33e47c
+    "68c2af54ff0d72b97fe217e6ba6344baa64c3dcb1de65a845d395f8639c50c23",  # 67efa23b13ee
+    "6938e4238e530f404fa501d4e53e1ebb920aef16bd9660f1a8fcb07a6eaae4bf",  # 7957c3d61d8e
+    "6f21e723a154779f2c448bfd0184de9a4f7c9ecd55d9aa8fbe783f680e91ebe1",  # 021293e25f47, b674aa63896e
+    "7602fa742589f7c9bbb60bd46d0475a8c40fc96fadc75e02b64c64a713dadef6",  # c15914f4a9da
+    "77b5e8bdab1e872efc3268bfd5c5bc1ff71311d4355969bd327c04c3626b0d9a",  # 69369649e421
+    "82f5477baea0d0e1684c0667baf365cc33f7849676a96cfc832b61658b04a53e",  # 191c1b377576
+    "98904d88ef4ffe8a405f75dddb27e519dcf664ad45959144545ca88537415d48",  # b889b62a29e5
+    "c015e11754c2839e925534ffe0a628b089fa0e9cf49be84fa8703c1626c9eec4",  # f728dcbe71e0
+    "d88a72c93a738a11d0cf2f1a9aa9834920637ba0e7b8fc8eb1551eaec2407dda",  # e036a1e19f57
+    "eb30dc5ce9146149dc34ccee7986f1af725fad04bf7aac61f4cf243cfb640b1d",  # 02f1327c7c76
+    "efa19ed151c472c3d5cc1e92056faa172ff892d826e466e1747f5f8923c0f0d2",  # d6c41b856607
+    "f010347deaf0fc17ba992756de456a6304d52e198865ed172bd2382d3beaa4d9",  # 927883f40279
+    "f07041f54c9e8e5788716ceeecd970bb22cd7eabd44189baaa28616e46069e2c",  # 12562be11e75
 })
 #: The refusal for evidence that binds neither the current verifier nor a recorded one (the standing message).
 NOT_BOUND = "the qualified readout evidence does not bind this source and this verifier"

@@ -84,6 +84,7 @@ def test_a_b20_policy_driver_print_binds_through_the_intake(cell, template, tmp_
     for name, module in list(sys.modules.items()):
         if name.endswith("policy_source") and hasattr(module, "shave_boards"):
             monkeypatch.setattr(module, "shave_boards", lambda: frozenset({"pp", "full"}))
+            monkeypatch.setattr(module, "plain_shave_only", lambda: False)  # exercise the wider research menu
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(doc))
     source = _policy_source(template, driver, synthesis, readout)
     policy_source.validate(source)
@@ -153,6 +154,7 @@ def test_the_tree_driver_cells_on_the_real_route(monkeypatch):
     from scripts.ci import policy_source as ps
     from tree_route import verify
     monkeypatch.setattr(ps, "shave_boards", lambda: frozenset({"pp", "full", "ptp"}))   # an offering pin
+    monkeypatch.setattr(ps, "plain_shave_only", lambda: False)  # exercise the wider research menu
     for cell in ("T-20j", "T-20jm", "T-20jb"):
         ps.validate(_tree_source(TREE_SRC[cell]))                              # the gate takes the tree driver (B20)
     with pytest.raises(ValueError, match="R:aqft-stacked"):                    # Lean: aqft_not_stacked (T-20js, rc 1)

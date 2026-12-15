@@ -235,7 +235,86 @@ OVERFLOW_SELECTOR = re.compile(r"(?<![\w'])submittedOverflow(?![\w'])")
 #: theorems that label an AF row's Q (`evaluation/export_v2/shave_provider.PROOF_LABELS` names which). An entry is added in the
 #: pin move that ships them, never before: the workbench commits (forshor-af `de7f4444f`: `shave_ir` for `pp`/`full`;
 #: `02f8da29a`: the P-AF9 module) are not upstream yet.
-SHAVE_PINS = {}
+SHAVE_PINS = {
+    "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2": {   # ForShor #102; only plain band policies have a matching site reader.
+        "boards": ["pp", "full", "ptp"],
+        "plainOnly": True,
+        "theorems": [
+            "Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits",
+            "Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits",
+            "Shor.PTP.AF.shaved_qubits",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5SemiclassicalPeak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreePeak2048",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5TreeSemiclassicalPeak2048",
+            "Shor.AF.Quotient.quotientPeak2048",
+            "Shor.AF.Quotient.quotientTreePeak2048",
+            "Hybrid.AFProvider.afPeak2048_shaved",
+            "Shor.IR.HRSHybrid.ShaveCert.afFlagPeak2048_shaved",
+            "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagPeak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afCutPeak2048_shaved",
+            "Shor.IR.HRSHybrid.ShaveCert.afCutHybrid_coherent_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeCutPeak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeCutHybrid_coherent_peak2048",
+            "Shor.AF.j5_coherent_kick",
+            "Shor.AF.j5_semiclassical_kick",
+            "Shor.AF.hybrid_coherent_kick",
+            "Shor.AF.hybrid_measured_kick",
+            "Shor.AF.j5_tree_coherent_kick",
+            "Shor.AF.j5_tree_semiclassical_kick",
+            "Shor.AF.tree_hybrid_coherent_kick",
+            "Shor.AF.tree_hybrid_measured_kick",
+            "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_measured_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afCutHybrid_measured",
+            "Shor.IR.HRSHybrid.ShaveCert.afCutHybrid_coherent",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_measured_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeCutHybrid_measured",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeCutHybrid_coherent",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct",
+            "Shor.AF.Quotient.quotientSemiclassicalCorrect",
+            "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_correct_printed",
+            "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct_printed",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_correct_printed",
+            "Shor.IR.HRSHybrid.ShaveCert.afCutHybrid_coherent_printed",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeCutHybrid_coherent_printed",
+            "Shor.AF.Quotient.quotientTreeSemiclassicalCorrect",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_correct",
+            "Shor.PTP.AF.shaved_card",
+            "Shor.PTP.AF.PTPKick.ptpKick_peak",
+            "Shor.PTP.AF.PTPKick.ptpKick_run",
+            "Shor.PTP.AF.PTPKick.ptpKick_ket",
+            "Shor.PTP.AF.PTPKick.ptpKick_diag",
+            "Hybrid.J5Aqft.j5AqftR_measured",
+            "Hybrid.J5Aqft.j5AqftR_coherent",
+            "Hybrid.J5Aqft.j5AqftR_runPeak2048",
+            "Hybrid.J5Aqft.j5AqftR_runPeak2048_oneQubit",
+            "Shor.AF.Quotient.quotientSemiclassicalKickCorrect",
+            "Shor.AF.Quotient.quotientTreeSemiclassicalKickCorrect",
+            "Shor.AF.Quotient.quotientSemiclassicalKickPeak2048",
+            "Shor.AF.Quotient.quotientTreeSemiclassicalKickPeak2048",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed",
+            "Shor.PhaseProductLowerer.ReferenceAF.j5TreeSemiclassical_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_peak2048_printed",
+        ],
+    },
+}
 PTP_NAMESPACE = 'PTPPolicySubmission'
 _OVERFLOW_TYPE = rf':[ \t]*{_SHOR}OverflowMode[ \t]*:=[ \t]*(?:\.|{_SHOR}OverflowMode\.)'
 # A tree declares it in `namespace TreePolicySubmission` (ForShor `TreePolicyMainShared`: `ofTreeShaved`, the
@@ -277,6 +356,21 @@ def shave_boards():
     """The boards on which the pinned ForShor offers `.shave` (`SHAVE_PINS`): an empty set until the pin ships the lowerer."""
     entry = SHAVE_PINS.get(pinned_forshor_ref())
     return frozenset(entry.get('boards', ())) if isinstance(entry, dict) else frozenset()
+
+
+def plain_shave_only():
+    return SHAVE_PINS.get(pinned_forshor_ref(), {}).get('plainOnly', False)
+
+
+def check_shave_release(text):
+    """Apply the live release subset after the lowerer's compatibility checks."""
+    if not plain_shave_only():
+        return
+    other = re.search(r"(?<![\w'])(?:submitted(?!Overflow\b)\w+|slicedAdd|phaseProductEntry|TreePolicySubmission|negation)(?![\w'])", text)
+    if other:
+        raise ValueError(f'{SHAVE_REFUSAL}: the current verifier offers only plain banded PhaseProduct '
+                         f'and PhaseTripleProduct policies with internal borrowing; remove {other[0]} or '
+                         'submittedOverflow (R:shave-pending)')
 #: What an ancilla-free PhaseProduct is not priced beside, by name (`R:shave-<key>`). `selectiveKick` is refused for good (its
 #: shell re-implements the arithmetic the shaved lowering rewrites); the others are not offered yet.
 SHAVE_BESIDE = {
@@ -1775,6 +1869,7 @@ def check_overflow_selector(text):
     if OVERFLOW_NAME in consumed_grow:
         return None
     _shave_beside(text, number)
+    check_shave_release(text)
     return 'shave'
 
 

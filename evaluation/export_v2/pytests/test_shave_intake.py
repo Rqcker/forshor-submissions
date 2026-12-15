@@ -47,8 +47,10 @@ def test_the_request_takes_an_af_row_canonicalised_and_without_the_grow_ir_recor
     request.check_shave_request(None, forshor={"verified": True}, sliced={"x": 1}, negation=None)   # any other row: unchanged
 
 
-def test_the_intake_refuses_the_route_by_name_until_the_pin_ships_it():
+def test_the_intake_refuses_the_route_by_name_until_the_pin_ships_it(monkeypatch):
     import intake_v2
+    import scripts.ci.policy_source as ps
+    monkeypatch.setattr(ps, "pinned_forshor_ref", lambda: "ef6ae76d97062a3e91202e2aa4d1173ac68892d0")   # a pin with no SHAVE_PINS entry
     src = ("import ForShor.ShorVerification.Framework.Policy\nimport ForShor.ShorVerification.Framework.OverflowMode\n"
            "namespace PolicySubmission\n\ndef submittedOverflow : Shor.OverflowMode := .shave\n\nend PolicySubmission\n")
     with pytest.raises(intake_v2.Refused, match="R:shave-pending"):
