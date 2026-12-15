@@ -64,7 +64,7 @@ snapshot visible. GitHub job summaries distinguish rejection, supersession,
 verification reuse, successful publication and an already-published result.
 
 **Repeated policies.** A policy is identified by its digest (mode and bands; comments, formatting and `summary.tex` do not change it). When the archive
-already holds that digest, `evaluation/archive_policy.py` applies `DUPLICATE_RULES`: by default the **same participant** (same GitHub login, case-insensitive)
+already holds that digest, `evaluation/archive_policy.py` applies `DUPLICATE_RULES`. PhaseTripleProduct also has a board-specific check before the archive write: across all participants, the same priced program is refused, including reordered commuting scaled additions with the same exact width ladder. A checkpoint, shift, negation or register dependency preserves order. A different synthesis or arithmetic choice is not a duplicate solely because it shares a table; a score tie alone is never enough. For the general rule, by default the **same participant** (same GitHub login, case-insensitive)
 is refused with stage `duplicate`, no row, and a pull-request comment naming the first submission, while **another participant** is published normally and the
 repeat is only identified (the `duplicates` of the archive result in `publication-result.json`, and a `duplicate-policy:` line in the publish log). To refuse
 other participants as well, set `DUPLICATE_RULES["other_participant"] = "refuse"`. Your own copies first go through `plan_readout_variant`: the same

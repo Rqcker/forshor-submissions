@@ -535,6 +535,53 @@ def ptp(source=SOURCE, **kw):
     return v
 
 
+def ptp_program(source, ops):
+    from export_v2.canon import policy_digest
+    band = {'threshold': 128, 'k': 5, 'mode': 'PhaseTripleProduct', 'point_order': ['0', 'inf'], 'operations': ops}
+    policy = {'name': source[:3], 'mode': 'PhaseTripleProduct', 'bands': [band]}
+    return {**ptp(source), 'mode': policy['mode'], 'policy': policy, 'digest': policy_digest(policy)}
+
+
+FIRST_PAIR = [['addScaled', 0, 4, 1, 0], ['addScaled', 0, 4, -1, 6]]
+SECOND_PAIR = [['addScaled', 0, 2, 1, 0], ['addScaled', 0, 2, -1, 3]]
+
+
+@pytest.mark.parametrize('reverse', [True, False])
+@pytest.mark.parametrize('login', ['other', 'TESTER'])
+def test_ptp_exact_and_commuting_repeats_are_refused_before_archive(tmp_path, reverse, login):
+    checkout = plain(tmp_path)
+    first = ptp_program(SOURCE, FIRST_PAIR + SECOND_PAIR)
+    second = ptp_program(SOURCE2, SECOND_PAIR + FIRST_PAIR if reverse else FIRST_PAIR + SECOND_PAIR)
+    put(checkout, first)
+    assert not put(checkout, first, published_ids={HEAD})
+    before = (checkout / ap.INDEX_PATH).read_bytes()
+    with pytest.raises(ap.DuplicatePolicy) as error:
+        put(checkout, second, head=HEAD2, source=SOURCE2, login=login, published_ids={HEAD})
+    assert error.value.duplicate_of['policyId'] == HEAD
+    assert error.value.duplicate_of['sameParticipant'] == (login == 'TESTER')
+    assert before == (checkout / ap.INDEX_PATH).read_bytes()
+    assert not (checkout / ap.DIR / HEAD2).exists()
+
+
+def test_ptp_orphan_retry_and_alternative_prices(tmp_path):
+    checkout = plain(tmp_path)
+    first = ptp_program(SOURCE, FIRST_PAIR + SECOND_PAIR)
+    second = ptp_program(SOURCE2, SECOND_PAIR + FIRST_PAIR)
+    put(checkout, first)
+    put(checkout, second, head=HEAD2, source=SOURCE2, login='other', published_ids=set())
+    with pytest.raises(ap.DuplicatePolicy):
+        put(checkout, second, head=HEAD2, source=SOURCE2, login='other', published_ids={HEAD})
+    assert put(checkout, ptp_program(SOURCE3, SECOND_PAIR + FIRST_PAIR), head=HEAD3, source=SOURCE3,
+               login='other', published_ids={HEAD}, adder='sliced')
+
+
+def test_ptp_order_is_preserved_across_dependencies_and_checkpoints():
+    change = ['addScaled', 1, 0, 1, 0]
+    for barrier in [change, ['phaseProduct', 0], ['shiftL', 0, 1], ['negate', 0]]:
+        assert list(ap._ptp_trace(FIRST_PAIR + [barrier])) != list(ap._ptp_trace([barrier] + FIRST_PAIR))
+    assert list(ap._ptp_trace(FIRST_PAIR)) != list(ap._ptp_trace(SECOND_PAIR))
+
+
 def test_the_explicit_default_of_every_axis_is_the_omitted_default(tmp_path):
     # Fails if write_policy writes `readout`, `boards`, `primitive`, `tKind` or `design` for a submission that
     # asked for none of them: every row already on `submission-results` was written by this path (git blob 650b2416,

@@ -288,9 +288,10 @@ class DuplicatePolicy(ArchiveRefused):
 
     def __init__(self, duplicate_of: Dict[str, Any], source: str = "the archive's duplicate rules"):
         who = "you" if duplicate_of["sameParticipant"] else "another participant"
-        super().__init__(f"{who} already submitted this exact policy as pull request #{duplicate_of['pull']} (commit {duplicate_of['policyId'][:7]}, "
+        comparison = "an equivalent PhaseTripleProduct program" if source == PTP_REPEAT else "this exact policy"
+        super().__init__(f"{who} already submitted {comparison} as pull request #{duplicate_of['pull']} (commit {duplicate_of['policyId'][:7]}, "
                          f"{str(duplicate_of['createdAt'])[:10]}); each policy can be published once"
-                         + (" per participant" if duplicate_of["sameParticipant"] else "")
+                         + (" per participant" if duplicate_of["sameParticipant"] and source != PTP_REPEAT else "")
                          + f" (refused by {source})")
         self.duplicate_of = duplicate_of
         self.source = source
@@ -340,6 +341,82 @@ def read_index(checkout: Path) -> Dict[str, Any]:
 
 def policy_ids(checkout: Path) -> List[str]:
     return [p["policy_id"] for p in read_index(checkout)["policies"]]
+
+
+PTP_REPEAT = "the PhaseTripleProduct program rule"
+
+
+def _ptp_trace(operations):
+    """Group commuting additions by dependency depth, preserving every other operation as a barrier.
+
+    Adding fixed multiples to the same destination commutes if neither source
+    changes. A read of an earlier destination or a write to an earlier source
+    must stay ordered. Never move a gate across a phase checkpoint or a shift.
+    """
+    from export_v2.point_rule import op_of
+
+    layers = []
+    reads, writes = {}, {}
+    for raw in operations:
+        op = op_of(raw)
+        if op[0] != 'addScaled' or op[1] == op[2]:
+            yield from (sorted(layer) for layer in layers)
+            yield op
+            layers.clear()
+            reads.clear()
+            writes.clear()
+            continue
+        dst, src = op[1:3]
+        level = max(writes.get(src, 0), reads.get(dst, 0))
+        if level == len(layers):
+            layers.append([])
+        layers[level].append(op)
+        reads[src] = max(reads.get(src, 0), level + 1)
+        writes[dst] = max(writes.get(dst, 0), level + 1)
+    yield from (sorted(layer) for layer in layers)
+
+
+def _ptp_program(policy):
+    from export_v2.canon import sha256_hex
+
+    bands = [{**band, 'operations': list(_ptp_trace(band['operations']))} for band in policy['bands']]
+    return sha256_hex(bands)
+
+
+def _check_ptp_repeat(checkout, index, verification, kind, head, login, published_ids, retired_ids, shave_digest):
+    """Compare against the live archive before writing, including on retry of an orphaned archive entry."""
+    from export_v2 import canon, point_rule
+
+    if published_ids is not None and head in published_ids:
+        return  # the existing published head is handled by the idempotency check
+    policy = verification['policy']
+    program = None
+    for prior in index['policies']:
+        prior_id = prior['policy_id']
+        if (prior_id == head or prior['board'] != 'ptp' or prior['mode'] != verification['mode']
+                or prior_id in (retired_ids or ()) or (published_ids is not None and prior_id not in published_ids)
+                or entry_kind(prior) != kind):
+            continue
+        same = (prior['digest'] == verification['digest'] or
+                (shave_digest is not None and prior.get(SHAVE_DIGEST_KEY) == shave_digest))
+        if not same and shave_digest is None:
+            if not HEAD.fullmatch(prior_id):
+                raise ArchiveRefused('invalid PhaseTripleProduct archive id')
+            saved = json.loads((checkout / DIR / prior_id / 'policy.json').read_bytes())['policy']
+            if canon.policy_digest(saved) != prior['digest']:
+                raise ArchiveRefused('PhaseTripleProduct archive does not match its index')
+            if program is None:
+                program = _ptp_program(policy)
+            # Intermediate widths can change when additions commute. A different
+            # exact ladder is a distinct implementation even with the same trace.
+            same = (_ptp_program(saved) == program and point_rule.exact_ladder(saved, 2048)
+                    == point_rule.exact_ladder(policy, 2048))
+        if same:
+            source = prior['source']
+            owner = source.get('github_login') or ''
+            raise DuplicatePolicy({'policyId': prior_id, 'login': owner, 'pull': source.get('pr_number'),
+                                   'createdAt': source.get('created_at'), 'sameParticipant': owner.lower() == login.lower()},
+                                  PTP_REPEAT)
 
 
 def find_duplicates(index: Dict[str, Any], *, digest: str, mode: str, login: str, head_sha: str,
@@ -1021,6 +1098,8 @@ def write_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, he
         kind["overflow"] = overflow
     index = read_index(checkout)
     old = next((p for p in index["policies"] if p["policy_id"] == head_sha), None)
+    if entry['board'] == 'ptp' and (old is None or published_ids is not None):
+        _check_ptp_repeat(checkout, index, v, kind, head_sha, login, published_ids, retired_ids, shave_digest)
     if old is not None:
         if old["sha256"] != entry["sha256"] or old["digest"] != entry["digest"] or old.get("summarySha256") != entry.get("summarySha256"):
             raise ArchiveRefused(f"{head_sha} is already archived with a different policy")
