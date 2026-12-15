@@ -72,6 +72,42 @@ def test_batched_triple_leaves_match_iteration_and_decline_irregular_inputs():
     assert counter._ptp_leaf(env, signed.body) is None
 
 
+@pytest.mark.parametrize('alias_first', [False, True])
+@pytest.mark.parametrize('overlap', ['x', 'y'])
+def test_same_width_calls_with_different_wire_aliases_do_not_share_counts(alias_first, overlap):
+    from export_v2 import shave_ir
+
+    ir = shave_ir._ir()
+    doc = ir.parse_doc(json.loads(_raw('Plain'))['shave_ptp_ir'])
+    counter = shave_ir.Counter_(doc)
+    leaf = doc.template('shave_ptp_leaf_sss')
+    widths = dict.fromkeys(leaf.wParams, 3)
+    regs = shave_ir._canon_regs(ir, [4, 4, 4], False)
+    aliased = dict(regs, z=regs[overlap])
+    call = ('call', leaf.name, tuple(('var', w) for w in leaf.wParams),
+            tuple(('var', a) for a in leaf.aParams), tuple(('var', r) for r in leaf.rParams))
+    results = []
+    for inputs in ((aliased, regs) if alias_first else (regs, aliased)):
+        env = ir._Env(widths, {}, inputs, leaf.table)
+        literal = counter.node(env, leaf.body)
+        assert counter.node(env, call) == literal
+        results.append(literal)
+    assert results[0] != results[1]
+    # The same overlap on fresh wires should reuse one of those two keys.
+    renamed = {name: ir.ExtReg(tuple(w + 100 for w in reg.active)) for name, reg in aliased.items()}
+    assert counter.node(ir._Env(widths, {}, renamed, leaf.table), call) == results[0 if alias_first else 1]
+    assert len(counter.memo) == 2
+
+
+def test_reserve_aliases_have_distinct_shapes():
+    from export_v2 import shave_ir
+
+    reg = shave_ir._ir().ExtReg
+    assert shave_ir._wire_aliases([reg((4,), (5,)), reg((6,))]) == ()
+    assert shave_ir._wire_aliases([reg((4,), (5,)), reg((5,))]) == ((2, 1),)
+    assert shave_ir._wire_aliases([reg((4,), (5,)), reg((4,))]) == ((2, 0),)
+
+
 def _real(eng, cell, monkeypatch, qr):
     import intake_v2
     from scripts.ci import policy_source  # noqa: F401  (loaded before it is patched)

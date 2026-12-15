@@ -873,6 +873,25 @@ def _uniform_ptp_leaf(body):
     return True
 
 
+def _wire_aliases(registers):
+    """Repeated positions, independent of the physical names of the qubits.
+
+    Register lengths fix the boundaries of the active and reserve slices. A
+    bijective renaming preserves every equality used by the resource counter.
+    """
+    first = {}
+    aliases = []
+    position = 0
+    for reg in registers:
+        for segment in (reg.active, reg.reserve):
+            for wire in segment:
+                previous = first.setdefault(wire, position)
+                if previous != position:
+                    aliases.append((position, previous))
+                position += 1
+    return tuple(aliases)
+
+
 class Counter_:
     """Gate count of an IR template call by evaluating its control flow (no gate list is built): ir_v1's `Instantiator` for
     widths, registers and guards, ir_v1's own `_build` and `lowgate_resources` per op. Angles are never evaluated."""
@@ -951,7 +970,9 @@ class Counter_:
             rv = [inst.r(env, x) for x in n[4]]
             if (len(wv), len(n[3]), len(rv)) != (len(t.wParams), len(t.aParams), len(t.rParams)):
                 _refuse(f"a call of {n[1]} has the wrong arity")
-            key = (n[1], tuple(wv), tuple((len(r.active), len(r.reserve)) for r in rv))
+            # A controlled phase simplifies when both operands name the same wire.
+            shape = tuple((len(r.active), len(r.reserve)) for r in rv)
+            key = (n[1], tuple(wv), shape, _wire_aliases(rv))
             if key not in self.memo:
                 callee = ir_v1._Env(dict(zip(t.wParams, wv)), {}, dict(zip(t.rParams, rv)), t.table)
                 batched = self._ptp_leaf(callee, t.body) if n[1].startswith('shave_ptp_leaf_') else None
