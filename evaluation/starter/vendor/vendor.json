@@ -9,6 +9,9 @@
   {"source": "evaluation/export_v2/full_run_design.py", "dest": "export_v2/full_run_design.py"},
   {"source": "evaluation/export_v2/qft_overlay.py", "dest": "export_v2/qft_overlay.py"},
   {"source": "evaluation/export_v2/pp_provider.py", "dest": "export_v2/pp_provider.py"},
+  {"source": "evaluation/export_v2/shave_law.py", "dest": "export_v2/shave_law.py"},
+  {"source": "evaluation/export_v2/shave_provider.py", "dest": "export_v2/shave_provider.py"},
+  {"source": "docs/references/windowed-reference.json", "dest": "references/windowed-reference.json"},
   {"source": "evaluation/export_v2/readout_overlay.py", "dest": "export_v2/readout_overlay.py"},
   {"source": "evaluation/export_v2/readout_qft_overlay.py", "dest": "export_v2/readout_qft_overlay.py"},
   {"source": "evaluation/export_v2/phase_overlay.py", "dest": "export_v2/phase_overlay.py"},
@@ -34,6 +37,10 @@
   {"source": "scripts/ci/policy_source.py", "dest": "scripts/ci/policy_source.py"}
  ],
  "extracts": [
+  {"source": "evaluation/export_v2/tree_overlay.py", "dest": "export_v2/tree_overlay.py",
+   "doc": "Engine loader and gate accounting shared with plain internal-borrow arithmetic.",
+   "header": ["from __future__ import annotations", "import sys", "from collections import Counter", "from functools import lru_cache", "from . import engine as _engine"],
+   "names": ["_eng", "_full", "_qft_own", "_bloq_counts"]},
   {"source": "evaluation/intake_v2.py", "dest": "harness/intake_v2.py",
    "doc": "Definitions copied verbatim from hosted intake (`evaluation/intake_v2.py`): the ones the readout rule and the pack's measured pricing call. Building, the policy check and publication are not part of the pack.",
    "header": ["from __future__ import annotations", "import sys", "from pathlib import Path", "from typing import Any, Callable, Dict, List, Optional"],

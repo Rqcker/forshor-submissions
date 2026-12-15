@@ -1,5 +1,19 @@
 # Submission format (strict)
 
+## Ancilla-free products
+
+Use `--ancilla-free` with `starter.py price` and `starter.py template` for one banded PhaseProduct or PhaseTripleProduct policy at 2,048 bits and δ = 0.01. This is a Lean choice, not a key in the table JSON. The template imports `ForShor.ShorVerification.Framework.OverflowMode` and includes the following declaration before the namespace closes:
+
+```lean
+def submittedOverflow : Shor.OverflowMode := .shave
+```
+
+The product borrows bits inside its input registers and restores them. The plain two-register product uses 4,096 logical qubits; the three-register product uses at most 6,144. These are board figures. A stricter Toffoli convention charges one additional qubit, or three additional T gates per in-place Toffoli at the original width. The full order-finding estimate includes workspace outside the product.
+
+Start from `templates/ancilla-free-phase-product.Policy.lean` or `templates/ancilla-free-phase-triple-product.Policy.lean`. Omit `submittedOverflow` for the default. A downloaded table alone does not preserve this choice. The new option does not add `slicedAdd`. Use `./forshor check` in the submission repository for the trusted verifier. `R:shave-pending` means its current revision does not offer the choice. A local estimate is not a verified entry. The fixed windowed comparison has no ranked submission format.
+
+## General format
+
 A submission to the ForShor Challenge is a **full policy**: Toom-Cook tables together with the width thresholds that
 choose among them. A bare table, or a set of tables without thresholds, is not a submission. A policy that breaks a
 rule below is refused before it is priced. `python starter.py price` applies the site's intake rules (1 to 3). The

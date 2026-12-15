@@ -493,7 +493,39 @@ def lean_input(path: Path) -> Dict[str, Any]:
                       for b in P.to_json()["bands"]]}
 
 
-def template(path: Path, lib: Optional[str] = None, forshor: Optional[Path] = None, sliced_add: bool = False) -> str:
+def ancilla_free_provider(policy):
+    from export_v2.shave_provider import ShavedProvider, ShavedPTPProvider
+    try:
+        xc.to_l2q(policy)
+        return ShavedProvider(policy) if policy.mode == tt.PAIR else ShavedPTPProvider(policy)
+    except (TypeError, ValueError) as error:
+        raise StarterError(f"cannot lower this policy without overflow wires: {error}") from error
+
+
+def ancilla_free_price(path: Path, n: int, delta: float, full: bool) -> dict:
+    """The plain banded route. Local estimates do not carry hosted proof records."""
+    if n != N or delta != DEFAULT_DELTA:
+        raise StarterError("ancilla-free pricing requires n = 2048 and delta = 0.01")
+    policy = submission_policy(path)
+    provider = ancilla_free_provider(policy)
+    pair = policy.mode == tt.PAIR
+    single = provider.price_pp(n, delta) if pair else provider.price_ptp(n, delta)
+
+    def row(board, qubits, cost, strict):
+        return {"board": board, "qubits": qubits, "qubitsStrict": qubits + 1,
+                "upperBound": board == "ptp", "T": cost, "tStrict": strict, "score": qubits * cost}
+
+    rows = [row("pp" if pair else "ptp", single["qubits"], single[provider.currency]["T"], single["tStrict"])]
+    if pair and full:
+        run = provider.coherent(delta)
+        rows.append(row("full", run["qubits_peak"], run["T"], run["T"] + 3 * run["inPlaceToffoli"]))
+    return {"schema": "forshor-starter.ancilla-free/1", "overflow": "shave", "mode": policy.mode,
+            "n": n, "delta": delta, "canonicalDigest": provider.canonical_digest, "rows": rows,
+            "trust": "Local Python estimate for the plain method. Not a Lean check, an accepted entry or a rank."}
+
+
+def template(path: Path, lib: Optional[str] = None, forshor: Optional[Path] = None, sliced_add: bool = False,
+             *, ancilla_free: bool = False) -> str:
     """The submission file for a policy. `sliced_add` (opt-in; only the `template` command passes True) appends the
     bit-sliced adder declaration to a PhaseProduct file, so a NEW submission defaults to pricing every shifted add as one
     adder of width `w2 - sh`; delete the declaration to price them the legacy way. A programmatic call without it is
@@ -502,7 +534,16 @@ def template(path: Path, lib: Optional[str] = None, forshor: Optional[Path] = No
     policy = submission_policy(path)
     try:
         name = ptt.library_of(forshor) if forshor else (lib or ptt.DEFAULT_LIB)
-        return ptt.template_text(policy, name, sliced_add=sliced_add)
+        if not ancilla_free:
+            return ptt.template_text(policy, name, sliced_add=sliced_add)
+        ancilla_free_provider(policy)  # reject unsupported point sets before writing a file
+        namespace = "PolicySubmission" if policy.mode == tt.PAIR else "PTPPolicySubmission"
+        source = ptt.template_text(policy, name, sliced_add=False)
+        end = f"end {namespace}"
+        if not source.rstrip().endswith(end):
+            raise StarterError("unexpected template namespace")
+        return (f"import {name}.ShorVerification.Framework.OverflowMode\n" + source.rstrip().removesuffix(end)
+                + "def submittedOverflow : Shor.OverflowMode := .shave\n\n" + end + "\n")
     except ptt.TemplateError as e:
         raise StarterError(f"cannot write a ForShor policy: {e}")
 
@@ -601,6 +642,14 @@ def show_measured(r: Dict[str, Any]) -> None:
 
 
 def show(r: Dict[str, Any]) -> None:
+    if r.get("schema") == "forshor-starter.ancilla-free/1":
+        print(f"Ancilla-free {r['mode']} · n = {r['n']}, delta = {r['delta']}")
+        for row in r["rows"]:
+            relation = "<=" if row["upperBound"] else "="
+            print(f"  {row['board']}: Q {relation} {_f(row['qubits'])}, T = {_t(row['T'])}, Q x T = {row['score']:.6e}")
+            print(f"    strict: Q {relation} {_f(row['qubitsStrict'])} or {_t(row['tStrict'])} T at the original width")
+        print(r["trust"])
+        return
     if r.get("route") == "semiclassical":
         return show_measured(r)
     print(f"{r['input']}: n = {r['n']}, delta = {r['delta']}")
@@ -737,6 +786,9 @@ def main(argv=None) -> int:
     a3 = sub.add_parser("template", help="a PP policy as the submission file Policy.lean (ForShor's PolicyTemplate format)")
     a3.add_argument("policy", type=Path)
     a3.add_argument("--out")
+    for command in (a1, a3):
+        command.add_argument("--ancilla-free", action="store_true",
+                             help="use plain internal borrowing (.shave) for one banded PP or PTP policy")
     g3 = a3.add_mutually_exclusive_group()
     g3.add_argument("--lib", choices=("ForShor",), help="ForShor's Lean library name (ForShor; the only one at the pinned commit)")
     g3.add_argument("--forshor", type=Path, help="your ForShor checkout; the library name is read off it")
@@ -753,7 +805,8 @@ def main(argv=None) -> int:
         if a.cmd == "price":
             if not 16 <= a.n <= 1 << 15:
                 raise StarterError("n must be in [16, 32768]")
-            r = price(a.policy, a.n, a.delta, full=not a.no_full)
+            pricing = ancilla_free_price if a.ancilla_free else price
+            r = pricing(a.policy, a.n, a.delta, full=not a.no_full)
             show(r)
             if a.json:
                 _emit(r, a.json)
@@ -769,7 +822,7 @@ def main(argv=None) -> int:
                 _emit(r, a.json)
             return 0 if r.get("conversion_agrees", True) else 1
         elif a.cmd == "template":
-            _emit(template(a.policy, a.lib, a.forshor, sliced_add=True), a.out)
+            _emit(template(a.policy, a.lib, a.forshor, sliced_add=True, ancilla_free=a.ancilla_free), a.out)
         elif a.cmd == "lean-input":
             _emit(lean_input(a.policy), a.out)
         elif a.cmd == "examples":
