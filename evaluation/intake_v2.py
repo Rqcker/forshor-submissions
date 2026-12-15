@@ -2712,6 +2712,9 @@ def _verify_submission(policy_doc, lean_policy, summary, login, url, token, tree
         # against the coherent single-run cost, and a primitive export's phase sites are not that circuit.
         forshor = None
         log(f"  bound the compiled {primitive['primitive']} primitive on the {primitive['board']} board (local qualification only)")
+    elif lean_policy is not None and overflow_declared(lean_policy) == "shave":
+        # policy_from_lean checked the internal-borrow IR. There is no grow-mode IR to price.
+        forshor = None
     elif printed is not None and str(printed.get("schema", "")).startswith("forshor.ptp-"):
         log("  ForShor kernel-checked the PhaseTripleProduct policy (it has no IR, so the row carries no ForShor record)")
         forshor = None
@@ -2842,8 +2845,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         refuse_awaiting_proofs(provider, v["printed"])
     printed = v.get("printed") if provider is None else provider.export_view(v["printed"])
     # shave begin -- an ancilla-free document is re-bound to its verified source (the gate refuses it by name until the pin ships the lowerer)
-    if isinstance(v, dict) and isinstance(v.get("leanSource"), str):
-        check_overflow_binding(printed if provider is None else v["printed"], overflow_declared(v["leanSource"]))
+    overflow = overflow_declared(v["leanSource"]) if isinstance(v.get("leanSource"), str) else None
+    check_overflow_binding(printed if provider is None else v["printed"], overflow)
     # shave end
     # A qualified measured document THIS RUN's trusted verifier produced is priced on the measured path below
     # (`qualified_in_run`, set only by `run_intake`, which just ran the verifier itself).
@@ -3176,7 +3179,13 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
             raise Refused("forshor", f"{COMPARATOR_PUBLICATION_REFUSAL}: {request.HYBRID_NEEDS_CURRENT_READOUT}")
         comparator = json.loads(json.dumps(bound.evidence["selection"]))
     forshor = None
-    if readout is not None:
+    price_provider = provider
+    if overflow == "shave" and provider is None:
+        # Rebuild the band provider from this receipt, independently of the tree route.
+        price_provider = shave_document(eng, printed, board, v["leanSource"])
+        if policy_digest(normalise(price_provider.policy.to_json())) != digest:
+            raise Refused("forshor", "R:shave-binding: the printed bands do not match the verified policy")
+    elif readout is not None:
         # A measured proof claims no coherent IR agreement: `forshor_record` prices the document's own IR against the
         # coherent single-run cost, and a measured export's IR is the readout round. `_build_request` refuses a request
         # that carries both.
@@ -3205,7 +3214,7 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     archive = archive_commit or (archive_view()[1] if archive_view else _published_archive_commit(url, token))
     accepted_now = archive_view or (lambda: (sorted(set(state_of().get("submissionIds", [])) | {head_sha}), archive))
 
-    via = {} if provider is None else {"provider": provider}   # the tree's PhaseProduct provider, where a policy's own is
+    via = {} if price_provider is None else {"provider": price_provider}
 
     def price(primitive_from: Optional[str] = None) -> Dict[str, Any]:
         # `primitive_from` is the earlier archived copy of this policy that this one is a variant of, as the archive
@@ -3570,7 +3579,7 @@ def _run_args(a, ap, verification_path):
     if a.archive and a.publish_from is not None:
         def archive_write(v, *, readout="coherent", primitive=None, design=None, comparator=None, synthesis=None,
                           full_primitive=None, aqft=None, route=None, adder=None, leaf=None, check=None, pp_entry=None,
-                          negation=None, steps=None):      # freeing:archive-axes
+                          negation=None, steps=None, overflow=None, shave_digest=None):      # freeing:archive-axes
             # The result kind is the CALLER's: `publish_verification` is the only thing that has checked the compiled
             # document, so it says which result is being archived and this closure only carries it through. The
             # defaults are `archive_policy`'s own (`KIND_DEFAULT`), so a caller that names no axis still writes the
@@ -3597,6 +3606,7 @@ def _run_args(a, ap, verification_path):
                                       **({"negation": negation} if negation is not None else {}),
                                       **({"steps": steps} if steps is not None else {}),
                                       # freeing:archive-axes end
+                                      **({"overflow": overflow, "shave_digest": shave_digest} if overflow is not None else {}),
                                       **({"check": check} if check is not None else {}),
                                       **({"pp_entry": pp_entry, "retired_ids": set(state.get("retiredSubmissionIds", []))}
                                          if pp_entry is not None else {}))

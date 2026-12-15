@@ -81,6 +81,40 @@ def publish(v, tmp_path, name="p", **kw):
                                           log=lambda s: None, **kw)
 
 
+@pytest.mark.slow
+def test_shaved_starter_reaches_the_archive_and_publisher(publisher, monkeypatch, tmp_path):
+    """Replay the public PP starter print from Actions run 49579479494 through both CLI jobs."""
+    import archive_policy
+    import publish_v2
+
+    recorded = json.loads(gzip.decompress((DATA / "shave/starter_pp_183ae1c.json.gz").read_bytes()))
+    source = tmp_path / "Policy.lean"
+    source.write_text(recorded["source"])
+    monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **kw: recorded["document"])
+    monkeypatch.setattr(evidence, "run_mirror", lambda *a, **kw: {"record": {"verdict": "accepted"}})
+    args = ["--login", "tester", "--workdir", str(tmp_path)]
+    assert intake_v2.main(args + ["--lean-policy", str(source), "--tree", str(tmp_path),
+                                  "--forshor-tree", str(tmp_path), "--no-publish"]) == 0
+    head = "a" * 40
+    monkeypatch.setenv("GH_TOKEN", "test-only")
+    monkeypatch.setattr(archive_policy, "github_source", lambda *a: source.read_text())
+    monkeypatch.setattr(archive_policy, "github_summary", lambda *a: None)
+    monkeypatch.setattr(publish_v2, "_archive_view", lambda path: ([head], "c" * 40))
+    archived = {}
+
+    def archive(path, v, **kwargs):
+        archived.update(kwargs)
+        return {"added": True, "path": str(path), "commit": "c" * 40}
+
+    monkeypatch.setattr(archive_policy, "archive_policy", archive)
+    assert intake_v2.main(args + ["--publish-from", str(tmp_path / "verification.json"), "--archive", str(tmp_path),
+                                  "--publisher-url", "http://x", "--pull", "7", "--head-sha", head, "--run-id", "1"]) == 0
+    payload, = publisher.sent
+    assert archived["overflow"] == payload["archive"]["overflow"] == "shave"
+    assert archived["shave_digest"] == payload["archive"]["shaveCanonicalDigest"]
+    assert {p["board"]: p["row"]["qubits"] for p in payload["priced"]} == {"pp": 4096, "full": 12893}
+
+
 # ---------------------------------------------------------------- what is now ACCEPTED
 
 @pytest.mark.slow
