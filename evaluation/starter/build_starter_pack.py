@@ -387,6 +387,10 @@ def main() -> int:
     (pack / "examples" / "starting_pp.Policy.lean").write_text(run("template", "examples/starting_pp.policy.json").stdout)
     (pack / "examples" / "starting_ptp.Policy.lean").write_text(run("template", "examples/starting_ptp.policy.json").stdout)
     write_ptp_template(pack, gen)
+    # Use only the pack's public starting tables, never the competition archive.
+    for mode, name in (("pp", "phase-product"), ("ptp", "phase-triple-product")):
+        example = run("template", f"examples/starting_{mode}.policy.json", "--ancilla-free").stdout
+        (pack / "templates" / f"ancilla-free-{name}.Policy.lean").write_text(example)
     for name, policy in (("pp_policy", "templates/pp_policy.json"), ("ptp_policy", "templates/ptp_policy.json")):
         (pack / "templates" / f"{name}.lean-input.json").write_text(run("lean-input", policy).stdout)
     run("examples", "--write-expected")

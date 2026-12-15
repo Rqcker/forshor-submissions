@@ -1333,3 +1333,97 @@ def test_a_design_beside_the_full_board_primitive_is_a_variant_of_the_entry_that
         assert of_put(held, readout="coherent", pp_entry=HEAD, **kw) is True, name
         entry = entry_of(held, HEAD2)
         assert (entry["boards"], entry["fullPrimitive"], entry[ap.PP_ENTRY_KEY]) == (["full"], B2, HEAD), name
+
+# ---------------------------------------------------------------------------------------------- the overflow axis (shave)
+
+SHAVE_DIGEST = "5a" * 32
+SHAVE_KW = {"overflow": "shave", "shave_digest": SHAVE_DIGEST}
+
+
+def test_the_overflow_axis_is_an_extension_axis_that_reprices_every_board():
+    # Fails if the axis joins KIND_DEFAULT (every archived entry's kind would change) or stops re-pricing both boards.
+    assert "overflow" not in ap.KIND_DEFAULT and ap.KIND_DEFAULT_EXT["overflow"] is None
+    assert ap.axis_board("overflow") == "all"
+    assert ap.variant_boards("pp", {**ap.KIND_DEFAULT, "overflow": "shave"}, ap.KIND_DEFAULT) == ["pp", "full"]
+    assert ap.order_finding_axes({**ap.KIND_DEFAULT, "overflow": "shave"}) == []
+    assert ap.entry_kind({"digest": "d"}) == ap.KIND_DEFAULT, "an entry written before the axis reads as it always did"
+
+
+def test_a_shave_entry_records_the_axis_and_its_point_program(tmp_path):
+    checkout = plain(tmp_path)
+    assert put(checkout, **SHAVE_KW) is True
+    entry = entry_of(checkout, HEAD)
+    assert entry["overflow"] == "shave" and entry[ap.SHAVE_DIGEST_KEY] == SHAVE_DIGEST
+    assert sorted(entry["boards"]) == ["full", "pp"]
+    assert "adder" not in entry and "negation" not in entry
+    assert ap.entry_kind(entry)["overflow"] == "shave"
+
+
+def test_a_grow_row_and_a_shave_row_of_one_policy_are_two_prices_and_a_repeat_is_refused(tmp_path):
+    checkout = plain(tmp_path)
+    put(checkout)
+    assert put(checkout, verification(SOURCE2, created="2026-11-09T10:00:00Z"), head=HEAD2, source=SOURCE2, **SHAVE_KW) is True
+    with pytest.raises(ap.DuplicatePolicy):
+        put(checkout, verification(SOURCE3, created="2026-11-10T10:00:00Z"), head=HEAD3, source=SOURCE3, **SHAVE_KW)
+
+
+def test_shave_entries_of_one_point_program_are_one_result_whatever_their_ops(tmp_path):
+    # C §4.1: the AF circuit is a function of the points alone, so another digest with the same point program is a repeat.
+    checkout = plain(tmp_path)
+    put(checkout, **SHAVE_KW)
+    other = verification(SOURCE2, digest="e" * 16, created="2026-11-09T10:00:00Z")
+    with pytest.raises(ap.DuplicatePolicy):
+        put(checkout, other, head=HEAD2, source=SOURCE2, **SHAVE_KW)
+    assert put(checkout, other, head=HEAD2, source=SOURCE2, overflow="shave", shave_digest="6b" * 32) is True
+
+
+def test_a_shave_entry_never_records_a_canonicalised_option(tmp_path):
+    checkout = plain(tmp_path)
+    for kw in ({"adder": "sliced"}, {"negation": "scratch"}):
+        with pytest.raises(ap.ArchiveRefused, match="canonicalises"):
+            put(checkout, **SHAVE_KW, **kw)
+    with pytest.raises(ap.ArchiveRefused, match="point program"):
+        put(checkout, overflow="shave")
+    with pytest.raises(ap.ArchiveRefused, match="unknown overflow"):
+        put(checkout, overflow="grow", shave_digest=SHAVE_DIGEST)
+    with pytest.raises(ap.ArchiveRefused, match="R:shave-tree"):
+        put(checkout, {**verification(), "board": "tree"}, **SHAVE_KW)
+    with pytest.raises(ap.ArchiveRefused, match="ancilla-free entry"):
+        ap.check_entry({"overflow": "shave"})
+
+
+def test_the_pp_input_rule_compares_the_overflow_axis(tmp_path):
+    # C §4.2: an AF order-finding design may not name a grow PhaseProduct entry, nor a grow design an AF one.
+    assert ap.pp_row_differences({**ap.KIND_DEFAULT}, {**ap.KIND_DEFAULT, "overflow": "shave"}) == ["overflow"]
+    assert ap.pp_row_differences({**ap.KIND_DEFAULT, "overflow": "shave"}, {**ap.KIND_DEFAULT, "overflow": None}) == ["overflow"]
+    assert ap.pp_row_differences({**ap.KIND_DEFAULT}, {**ap.KIND_DEFAULT}) == []
+    grow = plain(tmp_path, "grow")
+    put(grow)
+    with pytest.raises(ap.PPInputRefused, match=r"R:pp-input-kind") as refused:
+        of_put(grow, pp_entry=HEAD, **SHAVE_KW)
+    assert "overflow" in str(refused.value)
+    shaved = plain(tmp_path, "shaved")
+    put(shaved, **SHAVE_KW)
+    with pytest.raises(ap.PPInputRefused, match=r"R:pp-input-kind"):
+        of_put(shaved, pp_entry=HEAD)
+    assert of_put(shaved, pp_entry=HEAD, **SHAVE_KW) is True
+    entry = entry_of(shaved, HEAD2)
+    assert entry["boards"] == ["full"] and entry["overflow"] == "shave" and entry[ap.PP_ENTRY_KEY] == HEAD
+
+
+def test_the_request_names_the_axis():
+    axes = ap.axes_of_request({"archive": {"overflow": "shave", ap.SHAVE_DIGEST_KEY: SHAVE_DIGEST}})
+    assert (axes["overflow"], axes["shave_digest"]) == ("shave", SHAVE_DIGEST)
+    assert "overflow" not in ap.axes_of_request({"archive": {}})
+
+
+def test_a_ptp_shave_entry_is_its_own_boards_result(tmp_path):
+    # The ancilla-free PhaseTripleProduct: an entry of the ptp board, beside the plain entry of the same policy.
+    checkout = plain(tmp_path)
+    ptp = lambda src, created: {**verification(src, created=created), "board": "ptp", "mode": "PhaseTripleProduct"}
+    put(checkout, ptp(SOURCE, "2026-11-08T10:00:00Z"))
+    assert put(checkout, ptp(SOURCE2, "2026-11-09T10:00:00Z"), head=HEAD2, source=SOURCE2, **SHAVE_KW) is True
+    entry = entry_of(checkout, HEAD2)
+    assert (entry["boards"], entry["overflow"]) == (["ptp"], "shave")
+    with pytest.raises(ap.DuplicatePolicy):
+        put(checkout, ptp(SOURCE3, "2026-11-10T10:00:00Z"), head=HEAD3, source=SOURCE3, **SHAVE_KW)

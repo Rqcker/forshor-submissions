@@ -209,8 +209,8 @@ class FrozenTables(unittest.TestCase):
         self.assertEqual(ap.entry_kind({}), ap.KIND_DEFAULT)
         self.assertEqual(ap.entry_kind({"adder": "sliced", "board": "pp"}), {**ap.KIND_DEFAULT, "adder": "sliced"})
         self.assertEqual(ap.entry_kind({"negation": "scratch"}), {**ap.KIND_DEFAULT, "negation": "scratch"})
-        self.assertEqual(ap.AXIS_BOARD_EXT, {"negation": "all", "steps": "full"})      # freeing:steps (the three tables above are untouched)
-        self.assertEqual(ap.KIND_DEFAULT_EXT, {"negation": None, "steps": None})
+        self.assertEqual(ap.AXIS_BOARD_EXT, {"negation": "all", "steps": "full", "overflow": "all"})      # freeing:steps, shave (the three tables above are untouched)
+        self.assertEqual(ap.KIND_DEFAULT_EXT, {"negation": None, "steps": None, "overflow": None})
         self.assertEqual(ap.entry_kind({"steps": {"step2": {"backend": "catalytic", "max_error": "75e-5"}}}),
                          {**ap.KIND_DEFAULT, "steps": {"step2": {"backend": "catalytic", "max_error": "75e-5"}}})
         self.assertEqual(ap.axis_board("negation"), "all")

@@ -82,7 +82,7 @@ def load(directory: Optional[Path], declared: Optional[str]) -> Optional[Dict[st
 def check_parent(bundle: Dict[str, Any], *, digest: str, mode: str, route: str,
                  kind: Optional[Dict[str, Any]] = None) -> None:
     """The entry is on the PhaseProduct board and holds this very policy, priced alike on the PhaseProduct-row axes
-    `kind` names (`intake_v2.pp_row_kind`: the adder, the leaf, the full-board and the standalone primitive), as the
+    `kind` names (`intake_v2.pp_row_kind`: the adder, the leaf, the full-board and the standalone primitive, the overflow mode), as the
     publish job's `archive_policy.check_pp_input` compares them. Raises `PPInputRefused`."""
     import archive_policy
     entry = bundle["entry"]
@@ -101,8 +101,8 @@ def check_parent(bundle: Dict[str, Any], *, digest: str, mode: str, route: str,
     differ = archive_policy.pp_row_differences(archive_policy.entry_kind(entry), kind) if kind is not None else []
     if differ:
         raise PPInputRefused(f"phaseProductEntry names {short}, which is priced differently on {differ}; an order-finding "
-                             "submission takes the PhaseProduct entry as it is and declares the same adder, leaf and "
-                             "primitive (R:pp-input-kind)")
+                             "submission takes the PhaseProduct entry as it is and declares the same adder, leaf, "
+                             "primitive and overflow mode (R:pp-input-kind)")
 
 
 def reusable_envelope(bundle: Dict[str, Any], policy_json: Dict[str, Any], model: Dict[str, Any],

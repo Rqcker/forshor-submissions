@@ -1,0 +1,2 @@
+9509de3da352cf36f3bf4b895fa3f5600cd0fda66fdbd65fdc3c13f878c0117a  T-20jk (lane B's delivered print: lanes/Bpy/b20fit/T-20jk.json byte for byte, B's SHA256SUMS; B20fit-on-G20 68e49b70, ShaveMenuPilot.run T-20jk 2048)
+1665308bdc427d236156444f93c95375570bdc016ca6b4b531c9408f9fec86ba  T-20jk-153413a0 (lane Bpy's print of B20fit 153413a0, superseded; the JSON line of lanes/Bpy/b20print/T20jk_B20fit.check.log: lanes/B/dl20/chk/GF.lean sha 4fcd8365444ab8e6 unedited + MenuPilot.run "T-20jk", qBraid wb-frozen-DL19)

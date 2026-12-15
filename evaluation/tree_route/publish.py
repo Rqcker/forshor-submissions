@@ -136,3 +136,63 @@ def check_record(v: Dict[str, Any], *, model: Dict[str, Any], store) -> Dict[str
     problems = check_axioms(axioms, required)
     need(not problems, "axioms", "the record's axiom report does not hold: " + "; ".join(problems))
     return {"raw": raw, "policy": policy, "mirror": evidence, "proof": proof, "widths": widths, "fullQubits": full}
+
+
+# shave begin -- the ancilla-free tree (COMPAT A5)
+SHAVE_TREE_SCHEMA = "forshor.shave-tree/v1"
+SHAVE_PALETTE_REFUSAL = ("R:shave-tree-palette: a tree's ancilla-free document prints no `board_tables` (what the kernel "
+                         "checked of the palette), so its bands carry no palette evidence for this epoch; it is not published")
+
+
+def check_shave_record(v: Dict[str, Any], *, model: Dict[str, Any], store, need_palette: bool = True) -> Dict[str, Any]:
+    """Re-derive what an ancilla-free tree's verification record claims, or raise `TreeRefused`: the printed document is the
+    digest's tree, the mirror and the board rules hold, the bands are the tree's, and the document re-binds to its record and
+    prices to the record's figures (`verify.shave_tree_priced`, delta 1e-2 only). With `need_palette`, the document's
+    `board_tables` and the bands' policy-check evidence are required too. Returns `{"raw", "policy", "mirror", "provider",
+    "prices"}`."""
+    import json as _json
+    from . import verify as _verify
+
+    def need(condition, stage, detail):
+        if not condition:
+            raise TreeRefused(stage, detail)
+
+    need(isinstance(v, dict) and v.get("schema") == VERIFICATION_SCHEMA and v.get("route") == "tree"
+         and v.get("route_variant") == "shave", "format", "not an ancilla-free tree verification record")
+    need(v.get("status") == "success", "format", f"the record's verdict is {v.get('status')!r}, not success")
+    printed = v.get("printed")
+    need(isinstance(printed, dict) and printed.get("schema") == SHAVE_TREE_SCHEMA and isinstance(printed.get("raw"), dict),
+         "format", "the record has no printed ancilla-free tree document")
+    raw = printed["raw"]
+    need(digest_of(raw) == v.get("digest"), "format", "the record's printed tree does not match its digest")
+    checked = mirror.check_raw(raw)
+    need(checked["admissible"], "mirror", f"the Python mirror refuses the printed tree: {checked.get('problems')}")
+    board = v.get("board")
+    try:
+        boards.check(raw, board)
+    except (boards.BoardRefused, KeyError) as refusal:
+        raise TreeRefused("board", str(refusal)) from None
+    policy = policy_json_of(raw)
+    need(v.get("policy") == policy, "format", "the record's bands are not the printed tree's")
+    source = v.get("leanSource")
+    need(isinstance(source, str), "format", "the record has no Lean source")
+    from scripts.ci import policy_source
+    try:
+        provider, priced = _verify.shave_tree_priced(printed, board, policy_source.declared_leaf(source))
+    except _verify.Stop as stop:
+        raise TreeRefused("shave", stop.detail if hasattr(stop, "detail") else str(stop)) from None
+    prices = _json.loads(_json.dumps(priced["prices"]))
+    need((v.get("shave") or {}).get("prices") == prices, "shave",
+         "the record's ancilla-free prices are not the ones its document binds to (delta 1e-2 only)")
+    evidence = None
+    if need_palette:
+        need("board_tables" in printed, "palette", SHAVE_PALETTE_REFUSAL)
+        evidence, why = store.stomirror(policy, model, "pp")
+        need(evidence is not None, "mirror", f"the bands carry no accepted policy-check evidence for this epoch: {why}")
+        # COMPAT A5: the kernel block of a shave tree's palette binds the printed circuit (no widths module is built)
+        kernel = (((v.get("envelope") or {}).get("record") or {}).get("kernel"))
+        need(kernel is None or kernel.get("widthsModuleSha256") == _verify.shave_palette_binding(printed), "palette",
+             "the palette's kernel record binds another circuit than the printed shave tree's")
+    return {"raw": raw, "policy": policy, "mirror": evidence, "provider": provider, "prices": prices}
+# shave end
+

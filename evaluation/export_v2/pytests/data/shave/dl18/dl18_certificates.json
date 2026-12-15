@@ -1,0 +1,1673 @@
+{
+ "cells": {
+  "F-1": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "ec70324bac1a400b25382d82e62bb7de1040576afab309511386e505e614deab",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-13": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the run with banded AF QFTs (approximate Ross-Selinger families); the run's theorem (J5's, the kick form's or the quotient board's) covers the exact-QFT circuit only, and Hybrid.QftBand.bandedQFT_error : ShaveQftBandStmt bounds each banded QFT (qft_band); no theorem composes them yet",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {
+       "data": {
+        "backend": "ross_selinger",
+        "max_error": "25e-5",
+        "target": "approximate"
+       },
+       "scratch": {
+        "backend": "ross_selinger",
+        "max_error": "25e-5",
+        "target": "approximate"
+       },
+       "work": {
+        "backend": "ross_selinger",
+        "max_error": "25e-5",
+        "target": "approximate"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the exact-QFT circuit's (theorem_plain); no peak theorem covers the banded QFTs yet",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "684689e1fedd8944b7557485538af6a175a2f1f7be18bf691aa6c3baf762168d",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-2": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "d896a1324c8717a3c30be7f8cd632f0acd72f5604b2d9a298c2654cb1c142caa",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-3": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "c599c01f356916aba247bfe8a1b19555aa767987c7677b5d65c3b802b94df4e7",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-4": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {},
+      "schema": "forshor.design-local/v1",
+      "synthesis": {
+       "global": "fallback"
+      }
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "e1cf173fac9f2e20f2ec6ab12c41ca03302f45b6a62f872cf609978a1fa10b9f",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-5": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the run with banded AF QFTs (approximate Ross-Selinger families); the run's theorem (J5's, the kick form's or the quotient board's) covers the exact-QFT circuit only, and Hybrid.QftBand.bandedQFT_error : ShaveQftBandStmt bounds each banded QFT (qft_band); no theorem composes them yet",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {
+       "data": {
+        "backend": "ross_selinger",
+        "max_error": "25e-5",
+        "target": "approximate"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the exact-QFT circuit's (theorem_plain); no peak theorem covers the banded QFTs yet",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "c94739c5a8ea10e4e750b2cb2c7e8384cd46655eb3c3718ffdfde7516f0bc9d1",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-6": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_full_run": {
+     "design": {
+      "qft": {},
+      "schema": "forshor.design-local/v1",
+      "synthesis": {
+       "global": "mixed_fallback"
+      }
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8496,
+    "qubits_strict": 8497,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "ce238ac94fd2a530949ee92f7b5b63a2ff760d9ea29be53e9fafacdc993af324",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-7": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "phase_product": {
+       "step2": {
+        "backend": "direct"
+       }
+      },
+      "qft": {
+       "work": {
+        "rotation_backend": "fallback"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "153da5f3d4f5522a949624b2465466d7594f7c3c2d072a0cacbe5c888e74bd6c",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-8": {
+   "certificate": "Shor.AF.j5_semiclassical_kick",
+   "certificate_status": "certified: Shor.AF.j5_semiclassical_kick : KickCert.J5SemiclassicalKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5SemiclassicalK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {
+       "data": {
+        "backend": "catalytic",
+        "target": "exact"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_semiclassical_kick : KickCert.J5SemiclassicalKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5SemiclassicalK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "97b3fc8befd903c9646d0af959807f64eaf7a57851e1dfd8d7d7f81b5e221251",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "F-9": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the run with banded AF QFTs (approximate Ross-Selinger families); the run's theorem (J5's, the kick form's or the quotient board's) covers the exact-QFT circuit only, and Hybrid.QftBand.bandedQFT_error : ShaveQftBandStmt bounds each banded QFT (qft_band); no theorem composes them yet",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {
+       "exponent": {
+        "backend": "ross_selinger",
+        "max_error": "25e-5",
+        "target": "approximate"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the exact-QFT circuit's (theorem_plain); no peak theorem covers the banded QFTs yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "f0bc2b942d0e3f3954073869e9542677921d5441e853aff6ada4660d6dffe19f",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "K-1": {
+   "certificate": "Shor.AF.j5_coherent_kick",
+   "certificate_status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "cma",
+     "max_error": "25e-5",
+     "max_leaf_bits": 13,
+     "rest": "fallback",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "4dafc12cfdbb281d9410d16013c4a695991735c0af10c9b502efe76c2cbc301a",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": false
+  },
+  "K-2": {
+   "certificate": "Shor.AF.j5_semiclassical_kick",
+   "certificate_status": "certified: Shor.AF.j5_semiclassical_kick : KickCert.J5SemiclassicalKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5SemiclassicalK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "phase_product": {
+       "step1": {
+        "backend": "catalytic",
+        "max_error": "25e-5",
+        "max_leaf_bits": 13
+       }
+      },
+      "qft": {},
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_semiclassical_kick : KickCert.J5SemiclassicalKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5SemiclassicalK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "3481d308961027bc43b7f97fedb16827e9a29644ed8e84c8815485230be833e4",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "K-3": {
+   "certificate": "Shor.AF.hybrid_measured_kick",
+   "certificate_status": "certified: Shor.AF.hybrid_measured_kick : KickCert.HybridMeasuredKickCorrectStmt P (K5, P-AF16h; the circuit IR.HRSHybrid.ShaveKick.afMeasuredHybridK, every policy, odd N, the hybrid's model semantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_full_run": {
+     "design": {
+      "qft": {
+       "comparator": {
+        "backend": "catalytic",
+        "target": "exact"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.hybrid_measured_kick : KickCert.HybridMeasuredKickCorrectStmt P (K5, P-AF16h; the circuit IR.HRSHybrid.ShaveKick.afMeasuredHybridK, every policy, odd N, the hybrid's model semantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 4399,
+    "qubits_strict": 4400,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "b4a2ae2d2283a1b0baaa74596fb21242b5cd066002c7fbbe11e40fffcf3d3264",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "K-6": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "cma",
+     "max_error": "25e-5",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "5bfd5c982888574abc1918cd128dd69a202e9078bb99f7fa96897da0d19713ab",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": true
+  },
+  "K-7": {
+   "certificate": "Shor.AF.j5_semiclassical_kick",
+   "certificate_status": "certified: Shor.AF.j5_semiclassical_kick : KickCert.J5SemiclassicalKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5SemiclassicalK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_primitive": {
+     "backend": "catalytic-b2",
+     "schema": "forshor.primitive-selection/v1",
+     "scope": "pp"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_semiclassical_kick : KickCert.J5SemiclassicalKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5SemiclassicalK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "50d838d7e0b5fdae26cc6ccd0414728f022771977da831757d7754c6be9a961a",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": false
+  },
+  "PP-14": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 17290,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 17290,
+    "qubits_strict": 17291,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "9f694dd3181cca2334e1aa0240010859b0ec17d25b5331e56934c3608489c4f9",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-16": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "c599c01f356916aba247bfe8a1b19555aa767987c7677b5d65c3b802b94df4e7",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-16-mf": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "rotations",
+     "method": "mixed_fallback",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8496,
+    "qubits_strict": 8497,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "23f3a2ef25a55db4a22450609f4a51733965461c54ce1f9564b943f1f49ad2d4",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-16m": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct",
+   "certificate_status": "proved (P-AF13): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct : AFHybridMeasuredCorrectStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "Lean-certified (the printed measured circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048 : AFHybridMeasuredPeak2048Stmt P, every policy",
+    "qubits": 4399,
+    "qubits_strict": 4400,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "c87a3631be0c543e6b4697316e495c0a975feda33d8f27a97af1e8cbcfa4d363",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-17f": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct_printed",
+   "certificate_status": "proved (by hand: P-AF13 ported to SiteProvider.coreForFlag, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct_printed : AFFlagHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_hybrid_step3": "flag_carry",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (by hand: P-AF14 ported to SiteProvider.coreForFlag, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_peak2048_printed, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "057b14af765ab8cc60450e408dd5a01841d2f01605e7b162938d974cb67864d3",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-18": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "824bc2f9ba868475b4c24b9b960cc543732febf5eee1ace6d620fe78a666151c",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-19a": {
+   "certificate": "Hybrid.J5Aqft.j5AqftR_coherent",
+   "certificate_status": "proved (P-AF21, carried to the repaired core by hand): Hybrid.J5Aqft.j5AqftR_coherent; the core's grade Hybrid.J5Aqft.j5AqftR_core_error; Model.qs",
+   "config": {
+    "submitted_aqft_driver": {
+     "schema": "forshor.aqft-driver/v1",
+     "work": {
+      "choice": "arithmeticCT",
+      "t": 40
+     }
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified (P-AF21p; arithmeticCT on the scratch by hand): Hybrid.J5Aqft.j5AqftR_peakA : J5AqftPeakRAStmt P, every policy, every role choice: each driver core returns to its live set and peaks no higher than J5's core, so the run's figure is J5's (Step 3, which attains it, is unchanged)",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Hybrid.J5Aqft.j5AqftR_peakA"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "429d0d11022cd1d3261df65e58f559f922277d114ea079b6b6f2ec7d3361d51f",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-19as": {
+   "certificate": "Hybrid.J5Aqft.j5AqftR_coherent",
+   "certificate_status": "proved (P-AF21, carried to the repaired core by hand): Hybrid.J5Aqft.j5AqftR_coherent; the core's grade Hybrid.J5Aqft.j5AqftR_core_error; Model.qs",
+   "config": {
+    "submitted_aqft_driver": {
+     "schema": "forshor.aqft-driver/v1",
+     "scratch": {
+      "choice": "arithmeticCT",
+      "t": 40
+     }
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified (P-AF21p; arithmeticCT on the scratch by hand): Hybrid.J5Aqft.j5AqftR_peakA : J5AqftPeakRAStmt P, every policy, every role choice: each driver core returns to its live set and peaks no higher than J5's core, so the run's figure is J5's (Step 3, which attains it, is unchanged)",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Hybrid.J5Aqft.j5AqftR_peakA"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "b885dce36e7414e8e090a80386de14d9666054d0fab27bfbf3c8b1be3967dd7c",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-19j": {
+   "certificate": "Hybrid.J5Aqft.j5AqftR_coherent",
+   "certificate_status": "proved (P-AF21, carried to the repaired core by hand): Hybrid.J5Aqft.j5AqftR_coherent; the core's grade Hybrid.J5Aqft.j5AqftR_core_error; Model.qs",
+   "config": {
+    "submitted_aqft_driver": {
+     "dataCarry": {
+      "choice": "directCT",
+      "t": 40
+     },
+     "schema": "forshor.aqft-driver/v1",
+     "scratch": {
+      "choice": "directCT",
+      "t": 40
+     },
+     "work": {
+      "choice": "directCT",
+      "t": 40
+     }
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified (P-AF21p; arithmeticCT on the scratch by hand): Hybrid.J5Aqft.j5AqftR_peakA : J5AqftPeakRAStmt P, every policy, every role choice: each driver core returns to its live set and peaks no higher than J5's core, so the run's figure is J5's (Step 3, which attains it, is unchanged)",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Hybrid.J5Aqft.j5AqftR_peakA"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "dc1b76b10ef939aa8f93cbab79e14b2a20baa8f8445100959c330fd274b00a45",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-19jm": {
+   "certificate": "Hybrid.J5Aqft.j5AqftR_measured",
+   "certificate_status": "proved (P-AF21, carried to the repaired core by hand): Hybrid.J5Aqft.j5AqftR_measured; the core's grade Hybrid.J5Aqft.j5AqftR_core_error; Model.qs",
+   "config": {
+    "submitted_aqft_driver": {
+     "schema": "forshor.aqft-driver/v1",
+     "scratch": {
+      "choice": "directCT",
+      "t": 40
+     }
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified (P-AF21p; arithmeticCT on the scratch by hand): Hybrid.J5Aqft.j5AqftR_peakA : J5AqftPeakRAStmt P, every policy, every role choice: each driver core returns to its live set and peaks no higher than J5's core, so the run's figure is J5's (Step 3, which attains it, is unchanged)",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Hybrid.J5Aqft.j5AqftR_peakA"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "3e9a464fb61cb2d9e9122fb70c261a6cd3706321b3e29c336325306fa113b0fe",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-20": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "d896a1324c8717a3c30be7f8cd632f0acd72f5604b2d9a298c2654cb1c142caa",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-27": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "rotations",
+     "method": "direct",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "1a505124284da3ed4ab471be65189ff328e72ec130d4087833b928ea91a31400",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-28": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct_printed",
+   "certificate_status": "proved (by hand: P-AF13 ported to SiteProvider.coreForFlag, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct_printed : AFFlagHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_hybrid_step3": "flag_carry",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (by hand: P-AF14 ported to SiteProvider.coreForFlag, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_peak2048_printed, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "057b14af765ab8cc60450e408dd5a01841d2f01605e7b162938d974cb67864d3",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-3": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "ec70324bac1a400b25382d82e62bb7de1040576afab309511386e505e614deab",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-3-core": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "ec70324bac1a400b25382d82e62bb7de1040576afab309511386e505e614deab",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12919,
+    "qubits_strict": 12920,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "539c817452a641d66b6f89160fc396b7a2e0841fc80ddcb47e1c25c2818abcd6",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30a": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12979,
+    "qubits_strict": 12980,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "da375355e821f482af40edf43093c56dce7760e510134006ff7bbf67929ebbfa",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30ah": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8582,
+    "qubits_strict": 8583,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "0401fee669169cc593b620b6459602dbda2ba16c579e05b73ac58e0452776ac7",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30ahm": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct",
+   "certificate_status": "proved (P-AF13): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct : AFHybridMeasuredCorrectStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "Lean-certified (the printed measured circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048 : AFHybridMeasuredPeak2048Stmt P, every policy",
+    "qubits": 4486,
+    "qubits_strict": 4487,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "425ce316ea910005c32695a5a0eca3f55dd568d290fd0df6da935e7fb0d9dc9c",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30am": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8885,
+    "qubits_strict": 8886,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "2c504a31ec82c513804c52d1f840683c51d2ffd833682a70bdc14c464f87aac1",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30h": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8522,
+    "qubits_strict": 8523,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "d24e75125aae9708f42c50cf04bfcd76062b7bdaf396a53a83ed302846801b23",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30hm": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct",
+   "certificate_status": "proved (P-AF13): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct : AFHybridMeasuredCorrectStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "Lean-certified (the printed measured circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048 : AFHybridMeasuredPeak2048Stmt P, every policy",
+    "qubits": 4426,
+    "qubits_strict": 4427,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "9b75fe3d98ac1e39ac83cfabbe282ede1032a35de154d3bee651755ae6fc29b2",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30m": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8825,
+    "qubits_strict": 8826,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "a0e69147cb869d3ff79a4796c4e66de22b3d93751401174152493af33ef82eb1",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30r": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12969,
+    "qubits_strict": 12970,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "d6ed86ce870ee636c42654e374eadd24f084261d331be27fd0f6c089b191ed67",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30rh": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_correct_printed : AFHybridCoherentCorrectPrintedStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed : AFHybridCoherentPeak2048PrintedStmt P, every policy, odd N",
+    "qubits": 8570,
+    "qubits_strict": 8571,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "dd7e2906b377936c77505e7a5c5bc00904c97fb80b2dc2a495954462580464e0",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30rhm": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct",
+   "certificate_status": "proved (P-AF13): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_correct : AFHybridMeasuredCorrectStmt P, every policy; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "Lean-certified (the printed measured circuit): Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048 : AFHybridMeasuredPeak2048Stmt P, every policy",
+    "qubits": 4476,
+    "qubits_strict": 4477,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "0e7406871de28898dccaa2d0ddcd57a4d28c9231a892736f82bbed45fa46cb8a",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-30rm": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_semiclassical_correct : J5SemiclassicalCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8875,
+    "qubits_strict": 8876,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "d9ccbc58d6a25022b40c509c7bf7537939d8dd36d8eef4921d62ab98a2539974",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-4": {
+   "certificate": "Shor.AF.j5_coherent_kick",
+   "certificate_status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_primitive": {
+     "backend": "catalytic-b2",
+     "schema": "forshor.primitive-selection/v1",
+     "scope": "pp"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "a48be1e9dcf976a8dfd633066ac341e162792db741ca4abf9344f1e160d92574",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": false
+  },
+  "PP-5": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_primitive": {
+     "backend": "adaptive-b3",
+     "schema": "forshor.primitive-selection/v1",
+     "scope": "pp"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "cf1b1b89478f9286c8fb74aede1f8451fa524db962d21c65c3df161b12ace64f",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": false
+  },
+  "PP-6": {
+   "certificate": "Shor.AF.j5_coherent_kick",
+   "certificate_status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_primitive": {
+     "backend": "catalytic-b2",
+     "schema": "forshor.primitive-selection/v1",
+     "scope": "pp"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "a48be1e9dcf976a8dfd633066ac341e162792db741ca4abf9344f1e160d92574",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": false
+  },
+  "PP-7": {
+   "certificate": "Shor.AF.j5_coherent_kick",
+   "certificate_status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "cma",
+     "max_error": "25e-5",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "certified: Shor.AF.j5_coherent_kick : KickCert.J5CoherentKickCorrectStmt P (K5, P-AF16; the circuit Shor.AF.KickBoards.j5CoherentK, every policy, every QSemantics), for every scope set and parameters with ScopesOK sigma p and every instance with KickSizeOK: success >= the reference's - 2 epsOf(the circuit's ledger)"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "bdbc1bca2ce3d0631fb88d8133a804417f94e75ceb61be11f8f53f7b6bf0e3e3",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": false
+  },
+  "PP-8": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "rotations",
+     "method": "fallback",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "13875ba67f97a96064bcba843e3fa2c453cf50c90e1b99cfb408f62e8acd5cdb",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "PP-9": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct",
+   "certificate_status": "proved (P-AF12): Shor.PhaseProductLowerer.ReferenceAF.j5_coherent_correct : J5CoherentCorrectStmt P, every policy, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "rotations",
+     "method": "mixed_fallback",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5CoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofPolicyShaved (ready: Shor.AF.signedPlan_ready, Shor.AF.cSignedPlan_ready; 2n: Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits)",
+   "sha256": "e43ab1337f9695911b48bfcd235934732838e8e886151ab1d1bd166765c37d9a",
+   "shave_kick_certificate": null,
+   "tree": false
+  },
+  "T-11": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct : J5TreeSemiclassicalCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {},
+      "schema": "forshor.design-local/v1",
+      "synthesis": {
+       "global": "direct"
+      }
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeSemiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "c68469a1f69bd40efdf7a93454330810197041ce9557480c2c1a8027bcd7550f",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-12": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct : J5TreeCoherentCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "rotations",
+     "method": "fallback",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "021e7d8db4e4822e65f094b02e59684a3ba1c99ae2c04aa36879af96e0627992",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-13": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the run with banded AF QFTs (approximate Ross-Selinger families); the run's theorem (J5's, the kick form's or the quotient board's) covers the exact-QFT circuit only, and Hybrid.QftBand.bandedQFT_error : ShaveQftBandStmt bounds each banded QFT (qft_band); no theorem composes them yet",
+   "config": {
+    "submitted_full_run": {
+     "design": {
+      "qft": {
+       "data": {
+        "backend": "ross_selinger",
+        "max_error": "25e-5",
+        "target": "approximate"
+       }
+      },
+      "schema": "forshor.design-local/v1"
+     },
+     "schema": "forshor.full-run-selection/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the exact-QFT circuit's (theorem_plain); no peak theorem covers the banded QFTs yet",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeSemiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "897a390324117b06927d38dc153b84295159a745a3334f475d4c7d0e3548b68c",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-15": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_correct_printed",
+   "certificate_status": "proved (by hand: P-AF13 ported to SiteProvider.coreForFlag, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_correct_printed : AFTreeFlagHybridCoherentCorrectPrintedStmt P t, every policy and tree; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_hybrid_step3": "flag_carry",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (by hand: P-AF14 ported to SiteProvider.coreForFlag, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_peak2048_printed, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afTreeFlagHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "f5f840ea801310e418b8997882830ce646f209359e33665f5b8f21a1b7eb4bbb",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-16": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct : J5TreeCoherentCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 14453,
+    "qubits_strict": 14454,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "362e0ad11f2db00dad6c6dfd3de573c551b290e2b3dd90a2e634413e43becf9b",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-16h": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, ported to ofTreeShaved, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_correct_printed : AFTreeHybridCoherentCorrectPrintedStmt P t, every policy and tree; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, ported to ofTreeShaved, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_peak2048_printed : AFTreeHybridCoherentPeak2048PrintedStmt P t, every policy and tree, odd N",
+    "qubits": 9858,
+    "qubits_strict": 9859,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "8e9b3c7223e6a2ea4ae990559567246aa9807bd711096ea88d4a2fafe2688e4b",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-16hm": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_correct",
+   "certificate_status": "proved (P-AF13, ported to ofTreeShaved): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_correct : AFTreeHybridMeasuredCorrectStmt P t, every policy and tree; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "Lean-certified (the printed measured circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_peak2048 : AFTreeHybridMeasuredPeak2048Stmt P t, every policy and tree",
+    "qubits": 5764,
+    "qubits_strict": 5765,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "951a3e6482750f1d174cbbc7fef350964e37fa4cb23e30a94b5213f7d8bf82de",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-16m": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct : J5TreeSemiclassicalCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "signed_product",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 10359,
+    "qubits_strict": 10360,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeSemiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "9665292528ebb0e35a0984c090898afe6c631a598d8c53b92c376ddc82f5af44",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-3": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct : J5TreeCoherentCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "79db088f652f15dceab442c5c1b9f0781bf8f8a6ca30b06c8226d385918a6aaf",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-3-core": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct : J5TreeCoherentCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "79db088f652f15dceab442c5c1b9f0781bf8f8a6ca30b06c8226d385918a6aaf",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-4": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it",
+   "config": {
+    "submitted_primitive": {
+     "backend": "catalytic-b2",
+     "schema": "forshor.primitive-selection/v1",
+     "scope": "pp"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "60660e0aa82be161e4a05273d0bcf9fdd48661fb06e92f6475e4aa8611534639",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": true
+  },
+  "T-6": {
+   "certificate": "derived",
+   "certificate_status": "derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it",
+   "config": {
+    "submitted_primitive": {
+     "backend": "catalytic-b2",
+     "schema": "forshor.primitive-selection/v1",
+     "scope": "pp"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": {
+    "board": {
+     "peak": "derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, not proved",
+     "status": "derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it"
+    }
+   },
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "derived (not Lean-certified): the figure is the unkicked circuit's (theorem_plain); the kick-form board's Q is shave_kick_full_board.qubits, whose peak statements are not proved yet",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "none (derived)",
+    "theorem_plain": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs (the kicked product; shave_kick.certificate)",
+   "sha256": "60660e0aa82be161e4a05273d0bcf9fdd48661fb06e92f6475e4aa8611534639",
+   "shave_kick_certificate": {
+    "covers": "the kicked product prodOps through the form's realisation, every policy, tree, form and parameters (LayoutFits): within pi * boundG of the exact phase product (AF-B3: equal)",
+    "peak": "Shor.AF.pp_kick_peak : KickLower.PPKickPeakStmt bounds the product's peak by x + z + |cat| + |car| (AF-B2u, AF-B2r); the printed Q is derived",
+    "status": "certified: Shor.AF.prod_approx : KickLower.ProdApproxStmt qs"
+   },
+   "tree": true
+  },
+  "T-7": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct : J5TreeSemiclassicalCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8799,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 8799,
+    "qubits_strict": 8800,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeSemiclassical_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "86c4095cdbf3ba0e4b2127eb15d5f88deed49c4a839b8942aef20e90b32fb0e5",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-8": {
+   "certificate": "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct",
+   "certificate_status": "proved (P-AF12, ported to ofTreeShaved): Shor.PhaseProductLowerer.ReferenceAF.j5Tree_coherent_correct : J5TreeCoherentCorrectStmt P t, every policy and tree, every QSemantics",
+   "config": {
+    "submitted_phase_leaf": {
+     "form": "rotations",
+     "method": "mixed_fallback",
+     "schema": "forshor.phase-leaf/v1"
+    },
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 12893,
+    "lean_qubits_status": "Lean-certified: the theorem's value",
+    "qubits": 12893,
+    "qubits_strict": 12894,
+    "theorem": "Shor.PhaseProductLowerer.ReferenceAF.j5TreeCoherentPeak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "e8c0dbe2bc33f39c08b6512dd0048d678ccebd6db3d83c3d20cd49ef9920d0c7",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-9": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_correct_printed",
+   "certificate_status": "proved (P-AF13, ported to ofTreeShaved, at the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_correct_printed : AFTreeHybridCoherentCorrectPrintedStmt P t, every policy and tree; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_readout": "coherent"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 8495,
+    "lean_qubits_status": "Lean-certified (P-AF14, ported to ofTreeShaved, the printed circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_peak2048_printed : AFTreeHybridCoherentPeak2048PrintedStmt P t, every policy and tree, odd N",
+    "qubits": 8495,
+    "qubits_strict": 8496,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_coherent_peak2048_printed"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "694ec8d7299ec5716dc01aa2f89c82675fdb3b24008f4c586a6269b774d5bc1d",
+   "shave_kick_certificate": null,
+   "tree": true
+  },
+  "T-9m": {
+   "certificate": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_correct",
+   "certificate_status": "proved (P-AF13, ported to ofTreeShaved): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_correct : AFTreeHybridMeasuredCorrectStmt P t, every policy and tree; odd N, the hybrid's model semantics (Model.qs)",
+   "config": {
+    "submitted_comparator": "HRS-PP-hybrid",
+    "submitted_readout": "semiclassical"
+   },
+   "kick_full_board_certificates": null,
+   "label": {
+    "lean_qubits": 4399,
+    "lean_qubits_status": "Lean-certified (the printed measured circuit): Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_peak2048 : AFTreeHybridMeasuredPeak2048Stmt P t, every policy and tree",
+    "qubits": 4399,
+    "qubits_strict": 4400,
+    "theorem": "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_peak2048"
+   },
+   "pp_certificate": "Shor.PhaseProductLowerer.ofTreeShaved (ready: Shor.AF.treePlan_ready; 2n: Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits)",
+   "sha256": "dac9afd16a9a22072781bedc49c3eb436b2864738ef53b4af8a3f65b84417b6b",
+   "shave_kick_certificate": null,
+   "tree": true
+  }
+ },
+ "source": "wb-frozen-DL18 (af/build18 8af0e74e6), forshor_shave_menu_pilot <cell>, the template policy (PolicyTemplate) and tree (TreePolicyTemplate)"
+}

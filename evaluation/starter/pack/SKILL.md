@@ -1,9 +1,22 @@
 ---
 name: forshor-challenge-submission
-description: "Use when helping a solver or coding agent take part in the ForShor Challenge with its starter pack: set up the pack, write a banded PhaseProduct or PhaseTripleProduct policy or a tree submission, price it with starter.py (examples, price, forshor-doc, template, lean-input), run the optional Lean checks (policy check, PhaseTripleProduct harness, ForShor's build), and prepare it for submission. Explains the three boards, the score Q x T, exact widths, the threshold rule, what Lean does and does not certify, the exact trust wording, resource limits, the circuit-design options (semiclassical readout, QFT designs, catalytic phase-product steps, fallback, mixed fallback and direct synthesis, the HRS streamed comparator) and which of them can be submitted for a score, the tutorials, staying current with the leaderboards, and common errors."
+description: "Help a solver or coding agent use the ForShor Challenge starter pack. Write, price, check and submit banded PhaseProduct, PhaseTripleProduct and tree policies. Covers ancilla-free arithmetic (.shave), the unranked windowed comparison, starter.py, exact widths, thresholds, scoring, Lean verification, resource limits, readout and QFT designs, catalysis, rotation synthesis, the streamed comparator, tutorials and troubleshooting."
 ---
 
 # ForShor Challenge: Policy Submission
+
+### Ancilla-free PhaseProduct and PhaseTripleProduct
+
+For a plain band policy, pass `--ancilla-free` to **both** commands. A table JSON download does not select overflow handling. Omitting the flag keeps the standard behavior described below.
+
+```sh
+python starter.py price my_policy.json --ancilla-free
+python starter.py template my_policy.json --ancilla-free --out Policy.lean
+```
+
+Check that `Policy.lean` imports `ForShor.ShorVerification.Framework.OverflowMode` and declares `def submittedOverflow : Shor.OverflowMode := .shave` inside the correct namespace, without a separate `slicedAdd` declaration. The included `templates/ancilla-free-phase-product.Policy.lean` and `templates/ancilla-free-phase-triple-product.Policy.lean` show the two forms. At 2,048 bits and δ = 0.01, distinguish the plain two-register count of 4,096 from the three-register upper bound of 6,144. The strict convention adds one qubit. The full run still needs other registers.
+
+Report the local price as an estimate. Check current availability before submitting. If the verifier reports `R:shave-pending`, do not present it as accepted or silently change the construction. The diamond in the full-run chart is the fixed, unranked windowed reference (`references/windowed-reference.json`), not an available policy selector or a factoring guarantee.
 
 Use this skill to write, price and submit a policy for the ForShor Challenge from a terminal. The challenge is fixed:
 n = 2048, δ = 0.01, three boards. Once installed, run `starter.py` commands offline without a login from the unpacked pack

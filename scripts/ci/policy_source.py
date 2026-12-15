@@ -218,6 +218,78 @@ PP_ENTRY_SHIPPED_ONLY = (f'the PhaseProduct entry an order-finding submission ta
                          'the id in lower case, one public `def` at column 0 directly inside `namespace PolicySubmission` or '
                          '`namespace TreePolicySubmission`, the value on the line of its declaration, nothing continuing it, no '
                          'attribute or modifier line before it, declared exactly once and mentioned nowhere else (R:pp-input-form)')
+# The overflow selector (`def submittedOverflow : Shor.OverflowMode := .shave`, ForShor `Framework/OverflowMode.lean`): a band
+# policy lowered ancilla-free (`PhaseProductLowerer.ofPolicyShaved`, priced by `evaluation/export_v2/shave_provider.py`). Unlike
+# `slicedAdd` it is SEMANTIC: Lean lowers the circuit differently. Recognised under the same discipline as every selector: one
+# public `def` at column 0 directly inside `namespace PolicySubmission`, the repo's type, the value on its own line, nothing
+# continuing it, no attribute or modifier line before it, declared exactly once and mentioned nowhere else. `.grow` is the explicit
+# default and identical to omission. ADMISSION IS DECIDED BY THE VERIFIER PIN: the ForShor commit `evaluation/policy-trees.json`
+# pins is looked up in `SHAVE_PINS`, which says on which boards that commit ships the AF lowerer and prints `shave_ir`
+# (`shave_boards`). A board the pin does not offer is refused by name (`R:shave-pending`), because Lean would have no
+# `Shor.OverflowMode` (or no AF document) to elaborate the file against. `SHAVE_PINS` is empty until the owner moves the pin.
+OVERFLOW_NAME = 'submittedOverflow'
+OVERFLOW_IMPORT = 'ForShor.ShorVerification.Framework.OverflowMode'
+OVERFLOW_SELECTOR = re.compile(r"(?<![\w'])submittedOverflow(?![\w'])")
+#: ForShor commit -> what it ships for `.shave`: the boards whose AF lowering it certifies AND prints a `forshor.shave/v1`
+#: document for (`pp`: the PhaseProduct board; `full`: its order-finding run; `ptp`: the PhaseTripleProduct board), and the
+#: theorems that label an AF row's Q (`evaluation/export_v2/shave_provider.PROOF_LABELS` names which). An entry is added in the
+#: pin move that ships them, never before: the workbench commits (forshor-af `de7f4444f`: `shave_ir` for `pp`/`full`;
+#: `02f8da29a`: the P-AF9 module) are not upstream yet.
+SHAVE_PINS = {}
+PTP_NAMESPACE = 'PTPPolicySubmission'
+_OVERFLOW_TYPE = rf':[ \t]*{_SHOR}OverflowMode[ \t]*:=[ \t]*(?:\.|{_SHOR}OverflowMode\.)'
+# A tree declares it in `namespace TreePolicySubmission` (ForShor `TreePolicyMainShared`: `ofTreeShaved`, the
+# `forshor.shave-tree/v1` document, PhaseProduct board only).
+_SHAVE_FORMS = {OVERFLOW_NAME: (_OVERFLOW_TYPE + "shave(?![\\w'])", ('PolicySubmission', PTP_NAMESPACE, 'TreePolicySubmission'))}
+_SHAVE_DECL = {name: re.compile(rf'def[ \t]+{name}[ \t]*{form}[ \t]*(?:\n|\Z)') for name, (form, _) in _SHAVE_FORMS.items()}
+_GROW_FORMS = {OVERFLOW_NAME: (_OVERFLOW_TYPE + "grow(?![\\w'])", ('PolicySubmission', PTP_NAMESPACE, 'TreePolicySubmission'))}
+_GROW_DECL = {name: re.compile(rf'def[ \t]+{name}[ \t]*{form}[ \t]*(?:\n|\Z)') for name, (form, _) in _GROW_FORMS.items()}
+#: The leading sentence of every overflow source refusal; the cause follows it after a colon.
+SHAVE_REFUSAL = 'submittedOverflow is not accepted as written'
+SHIPPED_SHAVE_FORM = 'def submittedOverflow : Shor.OverflowMode := .shave'
+SHAVE_SHIPPED_ONLY = (f'the ancilla-free PhaseProduct is declared only as `{SHIPPED_SHAVE_FORM}` (or the explicit default `.grow`), '
+                      'one public `def` at column 0 directly inside `namespace PolicySubmission`, `namespace PTPPolicySubmission` or '
+                      '`namespace TreePolicySubmission`, '
+                      'the value on the line of its '
+                      'declaration, nothing continuing it, no attribute or modifier line before it, declared exactly once and '
+                      'mentioned nowhere else (R:shave-form)')
+SHAVE_PENDING = ('the ancilla-free lowering (`submittedOverflow`) is not offered {where} at this verifier pin yet; remove the '
+                 'declaration and its import (R:shave-pending)')
+SHAVE_BOARD_ONLY = {
+    'tree': ("a tree's ancilla-free document prints the PhaseProduct board's product only; its full order-finding board is not "
+             'offered (R:shave-tree)'),
+}
+#: A board's name in the pending message.
+SHAVE_WHERE = {'pp': 'on the PhaseProduct board', 'full': "on the PhaseProduct board's order-finding run",
+               'ptp': 'on the PhaseTripleProduct board'}
+_POLICY_TREES = Path(__file__).resolve().parents[2] / 'evaluation' / 'policy-trees.json'
+
+
+def pinned_forshor_ref():
+    """The ForShor commit the verifier compiles a submission in (`evaluation/policy-trees.json`, `forshor.ref`), or None."""
+    try:
+        return json.loads(_POLICY_TREES.read_text(encoding='utf-8'))['forshor']['ref']
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def shave_boards():
+    """The boards on which the pinned ForShor offers `.shave` (`SHAVE_PINS`): an empty set until the pin ships the lowerer."""
+    entry = SHAVE_PINS.get(pinned_forshor_ref())
+    return frozenset(entry.get('boards', ())) if isinstance(entry, dict) else frozenset()
+#: What an ancilla-free PhaseProduct is not priced beside, by name (`R:shave-<key>`). `selectiveKick` is refused for good (its
+#: shell re-implements the arithmetic the shaved lowering rewrites); the others are not offered yet.
+SHAVE_BESIDE = {
+    'selective-kick': 'a `selectiveKick` phase-product step',
+    'primitive': 'a catalytic primitive (`submittedPrimitive := .catalyticB2` or `.adaptiveB3`)',
+    'leaf': 'a `uniform` or `cma` PhaseProduct leaf (`submittedPhaseLeaf`)',
+    'leaf-rotations': 'a `rotations` PhaseProduct leaf the document does not attest',
+    'hybrid': 'the HRS-PP-hybrid with a catalytic a = -M route (`submittedScaledCatalyticRoute`)',
+    'aqft': 'an approximate-QFT driver (`submittedAqftDriver`)',
+    'design': 'a full-run design other than synthesis methods alone (QFT families, profiles; `submittedFullRunDesign`)',
+    'synthesis': 'a synthesis-only design together with a rotations leaf (one method per rotation)',
+    'phase-step': 'a catalytic phase-product step (`stepN := some (.catalytic ..)`)',
+}
 _COMMAND_START = re.compile(r'(?:end|def|abbrev|theorem|lemma|example|namespace|open|section|variable|universe|structure|inductive)\b')
 _MODIFIER_LINE = re.compile(r'(?:@\[|private\b|protected\b|noncomputable\b|unsafe\b|partial\b|nonrec\b|scoped\b|local\b)')
 _NAMESPACE = re.compile(r'namespace[ \t]+([A-Za-z_][\w.]*)[ \t]*$')
@@ -741,6 +813,8 @@ def check_leaf_selector(text):
     # freeing:F2 end
     if consumed.get(LEAF_SELECTOR_NAME) == 'PTPPolicySubmission':
         if (m_shell := _LEAF_PARSE.match(line.rstrip())) is not None and m_shell['form'] == SHELL_LEAF_CTOR:
+            if _declares_shave(text):
+                raise ValueError(SHAVE_PTP_LEAF_REFUSAL)     # Lean af/build15 `leaf_ptp`, word for word, beside `.shave`
             raise ValueError(f'{LEAF_REFUSAL}: line {number}, {SHELL_LEAF_CLASS}-ptp: the signed-product leaf is a PhaseProduct '
                              'construction, priced on the PhaseProduct and full order-finding boards; a PhaseTripleProduct policy '
                              'takes a `rotations` leaf only')
@@ -791,6 +865,8 @@ def check_leaf_selector(text):
         if not hybrid_declared(text) and declared['form'] == 'cma':
         # freeing:C4 end
         # freeing:C1 end
+            if _declares_shave(text):
+                return declared       # M1 #18: beside `.shave` the cma leaf is a kick form of the mixed run (`_shave_beside`)
             raise ValueError(f'{LEAF_REFUSAL}: line {number}, R:leaf-aqft: a {declared["form"]} leaf is declared beside an '
                              'approximate-QFT driver (`submittedAqftDriver`), and that pair is not priced together; '
                              'remove one of them')
@@ -1032,6 +1108,24 @@ def check_design_pairs(text, value, number):
 # freeing:audit-fix F-6 end
 
 
+#: COMPAT #12 (lane Q, W1): beside `.shave` in its shipped form and the semiclassical readout, a quotient-stream profile
+#: is the ancilla-free quotient-stream multiplier (Lean `Shor.ShaveRule.shaveQuotient`). `quotientExact` is priced
+#: (`export_v2/shave_quotient.py`); the other four name catalytic or banded families that are not priced beside `.shave` yet
+#: and are refused by name here (`R:shave-quotient-pending`), before anything is built.
+_QUOTIENT_PROFILE = re.compile(r"(?:(?:Shor\.)?FullRunDesign)?\.(quotientExact|quotientCatalytic|quotientBandedDataCatalyticWork|"
+                               r"quotientFallbackDataCatalyticWork|quotientStep2Fallback)")
+_QUOTIENT_PRICED = ("quotientExact", "quotientCatalytic", "quotientBandedDataCatalyticWork",      # lane Q hand-off:
+                   "quotientFallbackDataCatalyticWork", "quotientStep2Fallback")                # the four kick labels
+
+
+def _shave_quotient_profile(text, value):
+    """The quotient-stream profile `value` names beside the shipped `.shave` declaration, or None."""
+    if not re.search(rf"^{re.escape(SHIPPED_SHAVE_FORM)}[ \t]*$", text, re.M):
+        return None
+    m = _QUOTIENT_PROFILE.fullmatch(value.strip())
+    return m[1] if m else None
+
+
 # freeing:H3 begin -- the selective kick on Step 2 or Step 4 (`export_v2/kick_overlay.py`; Lean `PhaseBackend.selectiveKick`)
 #: THE NAME, held once for this layer (the other layers hold their own: the pricer's `kick_overlay.BACKEND`, the archive's
 #: `KICK_BACKEND`, the Lean constructor `selectiveKick`).
@@ -1130,6 +1224,15 @@ def check_full_run_selector(text):
     except ValueError as error:
         raise ValueError(f'{FULL_RUN_REFUSAL}: line {number}, {error}') from None
     _design_beside_leaf_guard(text, number, value)
+    if (quotient := _shave_quotient_profile(text, value)) is not None:
+        # every priced profile on a policy and on a tree (lane Q Q15: Lean prints the tree's kick labels, `TreeCell.attestKick`)
+        if quotient not in _QUOTIENT_PRICED:
+            raise ValueError(f'{FULL_RUN_REFUSAL}: line {number}, the quotient-stream profile `{quotient}` names a catalytic or '
+                             'banded QFT family, which is not priced beside the ancilla-free PhaseProduct yet '
+                             '(R:shave-quotient-pending); `quotientExact` is')
+        if not _measured_readout_declared(text):
+            raise ValueError(f'{FULL_RUN_REFUSAL}: line {number}, {cause}')
+        return _full_run_declaration_form(text, residual, lines, index, number)
     hybrid = hybrid_declared(text)
     # A design naming the exponent family beside the coherent readout takes the coherent rule below; every other
     # design is ruled on exactly as before.
@@ -1238,6 +1341,12 @@ def check_full_run_selector(text):
                          'design is written as one structure literal that sets only the QFT families, '
                          '`{ data := some ⟨..⟩, work := some ⟨..⟩, scratch := some ⟨..⟩ }` (or the same fields after `where`)')
     check_design_pairs(text, value, number)      # freeing:audit-fix F-6
+    return _full_run_declaration_form(text, residual, lines, index, number)
+
+
+def _full_run_declaration_form(text, residual, lines, index, number):
+    """The declaration-form rule every accepted full-run design meets (one public def at column 0 inside
+    `namespace PolicySubmission`, no modifier, declared once, mentioned nowhere else). Returns True or raises."""
     namespace = []
     for line in lines[:index]:
         stripped = line.strip()
@@ -1475,6 +1584,211 @@ def declared_pp_entry(source):
     return check_pp_entry_selector(strip_lean_comments(source))
 
 
+def _overflow_line(text):
+    return next(n for n, line in enumerate(text.split('\n'), 1) if re.match(rf"def[ \t]+{OVERFLOW_NAME}(?![\w'])", line))
+
+
+#: K4: a catalytic QFT family (`<family> := some ⟨.catalytic, .exact | .approximate ⟨u, s, …⟩⟩`) and a catalytic phase step
+#: (`stepN := some (.catalytic ⟨u, s, …⟩ [(some k) | none])`), the fields a kick-form design sets.
+_KICK_FAMILY = re.compile(r"(?<![\w'])(?:data|work|scratch|exponent|comparator)\s*:=\s*some\s*⟨\s*\.catalytic\s*,"
+                          r"\s*(?:\.exact|\.approximate\s*⟨\s*\d+\s*,\s*\d+\s*(?:,\s*by\s+decide\s*){3}⟩)\s*⟩")
+_KICK_STEP = re.compile(r"(?<![\w'])(?:step1|step2|step4|step5)\s*:=\s*some\s*\(\s*(?:(?:Shor\.)?PhaseBackend)?\.catalytic\s*"
+                        r"⟨\s*\d+\s*,\s*\d+\s*(?:,\s*by\s+decide\s*){3}⟩\s*(?:\(\s*some\s+\d+\s*\)|none)?\s*\)")
+
+
+def _without_kick_fields(value):
+    """(`value` with its catalytic families and steps blanked, how many there were)."""
+    value, a = _KICK_FAMILY.subn('', value)
+    value, b = _KICK_STEP.subn('', value)
+    return value, a + b
+
+
+def _synthesis_only(value):
+    """Whether a `submittedFullRunDesign` literal names synthesis methods and nothing else: every field a family's
+    `*Rotations`, the global `synthesis` or a step's method (`_synthesis_assignment`), and at least one of them."""
+    body = value.strip()
+    if not (body.startswith('{') and body.endswith('}')):
+        return False
+    inner = body[1:-1]
+    # an exact Ross-Selinger QFT family is the reference circuit (COMPAT A4): a field with no other effect
+    inner, families = _RS_EXACT_FAMILY.subn('', inner)
+    found = _synthesis_assignment(_HYBRID_FALLBACK_FAMILIES, True).search(inner)
+    if not (found or families):
+        return False
+    rest = _synthesis_assignment(_HYBRID_FALLBACK_FAMILIES, True).sub('', inner)
+    return not rest.replace(',', '').strip()
+
+
+#: `<family> := some ⟨.rossSelinger, .exact⟩` (data, work, scratch, exponent, comparator): the reference twiddles; or
+#: `⟨.rossSelinger, .approximate ⟨u, s, by decide, by decide, by decide⟩⟩`, the truncated AF twiddles (COMPAT A4).
+_RS_EXACT_FAMILY = re.compile(r"(?<![\w'])(?:data|work|scratch|exponent|comparator)\s*:=\s*some\s*⟨\s*\.rossSelinger\s*,"
+                              r"\s*(?:\.exact|\.approximate\s*⟨\s*\d+\s*,\s*\d+\s*(?:,\s*by\s+decide\s*){3}⟩)\s*⟩")
+
+
+#: Lean's `R:shave-primitive` for adaptiveB3 on the PhaseTripleProduct board, word for word (`shave_provider.PTP_B3_REFUSAL`).
+PTP_B3_REFUSAL = ("submittedOverflow := .shave together with submittedPrimitive := .adaptiveB3 is not accepted on the "
+                  "PhaseTripleProduct board (R:shave-primitive, Shor.ShaveRule.shavePrimitivePTP): its T is an expected count "
+                  "(a repeat-until-success atlas), which the board does not score, as at .grow. Use .catalyticB2 (the "
+                  "kick-form PTP, deterministic T), or remove one of the two declarations.")
+
+
+#: Lean's `leaf_ptp` refusal of the signed-product leaf on a PhaseTripleProduct policy, word for word (af/build15; the
+#: `.shave` route's copy, `export_v2.shave_signed_product.PTP_REFUSAL`). `.grow` keeps upstream's `R:signed-product-ptp`.
+SHAVE_PTP_LEAF_REFUSAL = ("submittedPhaseLeaf is refused on a PhaseTripleProduct policy (Shor.OptIn.ptpLeafForm, R:leaf-ptp): only a "
+                          "rotations leaf is a PhaseTripleProduct option, because it names the rotation method of the leaf phases "
+                          "(rossSelinger, direct, fallback or mixedFallback). A uniform, cma or signedProduct leaf is a PhaseProduct "
+                          "construction, priced on the PhaseProduct and full order-finding boards. Declare `.rotations <method>`, or "
+                          "remove submittedPhaseLeaf.")
+
+
+#: Lean's printer refusal (rc 3, `PolicyMainHybrid.shaveDriverDoc`, build 16) of J5's approximate-QFT driver beside anything
+#: but the reference full run, the Ross-Selinger primitive and a rotations leaf, word for word
+#: (`export_v2.shave_aqft_driver.BESIDE_REFUSAL`). Lean's rules admit a kick form beside the driver and stop at print; the
+#: gate refuses the kick forms here, before a build (lane B is deciding whether to print them).
+#: adaptiveB3 beside an approximating J5 driver (Lean `OptIn.aqftExclusive`; `shave_aqft_driver.check_kick_beside`)
+SHAVE_AQFT_B3_REFUSAL = ("submittedOverflow := .shave with submittedAqftDriver beside submittedPrimitive := .adaptiveB3 is not "
+                         "accepted (R:shave-aqft, Shor.OptIn.aqftExclusive): its T is an expected count. Use .catalyticB2, or "
+                         "remove one of the two declarations.")
+SHAVE_AQFT_BESIDE_REFUSAL = ("submittedOverflow := .shave with submittedAqftDriver beside the scratch comparator is printed with the "
+                             "reference full run, the Ross-Selinger primitive and a rotations leaf in this version (R:shave-aqft, "
+                             "Shor.AFSym.Driver): the certified core is J5's with the driver's transforms. Remove the other "
+                             "declaration.")
+
+
+#: COMPLETION_STATUS #27k: a kick form on the tree's HRS-PP-hybrid is refused by name until lane K's tree-hybrid kick
+#: statement exists (Lean adds the same rule, `ShaveRule.shaveTreeHybridKick`; `export_v2.shave_kick_scoped.TREE_HYBRID_KICK_REFUSAL`)
+#: The switch that lifts it, set at DL19 (7b07dd5fb, frozen and uploaded: lane K2's statements, Lean retires
+#: `shaveTreeHybridKick`); the price carries the document's own certificate (`shave_ir.full_circuit_check`). Text kept as record.
+SHAVE_TREE_HYBRID_KICK_OPEN = True
+SHAVE_TREE_HYBRID_KICK_REFUSAL = ("submittedOverflow := .shave together with submittedComparator := .hrsPPHybrid and a kick form "
+                                  "(submittedPrimitive := .catalyticB2, a uniform or cma submittedPhaseLeaf, or a catalytic QFT family "
+                                  "or phase-product step) is not available on a tree in this version (R:shave-tree-hybrid-kick, "
+                                  "Shor.ShaveRule.shaveTreeHybridKick): no tree-hybrid kick circuit is certified yet. Remove the kick "
+                                  "form, or remove submittedComparator.")
+
+
+def _declares_shave(text):
+    """Whether comment-stripped `text` declares `.shave` in its shipped form (lexically; the overflow gate rules on it)."""
+    return any(d.search(text) for d in _SHAVE_DECL.values())
+
+
+def _catalytic_comparator_declared(text, residual):
+    """Whether comment-stripped `text` declares a full-run design with a catalytic `comparator` QFT family (the family the
+    a = -M routes B-Y / B-ext / B-pp build their member under, Lean's `scaledRouteNeedsCatalytic`)."""
+    if not FULL_RUN_SELECTOR.search(residual):
+        return False
+    value = _declared_value(residual.split('\n'), residual.count('\n', 0, FULL_RUN_SELECTOR.search(residual).start()))
+    return any(m.group(0).lstrip().startswith('comparator') for m in _KICK_FAMILY.finditer(value))
+
+
+def _shave_beside(text, number):
+    """Raise the named refusal for the first option an ancilla-free PhaseProduct is not priced beside, in comment-stripped
+    `text` that declares `.shave` in its shipped form. The semiclassical readout, the bit-sliced adder and the scratch negation
+    (both canonicalised to the default: the AF circuit has neither gate) and `phaseProductEntry` are priced beside it."""
+    def refuse(key):
+        raise ValueError(f'{SHAVE_REFUSAL}: line {number}, the ancilla-free lowering is not priced beside {SHAVE_BESIDE[key]} '
+                         f'(R:shave-{key}); remove one of them')
+    if re.search(r"(?<![\w'])selectiveKick(?![\w'])", text):
+        refuse('selective-kick')
+    residual = without_default_selectors(text)
+    # the PhaseTripleProduct's kick-form primitives (lane B, Lean `shavePrimitivePTP`) are priced beside it; elsewhere a
+    # primitive waits for lane K (K1-K3)
+    ptp = re.search(rf'^[ \t]*namespace[ \t]+{PTP_NAMESPACE}[ \t]*$', text, re.M) is not None
+    # K4: on a policy's and a tree's PhaseProduct and full boards the kick forms Lean admits (lane K's K2 rules, DL14; the
+    # tree's blocks `TreeCell.attestKick`, af/build15) are priced beside it (`shave_kick_scoped`)
+    tree = re.search(rf'^[ \t]*namespace[ \t]+{TREE_NAMESPACE}[ \t]*$', text, re.M) is not None
+    if ptp and re.search(r"submittedPrimitive[ \t]*:[ \t]*(?:Shor\.)?PrimitiveSynthesis[ \t]*:=[ \t]*(?:\.|(?:Shor\.)?PrimitiveSynthesis\.)adaptiveB3",
+                         residual):
+        # Lean `shavePrimitivePTP` refuses it by name (lane B, build 14), as `.grow`'s scored PTP route does
+        raise ValueError(f'{SHAVE_REFUSAL}: line {number}, {PTP_B3_REFUSAL}')
+    leaf = check_leaf_selector(text)
+    # every rotations leaf (fallback, mixed fallback, direct) is priced beside it (Lean's `shaveLeaf`: rotations forms only)
+    # upstream #101's signed-product leaf is priced beside it too (Lean af/build15: `shaveLeaf` admits it; its clean qubits on
+    # the label)
+    if leaf is not None and leaf['form'] not in ('rotations', SHELL_LEAF_FORM, 'uniform', 'cma'):
+        refuse('leaf')
+    if hybrid_declared(text) or check_comparator_selector(text):
+        # the ancilla-free HRS-PP-hybrid is priced on either readout (measured: P-AF9; coherent: P-AF14), with the flag-carry
+        # Step 3 and the approximate-CT cuts (lane B1 / B2, proved by hand), and a catalytic a = -M route beside a catalytic
+        # `comparator` family (COMPAT #24, `.grow`'s bar: Lean `shaveHybridOption`, lanes/lean/Bpy16_routes.patch;
+        # `shave_route`), as `.grow` prices one
+        rest = set(hybrid_selectors(text)[1]) - {'submittedComparator', 'submittedHybridStep3', 'submittedHybridApproxCT'}
+        if rest - {'submittedScaledCatalyticRoute'} or (rest and not _catalytic_comparator_declared(text, residual)):
+            refuse('hybrid')
+    # the approximate-QFT driver beside the AF hybrid is the hybrid's cuts (lane B3, Lean `shaveAqft`); beside J5 every role
+    # choice is the repaired core (COMPAT #18, Lean build 16 `shaveAqftJ5`, P-AF21 / P-AF21p; arithmeticCT on the scratch
+    # P-AF21q), priced by `export_v2.shave_aqft_driver`; B20 (M1 group 2): the tree's J5 takes it too (Lean's tree rules use
+    # `shaveAqftJ5`; `treeShaveDriverDoc`, derived)
+    if tree and hybrid_declared(text) and not SHAVE_TREE_HYBRID_KICK_OPEN and (
+            full_board_b2_declared(text) or (leaf is not None and leaf['form'] in ('uniform', 'cma'))
+            or (check_full_run_selector(text) and _without_kick_fields(_declared_value(
+                residual.split('\n'), residual.count('\n', 0, FULL_RUN_SELECTOR.search(residual).start())))[1])):
+        raise ValueError(SHAVE_TREE_HYBRID_KICK_REFUSAL)     # #27k: no tree-hybrid kick statement (lane K)
+    # M1 #18 (Lean DL19 `shaveDriverDoc` prints the kick forms beside J5's driver: the mixed run, `j5AqftCoreRK`): catalyticB2,
+    # a uniform / cma leaf and catalytic families / steps are priced beside it (`shave_kick_scoped`, `driver=`; a catalytic
+    # family on a family the driver builds is refused by Lean's aqftNotStacked); adaptiveB3 by Lean's `aqftExclusive`
+    if check_aqft_selector(text) and not hybrid_declared(text) and re.search(
+            r"submittedPrimitive[ \t]*:[ \t]*(?:Shor\.)?PrimitiveSynthesis[ \t]*:=[ \t]*(?:\.|(?:Shor\.)?PrimitiveSynthesis\.)adaptiveB3",
+            residual):
+        raise ValueError(SHAVE_AQFT_B3_REFUSAL)
+    if check_full_run_selector(text):
+        value = _declared_value(residual.split('\n'), residual.count('\n', 0, FULL_RUN_SELECTOR.search(residual).start()))
+        # a design that differs from the reference only by synthesis methods is priced beside it (COMPAT A3), and so are
+        # catalytic QFT families and catalytic phase steps (K4, a policy's boards); the rest is not
+        kick_free, kicks = _without_kick_fields(value)
+        if not (kicks and (not kick_free.strip('{} \n\t,') or _synthesis_only(kick_free))) \
+                and not _synthesis_only(value) and _shave_quotient_profile(text, value) is None:
+            refuse('design')
+        if leaf is not None and leaf['form'] == 'rotations' and _synthesis_assignment(_HYBRID_FALLBACK_FAMILIES, True).search(value):
+            refuse('synthesis')
+
+
+def check_overflow_selector(text):
+    """The overflow selector's gate, for comment-stripped source: `'shave'` when the source declares the ancilla-free
+    PhaseProduct in its shipped form (`SHIPPED_SHAVE_FORM`) with nothing refused beside it, None when it does not mention the
+    name or declares the explicit default `.grow`. Raises `ValueError` with `SHAVE_REFUSAL`, the line and an `R:shave-*` id
+    otherwise: any other mention (`R:shave-form`, `R:shave-twice`), a declaration in a tree (`R:shave-tree`), an option it is
+    not priced beside (`SHAVE_BESIDE`), and any declaration on a board the pinned verifier does not offer it on
+    (`R:shave-pending`, `shave_boards`). A PhaseTripleProduct file declares it in `namespace PTPPolicySubmission` and takes
+    it on its own board (with the sliced adder, canonicalised). Recognition is lexical only; Lean decides validity."""
+    if not OVERFLOW_SELECTOR.search(text):
+        return None
+    shaved, consumed = default_selectors(text, forms=_SHAVE_FORMS, declarations=_SHAVE_DECL)
+    grown, consumed_grow = default_selectors(text, forms=_GROW_FORMS, declarations=_GROW_DECL)
+    declared = [n for n, line in enumerate(text.split('\n'), 1) if re.match(rf"def[ \t]+{OVERFLOW_NAME}(?![\w'])", line)]
+    rest = shaved if OVERFLOW_NAME in consumed else grown
+    if (found := OVERFLOW_SELECTOR.search(rest)):
+        number = rest.count('\n', 0, found.start()) + 1
+        if (OVERFLOW_NAME in consumed or OVERFLOW_NAME in consumed_grow) and len(declared) > 1:
+            raise ValueError(f'{SHAVE_REFUSAL}: line {declared[1]}, `{OVERFLOW_NAME}` is declared twice, at lines {declared[0]} '
+                             f'and {declared[1]}; declare it exactly once (R:shave-twice)')
+        if re.search(rf'^[ \t]*namespace[ \t]+{TREE_NAMESPACE}[ \t]*$', text, re.M):
+            raise ValueError(f'{SHAVE_REFUSAL}: line {number}, {SHAVE_BOARD_ONLY["tree"]}')
+        raise ValueError(f'{SHAVE_REFUSAL}: line {number}, {SHAVE_SHIPPED_ONLY}')
+    number = _overflow_line(text)
+    namespace = consumed.get(OVERFLOW_NAME) or consumed_grow.get(OVERFLOW_NAME)
+    wanted = ('ptp',) if namespace == PTP_NAMESPACE else ('pp',) if namespace == TREE_NAMESPACE else ('pp', 'full')
+    missing = [b for b in wanted if b not in shave_boards()]
+    if missing:
+        raise ValueError(f'{SHAVE_REFUSAL}: line {number}, '
+                         f'{SHAVE_PENDING.format(where=" or ".join(SHAVE_WHERE[b] for b in missing))}')
+    if OVERFLOW_NAME in consumed_grow:
+        return None
+    _shave_beside(text, number)
+    return 'shave'
+
+
+def overflow_mentioned(text):
+    """Whether comment-stripped `text` declares the overflow selector in a recognised form (`.shave` or the default `.grow`)."""
+    return (OVERFLOW_NAME in default_selectors(text, forms=_SHAVE_FORMS, declarations=_SHAVE_DECL)[1]
+            or OVERFLOW_NAME in default_selectors(text, forms=_GROW_FORMS, declarations=_GROW_DECL)[1])
+
+
+def declared_overflow(source):
+    """`'shave'` when `source` selects the ancilla-free PhaseProduct, None for omission or `.grow`, `ValueError` otherwise."""
+    return check_overflow_selector(strip_lean_comments(source))
+
+
 # freeing:pp-parity begin -- the archive counts a design only when it changes a price: a literal whose every field is the explicit
 # default (`some .rossSelinger`, `some ⟨.rossSelinger, .exact⟩`, `none`) is the plain row, so it names no entry. Routing (which build the
 # verifier runs) still reads `declared_coherent_design`; only the entry rule reads this.
@@ -1578,9 +1892,12 @@ def validate_tree(text):
     primitive = full_board_b2_declared(text) or 'submittedPrimitive' in default_selectors(text)[1]
     check_leaf_selector(text)
     leaf = leaf_mentioned(text)
+    overflow = check_overflow_selector(text) is not None or OVERFLOW_NAME in default_selectors(text, forms=_GROW_FORMS,
+                                                                                                declarations=_GROW_DECL)[1]
     allowed = (set(TREE_IMPORTS) | ({FULL_RUN_IMPORT} if design else set()) | ({COMPARATOR_IMPORT} if comparator else set())
                | ({AQFT_IMPORT} if aqft else set()) | ({PRIMITIVE_IMPORT} if primitive else set())
-               | ({LEAF_IMPORT, FULL_RUN_IMPORT} if leaf else set()))
+               | ({LEAF_IMPORT, FULL_RUN_IMPORT} if leaf else set())
+               | ({OVERFLOW_IMPORT} if overflow else set()))                  # shave: a tree's `.shave` (PhaseProduct board)
     if (unapproved := [m for m in imports if m not in allowed]):
         raise ValueError(f'{IMPORT_REFUSAL}: a tree submission imports only {", ".join(TREE_IMPORTS)} (and the full-run, '
                          f'comparator, primitive or approximate-QFT driver framework beside the selector that needs it); this file '
@@ -1633,6 +1950,8 @@ def validate(source, *, qualify_full_run=False):
         raise ValueError(f'Policy.lean line {line}: {found[0]} is outside the policy source rules')
     check_sliced_selector(text)            # a tree and a PhaseTripleProduct policy mention the name only to be refused by it
     check_pp_entry_selector(text)          # a PhaseTripleProduct policy mentions it only to be refused by it
+    check_overflow_selector(text)          # shave: a tree takes it (PhaseProduct board); its forms and options are checked
+    overflow = overflow_mentioned(text)    # shave
     if _TREE_NAMESPACE_LINE.search(text):
         if qualify_full_run:
             raise ValueError(f'{TREE_REFUSAL}: a tree submission has no full-run qualification')
@@ -1678,12 +1997,16 @@ def validate(source, *, qualify_full_run=False):
             allowed = (ALLOWED_IMPORTS | ({FULL_RUN_IMPORT} if qualify_full_run or default_full_run else set())
                        | ({COMPARATOR_IMPORT} if default_comparator else set())
                        | ({AQFT_IMPORT} if aqft else set())
-                       | (leaf_imports if leaf else set()))   # freeing:F2
+                       | (leaf_imports if leaf else set())    # freeing:F2
+                       | ({OVERFLOW_IMPORT} if overflow else set()))   # shave
             if (unapproved := [m for m in modules if m not in allowed]):
                 if COMPARATOR_IMPORT in unapproved:
                     raise ValueError(f'{IMPORT_REFUSAL}: line {number} imports {COMPARATOR_IMPORT}, which an ordinary '
                                      f'submission may import only together with the explicit default '
                                      f'`{SHIPPED_COMPARATOR_FORM}`')
+                if OVERFLOW_IMPORT in unapproved:      # shave
+                    raise ValueError(f'{IMPORT_REFUSAL}: line {number} imports {OVERFLOW_IMPORT}, which a submission may '
+                                     f'import only together with a `{OVERFLOW_NAME}` declaration')
                 if AQFT_IMPORT in unapproved:
                     raise ValueError(f'{IMPORT_REFUSAL}: line {number} imports {AQFT_IMPORT}, which a submission may '
                                      'import only together with a `submittedAqftDriver` declaration')

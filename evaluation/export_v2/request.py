@@ -458,6 +458,80 @@ def check_archive_adder(request: Dict[str, Any]) -> None:
         raise ValueError("the archive index key is not the adder style the panels were priced with")
 
 
+# shave begin
+#: The one value of the archive's `overflow` axis (`archive_policy.OVERFLOW_SHAVE`); the default (grow) is the absence of the key.
+SHAVE_OVERFLOW = "shave"
+
+
+def archive_overflow_of(priced: List[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """The archive keys of an ancilla-free request (`archive.overflow`, `archive.shaveCanonicalDigest`), derived from the priced
+    panels' `shave` blocks so they cannot name a lowering no panel was priced with: None when no panel carries the block,
+    else the mode and the one point program every panel names. Raises `ValueError`."""
+    blocks = [(p.get("panel") or {}).get("shave") for p in priced]
+    if not any(b is not None for b in blocks):
+        return None
+    if any(b is None for b in blocks):
+        raise ValueError("R:shave-panels: the ancilla-free PhaseProduct is priced on every panel of the request or on none")
+    if any(not isinstance(b, dict) or b.get("mode") != SHAVE_OVERFLOW or not isinstance(b.get("canonicalDigest"), str)
+           or not _SHA256_HEX.fullmatch(b["canonicalDigest"]) for b in blocks):
+        raise ValueError("R:shave-form: a panel's ancilla-free block does not name the mode and a point-program sha256")
+    if len({b["canonicalDigest"] for b in blocks}) != 1:
+        raise ValueError("R:shave-panels: the panels' ancilla-free blocks name different point programs")
+    return {"overflow": SHAVE_OVERFLOW, "shaveCanonicalDigest": blocks[0]["canonicalDigest"]}
+
+
+def _shave_design_of(selection):
+    """The QFT families of an ancilla-free row's compiled full-run selection (after its synthesis methods are split off):
+    the body's `qft` map, comparator included (`shave_provider.reference_design` validates it), or None. A profile, a
+    non-reference multiplier or a phase-product step backend is refused by name (`R:shave-design`)."""
+    from . import full_run_design as frd
+    if selection is None:
+        return None
+    if isinstance(selection, dict) and selection.get("schema") == frd.SELECTION_SCHEMA \
+            and str(selection.get(frd.PROFILE_KEY, "")).startswith("quotient-"):
+        # COMPAT #12 (lane Q): a quotient-stream profile is the AF quotient-stream board (`shave_quotient`)
+        from . import shave_quotient
+        shave_quotient.check_profile(selection[frd.PROFILE_KEY])
+        return {"quotient": selection[frd.PROFILE_KEY]}
+    if not isinstance(selection, dict) or selection.get("schema") != frd.SELECTION_SCHEMA or frd.PROFILE_KEY in selection:
+        raise ValueError("R:shave-design: an ancilla-free row takes a full-run design body of QFT families, not a profile "
+                         f"({selection!r})")
+    body = selection.get(frd.DESIGN_KEY)
+    if not isinstance(body, dict) or set(body) - {"schema", frd.MULTIPLIER_KEY, frd.QFT_KEY, frd.PHASE_KEY} \
+            or (body.get(frd.MULTIPLIER_KEY) or frd.MULTIPLIER_REFERENCE) != frd.MULTIPLIER_REFERENCE \
+            or any(v != {"backend": "ross_selinger"} and not _catalytic_step(v)
+                   for v in (body.get(frd.PHASE_KEY) or {}).values()):
+        raise ValueError(f"R:shave-design: the ancilla-free row's design body is not QFT families on the reference "
+                         f"multiplier ({body!r})")
+    # K4: a catalytic phase-product step joins the families (the flat design `pricing` splits into its kick scopes)
+    steps = {k: dict(v) for k, v in (body.get(frd.PHASE_KEY) or {}).items() if _catalytic_step(v)}
+    return {**(body.get(frd.QFT_KEY) or {}), **steps} or None
+
+
+def _catalytic_step(v) -> bool:
+    """A compiled catalytic phase-product step (`full_run_design`: {backend: catalytic, max_error[, max_leaf_bits]})."""
+    return isinstance(v, dict) and v.get("backend") == "catalytic" and set(v) in (
+        {"backend", "max_error"}, {"backend", "max_error", "max_leaf_bits"})
+
+
+def _shave_delta() -> str:
+    from .shave_provider import SHAVE_DELTA
+    return SHAVE_DELTA
+
+
+def check_shave_request(provider, *, forshor, sliced, negation) -> None:
+    """An ancilla-free request arrives canonicalised (BUILD_SCOPE §3.7: no sliced or scratch-negation declaration reaches the
+    pricer) and with no grow-mode IR agreement: `forshor_record` compares two grow prices, which says nothing about the AF
+    circuit (C §0.5), so the AF row carries the AF agreement (`shave_ir`) or none. Raises `ValueError`."""
+    if getattr(provider, "route", None) != SHAVE_OVERFLOW:
+        return
+    if sliced is not None or negation is not None:
+        raise ValueError("an ancilla-free row canonicalises the bit-sliced adder and the scratch negation before pricing")
+    if forshor is not None and not (isinstance(forshor, dict) and forshor.get("route") == SHAVE_OVERFLOW):
+        raise ValueError("R:shave-ir: an ancilla-free row is not bound by the grow-mode IR agreement; it carries the ancilla-free one")
+# shave end
+
+
 def build_primitive_request(policy_json: Dict[str, Any], *, compiled, verifier_pin, lean_source, preparation=None,
                             model, **request_args) -> Dict[str, Any]:
     """Local standalone-primitive qualification only: this entry point grants no publication authority, and the
@@ -603,7 +677,8 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
     from .fallback_overlay import split_rotations
     # Beside a declared leaf an explicit Ross-Selinger step or family field is an override the leaf must see.
     leaf_rotations = None
-    if leaf is not None:
+    cut_kick = getattr(provider, "route", None) == SHAVE_OVERFLOW and getattr(provider, "cut_selection", None) is not None
+    if leaf is not None and not cut_kick:
         from .full_leaf_overlay import leaf_scopes
         # freeing:G3 begin
         if readout is None and hybrid is None:
@@ -623,16 +698,28 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
         if primitive or aqft_hybrid is not None or pp_preparation is not None:
             raise ValueError("R:kick-design: a selective kick is priced on the full board of its own run, beside no primitive")
     # freeing:H3 end
-    full_run, rotations = split_rotations(full_run)
+    if cut_kick:
+        from . import shave_cut_design
+        full_run, rotations = shave_cut_design.split_run(full_run, coherent=not readout)
+    else:
+        full_run, rotations = split_rotations(full_run)
     if rotations and fallback:
         raise ValueError("a rotation-fallback selection is passed once, in the selection or beside the hybrid")
     fallback = fallback or leaf_rotations or rotations or None
-    design = full_run_design.design_of(full_run)
+    design = (_shave_design_of(full_run) if getattr(provider, "route", None) == SHAVE_OVERFLOW         # shave (A4)
+              else full_run_design.design_of(full_run))
     if kick and (design or fallback):      # freeing:H3
         raise ValueError(f"{kick_overlay.CLASS}-{'method' if fallback else 'design'}: a selective kick is priced beside no QFT design "
                          "and no synthesis method")
     eng = engine.load()
     policy = eng.tables.Policy.from_json(policy_json)
+    check_shave_request(provider, forshor=forshor, sliced=sliced, negation=negation)      # shave
+    if getattr(provider, "route", None) == SHAVE_OVERFLOW:                                 # shave
+        from .shave_provider import reference_design                                      # shave (COMPAT A4)
+        from .shave_kick_scoped import kick_design_of                                      # shave (K4)
+        _kick, _rest = kick_design_of(design if not (isinstance(design, dict) and set(design) == {"quotient"}) else None)
+        design = design if cut_kick or (isinstance(design, dict) and set(design) == {"quotient"}) or _kick \
+            or reference_design(_rest) else None                                            # shave (A4; #12 quotient; K4)
     if sliced is not None:
         # freeing:D1 begin
         from . import sliced_v2
@@ -645,7 +732,7 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
         raise ValueError("a full-only variant needs a different accepted primitive entry")
     if primitive and primitive_from:
         raise ValueError("a standalone primitive and a full-only variant of a prior entry are different submissions")
-    if hybrid is not None and (primitive or design):
+    if hybrid is not None and (primitive or (design and getattr(provider, "route", None) != SHAVE_OVERFLOW)):   # shave: A4
         raise ValueError("the HRS-PP-hybrid comparator carries its own design; no reference design or standalone "
                          "primitive is priced beside it")
     # freeing:b2-lift -- catalyticB2 beside a design is a full-only variant of the PhaseProduct entry that holds the same
@@ -745,6 +832,9 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
         # rows are absent at the other three deltas, with no substitute price.
         if leaf_decl is not None and delta != mapping.DESIGN_DELTA:
             continue
+        # An ancilla-free row is priced and published at delta 1e-2 only (`shave_provider.SHAVE_DELTA`, COMPAT A7)
+        if getattr(provider, "route", None) == SHAVE_OVERFLOW and delta != _shave_delta():           # shave
+            continue
         # A hybrid's full-board row exists at `mapping.HYBRID_DELTA` only; at the other three deltas only its other
         # boards are priced, with none of the full board's keywords. Without a hybrid every delta prices every board.
         on = boards if hybrid is None or delta == mapping.HYBRID_DELTA else [b for b in boards if b != "full"]
@@ -836,6 +926,9 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
     if negation is not None and any(b["sourceSha256"] != negation["sourceSha256"] for b in _negation_overlay.blocks(priced)):
         raise ValueError("R:negation-source: a panel's scratch-negation annotation names another source than the declaration")
     # freeing:I1 end
+    overflow_keys = archive_overflow_of(priced)                                            # shave
+    if (overflow_keys is None) != (getattr(provider, "route", None) != SHAVE_OVERFLOW):
+        raise ValueError("R:shave-panels: the ancilla-free PhaseProduct was not priced on every panel of the request")
     request = {
         "schema": "forshor.publish/v2", "evaluationKey": evaluation_key, "baseGeneration": base_generation,
         "evaluation": {"repository": SUBMISSIONS_REPO, "headSha": head_sha, "archiveCommit": archive_commit, "runId": run_id,
@@ -845,7 +938,8 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                     **({"primitive": full_selection} if full_selection is not None else {}),
                     **({"aqft": aqft_key} if aqft_key is not None else {}),
                     **({"adder": adder} if adder is not None else {}),
-                    **({"negation": negation_key} if negation_key is not None else {})},      # freeing:I1
+                    **({"negation": negation_key} if negation_key is not None else {}),      # freeing:I1
+                    **(overflow_keys or {})},                                                 # shave
         "model": model,
         "submission": {"id": head_sha, "pullRequestUrl": pr_url, "submittedAt": submitted_at,
                        "contributors": [{"githubLogin": github_login, "role": "submitter", "evidenceUrl": pr_url}],

@@ -1,5 +1,7 @@
 # ForShor Challenge starter pack
 
+**Ancilla-free products:** use `python starter.py price my_policy.json --ancilla-free` for a local estimate, then `python starter.py template my_policy.json --ancilla-free --out Policy.lean` for the matching declaration. See [the format guide](SUBMISSION_FORMAT.md#ancilla-free-products). Check availability with the current verifier before submitting. The windowed order-finding comparison is unranked.
+
 Use this pack to write a policy, price it locally with the challenge site's own engine, and get it ready for the Lean
 checks before you submit. The challenge runs from November 17 to 11:59 PM Eastern on December 31, 2026 (the challenge page has the current dates).
 

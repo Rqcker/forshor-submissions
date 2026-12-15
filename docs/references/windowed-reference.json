@@ -1,0 +1,15 @@
+{
+  "schema": "forshor.windowed-reference/v1",
+  "ranked": false,
+  "bits": 2048,
+  "base": 51,
+  "exponentBits": 4096,
+  "windows": 157,
+  "qubits": 887083,
+  "T": 7949344108,
+  "displayDelta": "1e-2",
+  "errorCeiling": "1/200",
+  "costModel": "source-bound order finding, worst case per run",
+  "admissionSha256": "e4f533700f12a9d91277eff9ebd551b15d635e59d0fe91c972385698e9469df3",
+  "scheduleSha256": "438c4ced1ba85dc9b65cd86c428b20cc454e4599c821722732c0cb4654979037"
+}

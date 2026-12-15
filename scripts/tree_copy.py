@@ -26,10 +26,8 @@ def copy_lean_tree(source, destination):
             (destination / ".lake/packages").symlink_to(packages.resolve(), target_is_directory=True)
 
 
-#: ForShor's executables come in pairs: `forshor_policy_submission` (and the tree's `forshor_tree_policy_submission`) carry the HRS
-#: hybrid in their import closure, and the `_core` twin does not. The two print the same document for every submission that does
-#: not select the hybrid comparator (both run the same `policyMain`/`treePolicyMain`); the twin refuses one that does, with a message
-#: that contains `CORE_REFUSAL` on stderr and exit code 2, and the caller then runs the original (`misrouted`).
+#: The policy and tree `_core` twins defer the hybrid and, under `.shave`, J5 drivers and banded QFTs
+#: to the original executable (exit 2 and a routing diagnostic; see `misrouted`).
 CORE_SUFFIX = "_core"
 CORE_REFUSAL = "which needs the HRS hybrid"
 #: The constructor of `Shor.ComparatorChoice` the hybrid comparator is selected by. A submission that selects it names it in code.
@@ -66,6 +64,19 @@ def core_exe_for(forshor_tree, source, exe):
     return twin if re.search(rf"^lean_exe\s+{re.escape(twin)}(?![\w'])", lakefile, re.M) else exe
 
 
+#: `.shave` routing diagnostics from `PolicyMainShared` and `TreePolicyMainShared`.
+CORE_SHAVE_ROUTING = "is printed by forshor_policy_submission"
+TREE_SHAVE_ROUTING = (
+    "is printed by forshor_tree_policy_submission (it needs ApproxQFT's bound)",
+    "is printed by forshor_tree_policy_submission (it needs the hybrid's templates)",
+)
+
+
 def misrouted(returncode, stderr):
-    """Whether a `_core` executable's run was the twin refusing a hybrid submission it should not have been given."""
-    return returncode == 2 and CORE_REFUSAL in (stderr or "")
+    """Whether a `_core` executable's run was the twin refusing a submission it should not have been given (the hybrid, or a
+    `.shave` document that needs the original's closure)."""
+    if returncode != 2 or not stderr:
+        return False
+    return CORE_REFUSAL in stderr or CORE_SHAVE_ROUTING in stderr or any(
+        line.startswith("forshor_tree_policy_submission_core: ") and line.endswith(TREE_SHAVE_ROUTING)
+        for line in stderr.splitlines())

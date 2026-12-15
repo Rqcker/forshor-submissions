@@ -70,7 +70,7 @@ WIDTHS = SUBMISSION_DIR / "TreePolicyWidths.lean"
 FULL_QUBITS = SUBMISSION_DIR / "TreePolicyFullQubits.lean"
 TARGETS = ("TreePolicySubmission", "forshor_tree_policy_submission")
 EXE = "forshor_tree_policy_submission"
-#: The same executable without the HRS hybrid in its import closure (ForShor's `lean_exe forshor_tree_policy_submission_core`).
+#: Shared printer; the hybrid, `.shave` driver and banded QFT documents need EXE.
 CORE_EXE = EXE + "_core"
 #: Lean's own `-M` (its allocator's ceiling). The guard (`tree_route.guard`) adds NO memory cap by default:
 #: an optional cap on the whole process group's resident plus swapped pages is switched on with `POLICY_GUARD_CAP_MB` (see `Lake`).
@@ -133,7 +133,7 @@ class Lake:
         # cap_mb: the group's memory cap in MiB; None (the default) reads POLICY_GUARD_CAP_MB, and unset there means NO cap
         self.tree, self.deadline = Path(tree), time.monotonic() + timeout
         self.cap_mb = guard.cap_mb_from_env() if cap_mb is None else cap_mb
-        # `core`: the executable without the HRS hybrid in its import closure (`scripts/tree_copy.py:core_exe_for` decides).
+        # `scripts/tree_copy.py:core_exe_for` selects the initial executable.
         self.targets = ("TreePolicySubmission", CORE_EXE) if core else TARGETS
         self.exe_name = CORE_EXE if core else EXE
 
@@ -155,7 +155,7 @@ class Lake:
             sys.path.insert(0, str(REPO / "scripts"))
             from tree_copy import misrouted
             if misrouted(record["returncode"], record["stderr"]):
-                # The `_core` executable refused a hybrid tree the routing did not recognise: build and run the original.
+                # The core requested the full printer. Retry only once.
                 built = self._run(["lake", "build", EXE], log)
                 if built["returncode"] == 0:
                     self.targets, self.exe_name = TARGETS, EXE
@@ -184,10 +184,31 @@ def _stop_from(outcome: classify.Outcome, stage: str, doing: str, sentence: str 
     return Stop("tool-failure", stage, detail, deterministic=outcome.fault == classify.DETERMINISTIC)
 
 
+def _shave_ledger_refusal(record: Dict[str, Any]) -> Optional[str]:
+    """Only the full tree printer's two budget diagnostics are verdicts, never a failed retry build."""
+    if record["returncode"] != 3 or record.get("args", [])[:3] != ["lake", "exe", EXE]:
+        return None
+    from export_v2.shave_aqft_driver import BUDGET_REFUSAL
+    from export_v2.shave_provider import CUT_LEDGER_REFUSAL
+    # Match the entire Lean diagnostic. Only the ledger numerals vary.
+    for template in (BUDGET_REFUSAL, CUT_LEDGER_REFUSAL):
+        pattern = re.escape(template)
+        for field in ("{floor}", "{rounds}", "{num}", "{den}"):
+            pattern = pattern.replace(re.escape(field), "[0-9]+")
+        for line in record["stderr"].splitlines():
+            if re.fullmatch(pattern, line):
+                return line
+    return None
+
+
 def _judged(record: Dict[str, Any], stage: str, doing: str, *, source: str, files, sentence: str = "", failure: str = classify.VERDICT) -> None:
     """Raise the `Stop` that a failed command is, or return when it passed."""
     outcome = classify.judge(record, source=source, files=files, failure=failure, memory_mb=MEMORY_MB)
     if outcome is not None:
+        if source == "exe" and stage == "document" and outcome.fault == classify.DETERMINISTIC:
+            refusal = _shave_ledger_refusal(record)
+            if refusal is not None:
+                raise Stop("refused", stage, refusal)
         raise _stop_from(outcome, stage, doing, sentence)
 
 
@@ -393,7 +414,35 @@ def _prepare(forshor_tree: Path, workdir: Path, source: bytes) -> Path:
     return tree
 
 
+#: A tree's ancilla-free document (`submittedOverflow := .shave`, ForShor `TreePolicyMainShared`: `forshor.shave-tree/v1`).
+SHAVE_TREE_SCHEMA = "forshor.shave-tree/v1"
+
+
+def _no_repeated_keys(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"a repeated key {sorted({k for k in keys if keys.count(k) > 1})}")
+    return dict(pairs)
+
+
 def _document(record: Dict[str, Any]) -> dict:
+    shaved = [line for line in record["stdout"].splitlines()
+              if line.startswith("{") and f'"schema":"{SHAVE_TREE_SCHEMA}"' in line]
+    if record["returncode"] == 0 and shaved:
+        # shave: the tree's ancilla-free document (printed compressed, keys sorted): its IR, the tree record (`raw`) and
+        # `bands` (DL10 and later), and the full board (`full_board`); priced by `_shave_tree`
+        try:
+            # D4tree FROM_D4TREE_NEGATION: the wire is decoded strictly (a repeated key, e.g. two `scratch_negation`, has no
+            # single reading; Lean's `Json.compress` never prints one)
+            parsed = json.loads(shaved[0], object_pairs_hook=_no_repeated_keys)
+        except ValueError as error:
+            raise Stop("tool-failure", "document", f"the tree's ancilla-free document does not decode strictly: {error}",
+                       deterministic=True) from None
+        if not isinstance(parsed.get("raw"), dict):
+            raise Stop("tool-failure", "document", "R:shave-tree-record: the tree's ancilla-free document prints no tree "
+                       "record (raw: bands and tree), so this route cannot bind its circuit to the submission",
+                       deterministic=True)
+        return parsed
     lines = [line for line in record["stdout"].splitlines() if line.startswith('{"schema"')]
     if record["returncode"] != 0 or len(lines) != 1:
         raise Stop("tool-failure", "document", "nothing was printed: " + (record["stderr"] or record["stdout"])[-1200:], deterministic=True)
@@ -401,6 +450,130 @@ def _document(record: Dict[str, Any]) -> dict:
         return lean_modules.validate_document(json.loads(lines[0]))
     except (ValueError, mirror.BadDocument) as error:
         raise Stop("tool-failure", "document", f"printed document rejected: {error}", deterministic=True) from None
+
+
+def _shave_tree(document: Dict[str, Any], board: str, leaf=None) -> Dict[str, Any]:
+    """A tree's ancilla-free document bound to its record and priced (`intake_v2.shave_tree_document`, then `pricing` with
+    the `ShavedTreeProvider`): the agreement record and, per delta, the board's Q, T and the label it carries. Raises Stop."""
+    return shave_tree_priced(document, board, leaf)[1]
+
+
+def shave_tree_priced(document: Dict[str, Any], board: str, leaf=None) -> tuple:
+    """`(provider, record)` of `_shave_tree`: the bound `ShavedTreeProvider` beside the record (publication prices with it,
+    `publish.check_shave_record`). Raises Stop."""
+    import intake_v2
+    from export_v2 import pricing
+    checked = mirror.check_raw(document["raw"])
+    if not checked["admissible"]:
+        raise Stop("refused", "mirror", "the tree record is not an admissible tree")
+    try:
+        provider = intake_v2.shave_tree_document(document, document["raw"])
+        hooks = {"measured": True} if board == "full" and _shave_readout(document) == "semiclassical" else {}
+        if board == "full" and provider.comparator == "hybrid":
+            hooks["hybrid"] = True
+        if leaf is not None and leaf.get("form") == "signed_product":       # upstream #101
+            from export_v2 import signed_product_leaf
+            hooks["leaf"] = signed_product_leaf.SignedProductLeaf()
+        elif leaf is not None and leaf.get("form") in ("uniform", "cma"):
+            # K4 on the tree (`TreeCell.attestKick`): the kick-form leaf as the document prints it (a cma leaf's ceiling,
+            # cutoff and rest; uniform is the catalyticB2 selector)
+            from export_v2 import phase_leaf
+            hooks["leaf"] = phase_leaf.parse_leaf(document) or phase_leaf.Leaf("uniform")
+        elif leaf is not None:
+            from export_v2 import phase_leaf
+            hooks["leaf"] = phase_leaf.Leaf(leaf["form"], method=leaf.get("method"))
+        hooks.update(_tree_kick_options(document, board, leaf))
+        prices = {}
+        # an ancilla-free row exists at delta 1e-2 only (`shave_provider.SHAVE_DELTA`, COMPAT A7), the hybrid's included
+        from export_v2 import mapping, shave_provider
+        for key in (shave_provider.SHAVE_DELTA,):
+            view = pricing.price_views(provider, "tree (shave)", key, [board], **hooks)[board]
+            panel = provider.panel(view, board=board, epoch="e", row_id="0" * 40, delta=key, verification={})
+            ranked = mapping.ranked_price_of(panel["fullRun"]) if board == "full" else mapping.standalone_price_of(panel)
+            prices[key] = {"qubits": ranked["qubits"], "T": ranked["T"], "proofs": view["shave"]["proofs"],
+                           "tStrict": view["shave"]["tStrict"], "tStrictRule": view["shave"]["tStrictRule"],
+                           "qubitsStrict": view["shave"]["qubitsStrict"],
+                           "synthesis": view["shave"]["synthesis"], "qubitsStatus": view["shave"]["qubitsStatus"],
+                           **({"exponent": view["shave"]["exponent"]} if board == "full" else {})}
+    except intake_v2.Refused as refusal:
+        # the printed document disagrees with the price, or names no record: this verifier's fault, never a verdict
+        raise Stop("tool-failure", "shave", str(refusal), deterministic=True) from None
+    except ValueError as error:
+        # an option the board does not offer beside the ancilla-free tree (`R:shave-*`): a refusal, as `boards.check`'s
+        raise Stop("refused", "board", str(error)) from None
+    return provider, {"irAgreement": view["shave"]["irAgreement"], "prices": prices, "mirror": checked}
+
+
+def _tree_kick_options(document: Dict[str, Any], board: str, leaf=None) -> Dict[str, Any]:
+    """The kick declarations a tree's `.shave` document prints beside its leaf (K4 on the tree, `TreeCell.attestKick`):
+    the primitive (catalyticB2 on either board, as `primitive` / `full_primitive`; adaptiveB3 on the PhaseProduct board,
+    the full run plain as Lean's `KScopes.ofDecl`), and on the full board the design's catalytic QFT families and phase
+    steps, or a quotient-stream profile (lane Q's kick labels on the tree board). A primitive printed as the uniform leaf
+    is the leaf's. Raises ValueError (`R:shave-*`)."""
+    from export_v2 import full_board_primitive as fbp, full_run_design as frd
+    out: Dict[str, Any] = {}
+    selection = document.get(fbp.PRIMITIVE_KEY)
+    backend = selection.get("backend") if isinstance(selection, dict) else None
+    if backend is not None and not (leaf is not None and leaf.get("form") == "uniform"):
+        if board == "full":
+            if backend == "catalytic-b2":
+                out["full_primitive"] = selection
+        else:
+            out["primitive"] = selection
+    full_run = document.get(frd.KEY)
+    if board == "full" and full_run is not None:
+        # only a kick-form or quotient-stream design is passed: the tree's other designs (synthesis methods, Ross-Selinger
+        # bands) keep the route they had, through the printed document's agreement
+        from export_v2 import fallback_overlay, request as _request, shave_kick_scoped as sks
+        cut_kick = document.get("shave_kick_full_board") and (document.get("full_board") or {}).get("cut_ledger")
+        if cut_kick:
+            from export_v2 import shave_cut_design
+            design, methods = shave_cut_design.selection(document)
+        else:
+            stripped, methods = fallback_overlay.split_rotations(full_run)
+            design = _request._shave_design_of(stripped) if stripped is not None else None
+        from export_v2 import shave_provider as _sp
+        if isinstance(design, dict) and set(design) == {"quotient"}:
+            out["design"] = design
+        elif cut_kick or sks.kick_design_of(design)[0]:
+            out["design"] = design
+            if methods:
+                out["fallback"] = methods
+        else:
+            # PREAUDIT M2 (T-11, T-13): a synthesis-only design and approximate Ross-Selinger families are the tree's too
+            # (Lean prints both; derived): passed as the policy route passes them (`fallback`, `design`)
+            if design and _sp.reference_design(design):
+                out["design"] = design
+            if methods:
+                out["fallback"] = methods
+    fb_ = document.get("full_board") if isinstance(document.get("full_board"), dict) else {}
+    on_hybrid = fb_.get("submitted_comparator") == "HRS-PP-hybrid" or document.get("submitted_comparator") == "HRS-PP-hybrid"
+    if board == "full" and document.get("submitted_aqft_driver") is not None and not on_hybrid:
+        # (beside the hybrid the driver is its cuts, merged into the cut record: bound by `bind_shave_hybrid_options`)
+        # B20 (M1 group 2): the tree's J5 with the approximate-QFT driver (`treeShaveDriverDoc`), held to its `aqft_driver`
+        # record at pricing as on the policy board. The driver's names and stacking (`R:aqft-stacked`) are checked here;
+        # `.grow`'s composition gate (`intake_v2.check_driver_composed`: catalyticB2 beside a driver and a QFT design) is not
+        # this route's: `.shave` prices those compositions itself (the mixed run, banded: D2tree's treeband cell)
+        import intake_v2
+        from export_v2 import steps_compose
+        try:
+            driver = steps_compose.compiled_aqft(document)
+        except intake_v2.Refused as error:
+            raise ValueError(error.reason) from error
+        out["aqft"] = None if driver is None else json.loads(json.dumps(driver))
+    return out
+
+
+def shave_palette_binding(document: Dict[str, Any]) -> str:
+    """The sha-256 a shave tree's palette kernel block carries in its widths slot (`point_rule.tree_kernel_block`): a shave
+    tree builds no widths module, so the slot binds the printed document's circuit, its `shave_ir` (canonical JSON)."""
+    return hashlib.sha256(json.dumps(document.get("shave_ir"), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _shave_readout(document: Dict[str, Any]) -> str:
+    fb = document.get("full_board") or {}
+    return ("semiclassical" if fb.get("entry") in ("shave_readout_round", "shave_hybrid_round", "shave_quotient_readout_round")
+            else "coherent")
 
 
 def bands_evidence(policy_json: Dict[str, Any], *, sto_tree: Optional[Path], workdir: Path, mirror_fn=None,
@@ -610,6 +783,31 @@ def verify(source_bytes: bytes, *, forshor_tree: Optional[Path], workdir: Path, 
         took("document", printed)
         _judged(printed, "document", "while printing the submission", source="exe", files=(), failure=classify.DETERMINISTIC)
         document = _document(printed)
+        if document.get("schema") == SHAVE_TREE_SCHEMA:
+            # shave: the ancilla-free tree is bound and priced here; it publishes when the verifier pin offers `.shave`
+            # COMPAT A5: the record names what publication re-checks (`publish.check_shave_record`): the bands' policy and the
+            # board's point rules beside the bound prices; it is not publishable until the pin offers `.shave` and the document
+            # prints the palette's `board_tables` (R:shave-pending, R:shave-tree-palette)
+            from .publish import policy_json_of
+            try:
+                point_rules = _py("board", boards.check, document["raw"], board, expected=(boards.BoardRefused,))
+            except boards.BoardRefused as refusal:
+                raise Stop("refused", "board", str(refusal)) from None
+            policy_json = _py("policy", policy_json_of, document["raw"])
+            record.update(printed=document, digest=digest_of(document["raw"]), route_variant="shave", policy=policy_json,
+                          mode=policy_json["mode"], pointRules=point_rules,
+                          shave=_shave_tree(document, board, _policy_source.declared_leaf(source)))
+            # COMPAT A5 (DL18 prints `board_tables` on the shave tree): the palette's evidence, as a grow tree's, from the
+            # kernel's printed check of the tables; a shave tree builds no widths module (its widths are native), so the
+            # kernel block binds the printed full-board circuit instead (`shave_palette_binding`)
+            if document.get("board_tables") is not None and (sto_tree is not None or mirror_fn is not None):
+                envelope = _py("palette", _palette_gate, policy_json, sto_tree=sto_tree, workdir=workdir, mirror_fn=mirror_fn,
+                               document=document, widths_sha256=shave_palette_binding(document),
+                               forshor_commit=checkout_commit(forshor_tree))
+                if envelope is not None:
+                    record["envelope"] = envelope
+            return finish("success", "shave", "ancilla-free tree submission: the printed document agrees with the price; "
+                                              "publication waits for the verifier pin (R:shave-pending)")
         raw = document["raw"]
         record.update(printed=document, digest=digest_of(raw))
 
