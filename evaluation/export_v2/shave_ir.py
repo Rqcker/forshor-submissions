@@ -873,6 +873,24 @@ def _uniform_ptp_leaf(body):
     return True
 
 
+def _referenced_params(template):
+    """Keep every register mentioned by the parsed body, including child call arguments.
+
+    A tap template receives whole operand registers alongside the individual bits
+    it uses. Aliasing a bit with an unused operand cannot change the gate list.
+    Width or angle variables with the same name only make this conservative.
+    """
+    names = set()
+    pending = [template.body]
+    while pending:
+        expr = pending.pop()
+        if len(expr) == 2 and expr[0] == 'var':
+            names.add(expr[1])
+        else:
+            pending.extend(child for child in expr if isinstance(child, tuple))
+    return tuple(i for i, name in enumerate(template.rParams) if name in names)
+
+
 def _wire_aliases(registers):
     """Repeated positions, independent of the physical names of the qubits.
 
@@ -905,6 +923,7 @@ class Counter_:
         self.inst = ir_v1.Instantiator(doc, ir_v1.Oracle())
         self.doc = doc
         self.memo: Dict[tuple, Dict[str, int]] = {}
+        self.referenced = {}
         self.ops: set = set()
 
     @staticmethod
@@ -972,7 +991,9 @@ class Counter_:
                 _refuse(f"a call of {n[1]} has the wrong arity")
             # A controlled phase simplifies when both operands name the same wire.
             shape = tuple((len(r.active), len(r.reserve)) for r in rv)
-            key = (n[1], tuple(wv), shape, _wire_aliases(rv))
+            if t.name not in self.referenced:
+                self.referenced[t.name] = _referenced_params(t)
+            key = (n[1], tuple(wv), shape, _wire_aliases(rv[i] for i in self.referenced[t.name]))
             if key not in self.memo:
                 callee = ir_v1._Env(dict(zip(t.wParams, wv)), {}, dict(zip(t.rParams, rv)), t.table)
                 batched = self._ptp_leaf(callee, t.body) if n[1].startswith('shave_ptp_leaf_') else None

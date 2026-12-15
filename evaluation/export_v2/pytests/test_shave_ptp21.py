@@ -99,6 +99,27 @@ def test_same_width_calls_with_different_wire_aliases_do_not_share_counts(alias_
     assert len(counter.memo) == 2
 
 
+def test_tap_ignores_unused_operands_but_keeps_qubit_intersections():
+    from export_v2 import shave_ir
+
+    ir = shave_ir._ir()
+    doc = ir.parse_doc(json.loads(_raw('Plain'))['shave_ptp_ir'])
+    tap = doc.template('shave_ptp_band_0_uuu_p2_xb_tx')
+    assert [tap.rParams[i] for i in shave_ir._referenced_params(tap)] == ['ctrl', 'z', 'b']
+    counter = shave_ir.Counter_(doc)
+    regs = shave_ir._canon_regs(ir, [4, 4, 4], False)
+    regs['ctrl'] = ir.ExtReg((0,))
+    widths = {w: 4 if w.endswith('w') else 2 for w in tap.wParams}
+    call = ('call', tap.name, tuple(('var', w) for w in tap.wParams),
+            tuple(('var', a) for a in tap.aParams), tuple(('var', r) for r in tap.rParams))
+    for wire, entries in [(4, 1), (5, 1), (6, 1), (8, 2), (0, 3)]:
+        env = ir._Env(widths, {}, dict(regs, b=ir.ExtReg((wire,))), tap.table)
+        assert counter.node(env, call) == counter.node(env, tap.body)
+        assert len(counter.memo) == entries
+    parent = doc.template('shave_ptp')
+    assert shave_ir._referenced_params(parent) == (0, 1, 2)  # arguments of a nested call
+
+
 def test_reserve_aliases_have_distinct_shapes():
     from export_v2 import shave_ir
 
