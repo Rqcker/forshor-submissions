@@ -135,6 +135,7 @@ def _real(eng, cell, monkeypatch, qr):
     for name, module in list(sys.modules.items()):
         if name.endswith("policy_source") and hasattr(module, "shave_boards"):
             monkeypatch.setattr(module, "shave_boards", lambda: frozenset({"pp", "full", "ptp"}))
+            monkeypatch.setattr(module, "plain_shave_only", lambda: False)  # exercise the wider research menu
     doc = json.loads(_raw(cell))
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(doc))
     tmp = Path(tempfile.mkdtemp())

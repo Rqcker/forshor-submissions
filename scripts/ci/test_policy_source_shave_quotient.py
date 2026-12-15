@@ -31,6 +31,7 @@ def decl(value, measured=True):
 
 
 @mock.patch.object(ps, "shave_boards", lambda: T.ALL_BOARDS)
+@mock.patch.object(ps, "plain_shave_only", lambda: False)
 class QuotientStreamShave(unittest.TestCase):
     def test_quotient_exact_admitted_beside_shave(self):
         for value in ("Shor.FullRunDesign.quotientExact", "FullRunDesign.quotientExact", ".quotientExact"):

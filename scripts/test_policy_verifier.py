@@ -597,7 +597,7 @@ class ReadoutQualification(unittest.TestCase):
         drv = "def submittedAqftDriver : Shor.AqftDriver := { scratch := .arithmeticCT 40 }\n"
         from unittest import mock
         from scripts.ci import policy_source as ps
-        with mock.patch.object(ps, "shave_boards", lambda: frozenset({"pp", "full", "ptp"})):
+        with mock.patch.object(ps, "shave_boards", lambda: frozenset({"pp", "full", "ptp"})), mock.patch.object(ps, "plain_shave_only", lambda: False):
             for text, want in ((with_design(PP, drv + shave), True), (with_design(PP, drv), False),
                                (with_design(PP, "def submittedAqftDriver : Shor.AqftDriver := { }\n" + shave), False),
                                (with_design(PP, shave), False)):

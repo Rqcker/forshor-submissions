@@ -7,7 +7,7 @@
  "extra": 416,
  "roots": 64,
  "lean": "leanprover/lean4:v4.36.0-rc1",
- "forshorPin": "ef6ae76d97062a3e91202e2aa4d1173ac68892d0",
+ "forshorPin": "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2",
  "exitCode": 0,
  "errors": 0,
  "axioms": {
@@ -27,5 +27,6 @@
    "propext"
   ]
  },
- "date": "2026-12-10"
+ "date": "2026-12-15",
+ "run": "https://github.com/zapatacomputing/forshor-submissions/actions/runs/49579479494"
 }

@@ -53,6 +53,7 @@ def test_a_j5_driver_document_binds_through_the_intake_and_prices(cell, template
     for name, module in list(sys.modules.items()):
         if name.endswith("policy_source") and hasattr(module, "shave_boards"):
             monkeypatch.setattr(module, "shave_boards", lambda: frozenset({"pp", "full"}))
+            monkeypatch.setattr(module, "plain_shave_only", lambda: False)  # exercise the wider research menu
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(doc))
     source = _source(template, driver, readout)
     policy_source.validate(source)

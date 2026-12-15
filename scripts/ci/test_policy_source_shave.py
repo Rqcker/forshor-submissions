@@ -36,8 +36,15 @@ def design(fields):
     return f'def submittedFullRunDesign : Shor.FullRunDesign :=\n  {{ {fields} }}\n'
 
 
+#: The operational pin before the local lift (upstream #317: ForShor ef6ae76): no `SHAVE_PINS` entry.
+FORMER_PIN = 'ef6ae76d97062a3e91202e2aa4d1173ac68892d0'
+#: Merged ForShor #102.
+LIVE_PIN = '183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2'
+
+
+@mock.patch.object(ps, 'pinned_forshor_ref', lambda: FORMER_PIN)
 class Pending(unittest.TestCase):
-    """At today's pin: refused by name, import included; nothing else moves."""
+    """At a pin with no `SHAVE_PINS` entry: refused by name, import included; nothing else moves."""
 
     def test_the_shipped_form_and_the_default_are_refused_pending(self):
         self.assertEqual(ps.shave_boards(), frozenset())
@@ -75,10 +82,35 @@ class Pending(unittest.TestCase):
                 ps.declared_overflow(src(SHAVE))
 
 
+class PinnedLive(unittest.TestCase):
+    """At the live pin (the local lift): every board offers `.shave`; the entry names each theorem once."""
+
+    def test_the_live_pin_offers_every_board(self):
+        self.assertEqual(ps.pinned_forshor_ref(), LIVE_PIN)
+        self.assertEqual(ps.shave_boards(), frozenset({'pp', 'full', 'ptp'}))
+
+    def test_the_shipped_form_is_admitted_on_both_namespaces(self):
+        self.assertEqual(ps.declared_overflow(src(SHAVE)), 'shave')
+        self.assertEqual(ps.declared_overflow(src(SHAVE, namespace='PTPPolicySubmission')), 'shave')
+
+    def test_the_entry_names_each_theorem_once(self):
+        theorems = ps.SHAVE_PINS[LIVE_PIN]['theorems']
+        self.assertEqual(len(theorems), len(set(theorems)))
+
+    def test_only_plain_bands_are_on_offer(self):
+        for body in (MEASURED, SLICED, 'def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid\n',
+                     'def submittedPhaseLeaf : Shor.PhaseLeaf := .rotations .mixedFallback\n'):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                ps.check_overflow_selector(src(body + SHAVE))
+        with self.assertRaises(ValueError):
+            ps.check_overflow_selector(src(SHAVE, namespace='TreePolicySubmission'))
+
+
 ALL_BOARDS = frozenset({'pp', 'full', 'ptp'})
 
 
 @mock.patch.object(ps, 'shave_boards', lambda: ALL_BOARDS)
+@mock.patch.object(ps, 'plain_shave_only', lambda: False)
 class Offered(unittest.TestCase):
     """Once the pin ships the AF lowerer."""
 
@@ -283,6 +315,7 @@ if __name__ == '__main__':
 
 
 @mock.patch.object(ps, 'shave_boards', lambda: ALL_BOARDS)
+@mock.patch.object(ps, 'plain_shave_only', lambda: False)
 class KickBesideTheJ5Driver(unittest.TestCase):
     """M1 #18: a kick form beside J5's approximate-QFT driver is the mixed run (Lean DL19 `shaveDriverDoc` prints it in
     kick form; `shave_kick_scoped`'s `driver=` prices it); adaptiveB3 stays refused (Lean's `aqftExclusive`)."""
@@ -313,6 +346,7 @@ class KickBesideTheJ5Driver(unittest.TestCase):
 
 
 @mock.patch.object(ps, 'shave_boards', lambda: ALL_BOARDS)
+@mock.patch.object(ps, 'plain_shave_only', lambda: False)
 class TreeHybridKick(unittest.TestCase):
     """COMPLETION_STATUS #27k: a kick form on a tree's HRS-PP-hybrid is refused by name (no tree-hybrid kick statement);
     the tree's kick forms without the hybrid, the hybrid without a kick form and adaptiveB3 (its full run stays plain) are not."""
