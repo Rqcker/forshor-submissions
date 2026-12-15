@@ -34,6 +34,17 @@ AF_PP = json.loads((DATA / "af_pp_2048.policy.json").read_text())
 REF_PP = json.loads((EVALUATION.parent / "policies" / "ref_pp_2048.json").read_text())
 DELTA = 1e-2
 N = 2048
+#: The operational pin before the local lift (no `SHAVE_PINS` entry); every label assertion of this module is stated
+#: there (`_at_the_former_pin`); `test_live_pin_*` states the live pin's.
+FORMER_PIN = "ef6ae76d97062a3e91202e2aa4d1173ac68892d0"
+
+
+@pytest.fixture(autouse=True)
+def _at_the_former_pin(monkeypatch, request):
+    if request.node.name.startswith("test_live_pin_"):
+        return
+    import scripts.ci.policy_source as ps
+    monkeypatch.setattr(ps, "pinned_forshor_ref", lambda: FORMER_PIN)
 
 #: `build_scope/m6/law_crosscheck.py` (costlaw.py + afcost.py), the construction ForShor lowers (`ofPolicyShaved`, `AF.nodeOps`:
 #: S children, ccp, internal borrow, U-4 OFF).
@@ -1451,3 +1462,12 @@ def test_the_ancilla_free_ptp_prices_on_general_points(eng):
         v = pricing.price_views(pt, "x", "1e-2", ["ptp"], **kw)["ptp"]
         r = mapping.standalone_price_of(_panel(pt, v, "ptp"))
         assert (r["qubits"], v["shave"]["qubitsStatus"]) == (q, status) and math.isclose(r["T"], T, rel_tol=1e-12)
+
+
+def test_live_pin_ships_every_label_theorem():
+    """At the live pin (the local lift): the entry ships every theorem a label names."""
+    from export_v2 import shave_provider as sp
+    import scripts.ci.policy_source as ps
+    entry = ps.SHAVE_PINS[ps.pinned_forshor_ref()]
+    assert {t for v in sp.PROOF_LABELS.values() for t in v["theorems"]} <= set(entry["theorems"])
+    assert sp.proof_record("pp", 4096, N)["label"] == "kernel-checked"

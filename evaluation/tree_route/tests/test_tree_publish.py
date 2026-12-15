@@ -367,6 +367,7 @@ def offer_shave(monkeypatch, boards):
     for name, module in list(sys.modules.items()):
         if name.endswith("policy_source") and hasattr(module, "shave_boards"):
             monkeypatch.setattr(module, "shave_boards", lambda: frozenset(boards))
+            monkeypatch.setattr(module, "plain_shave_only", lambda: False)  # exercise the wider research menu
 
 
 def shave_record(tmp_path, name, monkeypatch):
