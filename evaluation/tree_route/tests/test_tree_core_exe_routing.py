@@ -95,14 +95,24 @@ def test_a_tree_that_declares_the_hybrid_takes_the_original(tmp_path):
     assert tree_copy.core_exe_for(tmp_path, source, "forshor_tree_policy_submission") == "forshor_tree_policy_submission"
 
 
-def test_a_misrouted_tree_is_rebuilt_and_run_with_the_original(monkeypatch, tmp_path):
-    # SAFETY NET: the core executable's refusal of a hybrid tree (exit 2 with the marker) leads to the original, not to a verdict
+DRIVER_ROUTE = ("forshor_tree_policy_submission_core: the ancilla-free J5 tree document with the approximate-QFT driver "
+                "is printed by forshor_tree_policy_submission (it needs ApproxQFT's bound)")
+BAND_ROUTE = ("forshor_tree_policy_submission_core: the ancilla-free tree document with approximate Ross-Selinger QFT "
+              "families (the banded AF QFT) is printed by forshor_tree_policy_submission (it needs ApproxQFT's bound)")
+HYBRID_ROUTE = ("forshor_tree_policy_submission_core: the ancilla-free HRS-PP-hybrid tree document is printed by "
+                "forshor_tree_policy_submission (it needs the hybrid's templates)")
+
+
+@pytest.mark.parametrize("message", ["x: this tree declares submittedComparator := .hrsPPHybrid, which needs the HRS hybrid; use y",
+                                     DRIVER_ROUTE, BAND_ROUTE, HYBRID_ROUTE])
+def test_a_misrouted_tree_is_rebuilt_and_run_with_the_original(monkeypatch, tmp_path, message):
+    # The core executable's routing diagnostic leads to the original, not to a verdict.
     seen = []
 
     def run(args, **kw):
         seen.append(list(args))
         if args[:3] == ["lake", "exe", "forshor_tree_policy_submission_core"]:
-            return subprocess.CompletedProcess(args, 2, "", "x: this tree declares submittedComparator := .hrsPPHybrid, which needs the HRS hybrid; use y")
+            return subprocess.CompletedProcess(args, 2, "", message + "\n")
         return subprocess.CompletedProcess(args, 0, "{}", "")
 
     monkeypatch.setattr(verify.guard, "run", as_guard(run))
@@ -113,12 +123,53 @@ def test_a_misrouted_tree_is_rebuilt_and_run_with_the_original(monkeypatch, tmp_
                     ["lake", "exe", "forshor_tree_policy_submission", "2048"]]
 
 
-def test_other_core_failures_pass_through(monkeypatch, tmp_path):
+@pytest.mark.parametrize("rc,message", [(2, "not a width: x"), (3, DRIVER_ROUTE), (2, "R:shave-quotient-kick"),
+                                        (2, DRIVER_ROUTE + " failed"), (2, DRIVER_ROUTE.replace("submission (", "submission_core ("))])
+def test_other_core_failures_pass_through(monkeypatch, tmp_path, rc, message):
     # CONTROL: no marker, no retry
     seen = []
-    monkeypatch.setattr(verify.guard, "run", as_guard(lambda args, **kw: seen.append(list(args)) or subprocess.CompletedProcess(args, 2, "", "not a width: x")))
+    monkeypatch.setattr(verify.guard, "run", as_guard(lambda args, **kw: seen.append(list(args)) or subprocess.CompletedProcess(args, rc, "", message)))
     record = verify.Lake(tmp_path, 60.0, core=True).exe(["x"], tmp_path / "d.json")
-    assert record["returncode"] == 2 and len(seen) == 1
+    assert record["returncode"] == rc and record["stderr"] == message and len(seen) == 1
+
+
+DRIVER_BUDGET = ("submittedOverflow := .shave with submittedAqftDriver: the driver's allowance 16380+ (sum of calls x "
+                 "FourierChoice.bound over the approximated roles) leaves no synthesis budget out of the pool 1/200 at delta "
+                 "1e-2 (R:aqft-budget, Shor.AFSym.Driver.recordJson). Use larger cutoffs or retentions.")
+CUT_BUDGET = ("submittedOverflow := .shave: the approximate-CT cut ledger 16380+ (= 4095 rounds x cutAllowanceW 4/1) "
+              "does not fit the pool 1/200 at delta 1e-2 (R:shave-hybrid, Shor.IR.HRSHybrid.Shave.cutLedgerFits): "
+              "no synthesis budget is left. Use larger cutoffs, or remove the cuts.")
+
+
+def document_stop(**overrides):
+    record = {"args": ["lake", "exe", verify.EXE, "2048"], "returncode": 3, "stderr": DRIVER_BUDGET, "stdout": "", **overrides}
+    with pytest.raises(verify.Stop) as caught:
+        verify._judged(record, "document", "while printing the submission", source="exe", files=(), failure=verify.classify.DETERMINISTIC)
+    return caught.value
+
+
+@pytest.mark.parametrize("message", [DRIVER_BUDGET, CUT_BUDGET, CUT_BUDGET.replace("4/1", "17/23")])
+def test_only_the_known_full_tree_ledgers_are_verdicts(message):
+    stop = document_stop(stderr=message + "\n")
+    assert (stop.status, stop.stage, stop.detail) == ("refused", "document", message)
+
+
+@pytest.mark.parametrize("overrides", [
+    {"stderr": "unknown printer failure"}, {"stderr": "R:shave-aqft: no approximated role"},
+    {"stderr": "error: " + DRIVER_BUDGET}, {"stderr": CUT_BUDGET + " extra"},
+    {"stderr": DRIVER_BUDGET.replace("recordJson", "other")}, {"stderr": CUT_BUDGET.replace("4/1", "bad")},
+    {"stdout": DRIVER_BUDGET, "stderr": ""}, {"returncode": 2},
+    {"args": ["lake", "build", verify.EXE]}, {"args": ["lake", "exe", verify.CORE_EXE, "2048"]},
+])
+def test_unknown_failures_stay_deterministic_stops(overrides):
+    stop = document_stop(**overrides)
+    assert (stop.status, stop.stage, stop.fault) == ("tool-failure", "document", verify.classify.DETERMINISTIC)
+
+
+@pytest.mark.parametrize("limit", ["memory", "timeout"])
+def test_printer_text_does_not_override_a_limit(limit):
+    stop = document_stop(outcome=limit)
+    assert (stop.status, stop.check) == ("unverified", limit)
 
 
 @pytest.mark.parametrize("lakefile", [OLD, None], ids=["pin-without-twin", "no-lakefile"])

@@ -2898,6 +2898,165 @@
    ],
    "siteChanges": [],
    "note": "opt-in selectiveKick on Step 2/4 (kick_overlay.py; Lean PhaseBackend.selectiveKick): the step-route design body (`step4 := some .selectiveKick` beside the explicit default `step2`) moves from refused (not priced) to accepted beside the semiclassical readout; the kick-parameter body (a QFT family beside a kick) moves to the kick's own refusal text; no other source changes verdict"
+  },
+  {
+   "flips": [],
+   "newIds": [
+    "shave-aqft",
+    "shave-binding",
+    "shave-delta",
+    "shave-design",
+    "shave-form",
+    "shave-full-circuit",
+    "shave-hybrid",
+    "shave-ir",
+    "shave-leaf",
+    "shave-leaf-rotations",
+    "shave-lean-peak",
+    "shave-panels",
+    "shave-pending",
+    "shave-phase-step",
+    "shave-primitive",
+    "shave-ptp",
+    "shave-quotient-kick",
+    "shave-quotient-pending",
+    "shave-selective-kick",
+    "shave-synthesis",
+    "shave-table",
+    "shave-tree",
+    "shave-tree-hybrid-kick",
+    "shave-tree-palette",
+    "shave-tree-record",
+    "shave-twice"
+   ],
+   "newSources": [],
+   "note": "ancilla-free PhaseProduct (campaign 2026-12_ancilla-free-pp, M6): the overflow selector's ids at the gate, the intake, the provider and the request; no verdict of the corpus moves (every `submittedOverflow` source is refused, R:shave-pending, until the verifier pin ships the AF lowerer); COMPAT #18 (lane B build 16): the J5 driver's ledger refusal is Lean's own, raised by `export_v2/shave_aqft_driver.py` (a new site of R:aqft-budget); #101 beside `.shave` on the PhaseTripleProduct board: Lean's `leaf_ptp` text, word for word (new sites of R:leaf-ptp in `scripts/ci/policy_source.py` and `export_v2/shave_signed_product.py`); COMPLETION_STATUS #27k: R:shave-tree-hybrid-kick, a kick form on a tree's HRS-PP-hybrid, refused until lane K's tree-hybrid kick statement exists",
+   "removedIds": [],
+   "row": "AF",
+   "siteChanges": [
+    {
+     "id": "leaf-ptp",
+     "sites": {
+      "evaluation/archive_policy.py": 1,
+      "evaluation/export_v2/phase_leaf.py": 3,
+      "evaluation/export_v2/pricing.py": 1,
+      "evaluation/export_v2/ptp_leaf_overlay.py": 4,
+      "evaluation/export_v2/shave_signed_product.py": 1,
+      "scripts/ci/policy_source.py": 4
+     }
+    },
+    {
+     "id": "aqft-budget",
+     "sites": {
+      "evaluation/export_v2/aqft_overlay.py": 4,
+      "evaluation/export_v2/shave_aqft_driver.py": 2,
+      "evaluation/export_v2/steps_compose.py": 2
+     }
+    },
+    {
+     "id": "aqft-synthesis",
+     "sites": {
+      "evaluation/export_v2/aqft_expected.py": 2,
+      "evaluation/export_v2/aqft_leaf.py": 1,
+      "evaluation/export_v2/shave_aqft_driver.py": 1,
+      "evaluation/export_v2/steps_compose.py": 2,
+      "evaluation/intake_v2.py": 4,
+      "scripts/ci/policy_source.py": 1
+     }
+    },
+    {
+     "id": "aqft-parameter",
+     "sites": {
+      "evaluation/export_v2/aqft_overlay.py": 1,
+      "evaluation/export_v2/shave_kick_scoped.py": 2
+     }
+    },
+    {
+     "id": "aqft-stacked",
+     "sites": {
+      "evaluation/export_v2/aqft_overlay.py": 5,
+      "evaluation/export_v2/shave_cut_design.py": 1,
+      "evaluation/export_v2/steps_compose.py": 3,
+      "evaluation/intake_v2.py": 1,
+      "scripts/ci/policy_source.py": 2
+     }
+    },
+    {
+     "id": "cmp-catalytic-step",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 1,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/pricing.py": 1,
+      "evaluation/export_v2/shave_cut_design.py": 1
+     }
+    },
+    {
+     "id": "exponent-measured",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 3,
+      "evaluation/export_v2/hybrid_compose.py": 2,
+      "evaluation/export_v2/shave_cut_design.py": 1
+     }
+    },
+    {
+     "id": "fallback-catalytic",
+     "sites": {
+      "evaluation/export_v2/coherent_synthesis.py": 3,
+      "evaluation/export_v2/fallback_overlay.py": 6,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/shave_cut_design.py": 1,
+      "evaluation/export_v2/steps_compose.py": 1,
+      "scripts/ci/policy_source.py": 2
+     }
+    },
+    {
+     "id": "fallback-exponent",
+     "sites": {
+      "evaluation/export_v2/fallback_overlay.py": 3,
+      "evaluation/export_v2/shave_cut_design.py": 1
+     }
+    },
+    {
+     "id": "semiclassical",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 2,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/pricing.py": 1,
+      "evaluation/export_v2/shave_cut_design.py": 1,
+      "evaluation/export_v2/steps_compose.py": 4,
+      "evaluation/intake_v2.py": 2,
+      "scripts/ci/policy_source.py": 1
+     }
+    },
+    {
+     "id": "aqft-stacked",
+     "sites": {
+      "evaluation/export_v2/aqft_overlay.py": 5,
+      "evaluation/export_v2/shave_cut_design.py": 1,
+      "evaluation/export_v2/steps_compose.py": 3,
+      "evaluation/intake_v2.py": 1,
+      "evaluation/tree_route/verify.py": 1,
+      "scripts/ci/policy_source.py": 2
+     }
+    },
+    {
+     "id": "cmp-approx-stacked",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 1,
+      "evaluation/export_v2/hybrid_compose.py": 2,
+      "evaluation/export_v2/shave_cut_design.py": 1
+     }
+    },
+    {
+     "id": "leaf-max-leaf-bits",
+     "sites": {
+      "evaluation/export_v2/phase_leaf.py": 2,
+      "evaluation/export_v2/shave_quotient.py": 1,
+      "scripts/ci/policy_source.py": 1
+     }
+    }
+   ],
+   "textChanges": []
   }
  ],
  "schema": "freeing.pre-free-flips/v1"

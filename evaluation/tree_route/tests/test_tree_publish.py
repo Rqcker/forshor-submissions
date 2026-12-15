@@ -351,3 +351,117 @@ def test_the_axiom_report_is_re_checked_at_publication(tmp_path):
     check(mutated(lambda a, r: a.__setitem__("TreePolicyAudit.docBinding", ["propext", "Quot.sound", "Classical.choice"])))      # any order
     check(mutated(lambda a, r: a.__setitem__("Extra.theorem", ["propext"])))                       # an extra key on allowed axioms
     check(mutated(lambda a, r: r.update(unknownKey=[1, 2], stages={**r["stages"], "x": 1.5})))     # an unknown top-level key
+
+
+# ---------------------------------------------------------------------------------------------- the ancilla-free tree (COMPAT A5)
+
+SHAVE_DATA = EVALUATION / "export_v2" / "pytests" / "data" / "shave"
+
+
+SHAVE_DECL = ("def submittedOverflow : Shor.OverflowMode := .shave",)
+
+
+def offer_shave(monkeypatch, boards):
+    """The pin's `.shave` boards (`policy_source.shave_boards`), on every loaded copy of the gate module."""
+    import scripts.ci.policy_source  # noqa: F401
+    for name, module in list(sys.modules.items()):
+        if name.endswith("policy_source") and hasattr(module, "shave_boards"):
+            monkeypatch.setattr(module, "shave_boards", lambda: frozenset(boards))
+
+
+def shave_record(tmp_path, name, monkeypatch):
+    """The verification record of a printed ancilla-free tree document, its source declaring `.shave` (verified at a pin
+    that offers it)."""
+    doc = json.loads((SHAVE_DATA / f"{name}.json").read_text())
+    offer_shave(monkeypatch, {"pp", "full"})
+    source = tree_source(doc["raw"], imports=("ForShor.ShorVerification.Framework.OverflowMode",), declarations=SHAVE_DECL)
+    out = record_for(tmp_path, doc["raw"], printed=doc, source=source)
+    offer_shave(monkeypatch, ())
+    return out
+
+
+@pytest.mark.engine
+@pytest.mark.parametrize("name, board_q", [("dl10_tree_template_j5_semiclassical", 4096)])
+def test_a_shave_tree_record_names_its_policy_and_board_and_waits_for_the_pin(tmp_path, monkeypatch, name, board_q):
+    """The ancilla-free tree's verification record carries what publication re-checks (policy, point rules, the bound
+    prices at delta 1e-2 only); publication refuses it by `R:shave-pending` while the pin does not offer `.shave` on the
+    tree, and by `R:shave-tree-palette` once it does, until the shave tree document prints `board_tables`."""
+    import intake_v2
+    v, model = shave_record(tmp_path, name, monkeypatch)
+    assert v["status"] == "success", (v.get("phase"), v.get("detail"))
+    assert v["route_variant"] == "shave" and v["publishable"] is False
+    assert v["policy"] == publish.policy_json_of(v["printed"]["raw"]) and v["pointRules"]
+    assert list(v["shave"]["prices"]) == ["1e-2"] and v["shave"]["prices"]["1e-2"]["qubits"] == board_q
+    with pytest.raises(intake_v2.Refused, match="R:shave-pending"):
+        published(v, model, monkeypatch)
+    offer_shave(monkeypatch, {"pp", "full"})
+    with pytest.raises(intake_v2.Refused, match="R:shave-tree-palette"):
+        published(v, model, monkeypatch)
+
+
+@pytest.mark.engine
+def test_a_shave_tree_record_is_re_checked_from_nothing_it_claims(tmp_path, monkeypatch):
+    from export_v2 import epoch
+    v, model = shave_record(tmp_path, "dl10_tree_template_j5_semiclassical", monkeypatch)
+    store = type("S", (), {"stomirror": staticmethod(lambda *a: (None, "no envelope"))})()
+    checked = publish.check_shave_record(v, model=model, store=store, need_palette=False)
+    assert checked["provider"].route == "shave" and checked["prices"] == v["shave"]["prices"]
+    for broken in (lambda d: d["shave"]["prices"]["1e-2"].update(qubits=4097),
+                   lambda d: d["shave"]["prices"].update({"3e-4": d["shave"]["prices"]["1e-2"]}),
+                   lambda d: d.update(digest="0" * 64),
+                   lambda d: d.update(policy={"mode": "x"}),
+                   lambda d: d.update(route_variant=None)):
+        bad = copy.deepcopy(v)
+        broken(bad)
+        with pytest.raises(publish.TreeRefused):
+            publish.check_shave_record(bad, model=epoch.model_of(), store=store, need_palette=False)
+    with pytest.raises(publish.TreeRefused, match="R:shave-tree-palette"):
+        publish.check_shave_record(v, model=model, store=store)
+
+
+@pytest.mark.engine
+def test_a_shave_tree_is_held_to_the_board_rules(tmp_path, monkeypatch):
+    # the lane's DL11 sample tree is not on exact widths: the board refuses it as it refuses a grow tree
+    v, _ = shave_record(tmp_path, "dl11_sample_tree_hybrid_measured", monkeypatch)
+    assert (v["status"], v["phase"]) == ("refused", "board") and "widthRule := .exact" in v["detail"]
+
+
+@pytest.mark.engine
+def test_a_dl18_shave_tree_with_board_tables_carries_its_palette_evidence_and_publishes(tmp_path, monkeypatch):
+    """COMPAT A5 (M6w): DL18's shave tree document prints `board_tables`, so the record carries the palette's envelope (the
+    kernel block binds the printed circuit: a shave tree builds no widths module) and publication re-checks it and
+    proceeds; a record whose palette names another circuit is refused."""
+    import gzip
+    import intake_v2
+    from export_v2.evidence import EvidenceStore
+    doc = json.loads(gzip.decompress((SHAVE_DATA / "dl18" / "T-3.json.gz").read_bytes()))       # the pilot T-3: tree J5, coherent
+    assert "board_tables" in doc
+    offer_shave(monkeypatch, {"pp", "full"})
+    source = tree_source(doc["raw"], imports=("ForShor.ShorVerification.Framework.OverflowMode",), declarations=SHAVE_DECL)
+    from export_v2 import epoch, evidence, point_rule
+    from export_v2.readout_overlay import VERIFIER_PIN
+    model = epoch.model_of()
+
+    def shave_evidence(policy_json, *a, **k):
+        # `verify.bands_evidence` for a shave tree at a real STO checkout: the kernel block binds the printed circuit
+        sto = tmp_path / "mirror" / "sto"
+        sto.mkdir(parents=True, exist_ok=True)
+        (sto / "lean-toolchain").write_text(model["lean"] + "\n")
+        (sto / "lake-manifest.json").write_text(json.dumps({"packages": [{"name": "ForShor", "rev": model["forshor"]["pin"]}]}))
+        (sto / "PROVENANCE.md").write_text(f"upstream `main` at `{model['sto']['commit'][:7]}`\n")
+        rule = point_rule.policy_rule(policy_json)
+        kernel = point_rule.tree_kernel_block(doc["board_tables"], VERIFIER_PIN, verify.shave_palette_binding(doc), rule)
+        return evidence.tree_general_envelope(policy_json, sto, tmp_path / "mirror" / "evidence", kernel)
+    v = verify.verify(source.encode("utf-8"), forshor_tree=None, workdir=tmp_path / "work",
+                      lake=FakeLake(tmp_path / "tree", copy.deepcopy(doc)), mirror_fn=shave_evidence)
+    v.update(login="someone", model=model, createdAt="2026-12-01T00:00:00Z")
+    assert v["status"] == "success" and v["route_variant"] == "shave" and v.get("envelope") is not None
+    checked = publish.check_shave_record(v, model=model, store=EvidenceStore(envelope=v["envelope"]))
+    assert checked["mirror"] is not None and checked["prices"] == v["shave"]["prices"]
+    request, _axes = published(v, model, monkeypatch)
+    assert request is not None
+    bad = copy.deepcopy(v)
+    bad["printed"]["shave_ir"] = {"tampered": True}
+    if (bad.get("envelope") or {}).get("record", {}).get("kernel") is not None:
+        with pytest.raises(publish.TreeRefused):
+            publish.check_shave_record(bad, model=model, store=EvidenceStore(envelope=bad["envelope"]))

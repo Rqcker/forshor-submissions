@@ -89,6 +89,13 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
     per site), and the methods' terms are priced on the primitive's own tolerance and rate
     (`full_board_primitive.expected_with`); a global method beside the primitive prices the rotations it does not kick
     (`full_leaf_overlay.expected_with`)."""
+    # shave begin -- an ancilla-free PhaseTripleProduct row is priced by its own provider and view (`shave_provider`)
+    from . import shave_provider as _shave
+    if isinstance(policy, _shave.ShavedPTPProvider):
+        return _shave.price_ptp_views(policy, title, delta_key, boards, measured=measured, design=design, primitive=primitive,
+                                      hybrid=hybrid, full_primitive=full_primitive, fallback=fallback, aqft=aqft, leaf=leaf,
+                                      sliced=sliced, negation=negation, board_q=board_q, preparation=preparation, pricer=pricer)
+    # shave end
     eng = engine.load()
     delta = DELTA_VALUES[delta_key]
     from . import pp_provider
@@ -99,6 +106,118 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
         policy = policy.policy
     P = policy.with_widths("exact") if pp is None else None
     boards = list(boards)
+    # shave begin -- the ancilla-free PhaseProduct (`shave_provider`): the scratch negation and the bit-sliced adder name gates the
+    # AF circuit lacks, so both are canonicalised to the default and `negation_overlay` / `sliced_add_overlay` are bypassed
+    # explicitly (BUILD_SCOPE §3.7); every option the route does not price yet is refused by its `R:shave-*` id
+    if pp is not None and pp.route == "shave":
+        from . import shave_provider
+        shave_provider.check_delta(delta_key)               # COMPAT A7: delta 1e-2 only
+        # COMPAT A4: exact Ross-Selinger families are the reference; approximate ones are the full board's banded twiddles
+        quotient = design["quotient"] if isinstance(design, dict) and set(design) == {"quotient"} else None   # COMPAT #12
+        quotient_steps = quotient_pp_kick = None
+        if quotient:
+            from . import shave_quotient
+            shave_quotient.check_profile(quotient)
+            if primitive or (leaf is not None and getattr(leaf, "form", None) in ("uniform", "cma")):
+                # Lean's print paths refuse a kick leaf or primitive beside a quotient-stream profile (DL21's text); the
+                # controlled quotient (Steps 1, 2, 5 in kick form) is priced only once the pin admits and prints it
+                quotient_steps = shave_quotient.steps_request(primitive, leaf)
+                # the PhaseProduct board keeps the declaration's own kick (`ppKick`, standalone: AF-B3 included)
+                from . import shave_kick_scoped as _sks_q
+                quotient_pp_kick = {"primitive": _sks_q.backend_of(primitive), "leaf": leaf}
+                primitive = full_primitive = None
+                leaf = None
+            design = None
+        # K4 (COMPAT #8-#11, #16, #17): the kick forms Lean admits beside `.shave` -- a catalytic primitive, a uniform /
+        # cma leaf, catalytic QFT families and phase steps -- are priced by `shave_kick_scoped`, scope by scope
+        from . import shave_kick_scoped as _sks
+        declared = design or {}
+        if "full" in boards and getattr(pp, "cut_selection", None) is not None and pp.cut_selection != (declared, fallback or {}):
+            shave_provider.refuse("R:shave-design", "cut hybrid methods or families disagree with the print")
+        kick_design, design = _sks.kick_design_of(design)
+        kick_primitive = primitive or full_primitive
+        kick_leaf = leaf if _sks.kick_leaf(leaf) else None
+        af_kick = None
+        if _sks.declares_kick(kick_primitive, kick_leaf, kick_design):
+            if quotient:
+                _sks.check_composition(quotient=quotient)
+            af_kick = {"primitive": _sks.backend_of(kick_primitive), "leaf": kick_leaf, "design": kick_design,
+                       "delta_key": delta_key}
+            if getattr(pp, "hybrid_cuts", None) and "full" in boards and (hybrid or pp.comparator == "hybrid"):
+                from . import shave_cut_design
+                if fallback or any(isinstance(v, dict) and v.get("target") == "approximate" for v in declared.values()):
+                    shave_provider.reference_design(design)
+                    try:
+                        plan = shave_cut_design.resolve(pp, declared, fallback, measured)
+                    except ValueError as error:
+                        shave_provider.refuse("R:shave-design", str(error))
+                    # Explicit step methods override a default kick leaf (KScopes.ofDecl). Other methods
+                    # change only the price of surviving rotations, never a family or leaf's kick form.
+                    overrides = {s: {"backend": m} for s, m in plan["methods"].items() if s in _sks.STEP_SCOPES}
+                    af_kick.update(cutDesign=plan, design={**kick_design, **overrides})
+                    design = fallback = None
+            # M1 #18: beside J5's driver a band on a family it leaves exact is priced with the kick forms (the mixed run)
+            _driver_j5 = aqft is not None and hybrid is None and pp.comparator != "hybrid"
+            _sks.check_composition(fallback=fallback, rotations_leaf=leaf if kick_leaf is None else None,
+                                   qft_design=None if _driver_j5 else shave_provider.reference_design(design))
+            # #27k: no tree-hybrid kick statement exists (lane K); adaptiveB3's full run stays plain (`ofDecl`)
+            if not _sks.TREE_HYBRID_KICK_OPEN and getattr(pp, "tree", None) is not None and (
+                    hybrid is not None or getattr(pp, "comparator", None) == "hybrid") and (
+                    kick_leaf is not None or kick_design or af_kick["primitive"] not in (None, "adaptive-b3")):
+                raise ValueError(_sks.TREE_HYBRID_KICK_REFUSAL)
+            primitive = full_primitive = None
+            leaf = None if kick_leaf is not None else leaf
+        qft_design = design if shave_provider.reference_design(design) else None
+        design = None
+        # upstream #101: the signed-product leaf on an AF row is a label charge (`shave_signed_product`), not a rotations leaf
+        from . import signed_product_leaf as _spl_af
+        signed_af = leaf is not None and _spl_af.is_form(leaf)
+        if signed_af:
+            if primitive or quotient:
+                shave_provider.refuse("R:shave-leaf", "the signed-product leaf takes no primitive and no quotient-stream profile")
+            leaf = None
+        # COMPAT #18 (lane B, build 16): the approximate-QFT driver beside J5 is the repaired core (`shave_aqft_driver`),
+        # printed beside the reference full run, the Ross-Selinger primitive and a rotations leaf only (Lean's rc 3 otherwise)
+        aqft_j5 = None
+        if aqft is not None and hybrid is None and pp.comparator != "hybrid":
+            from . import shave_aqft_driver
+            shave_aqft_driver.driver_of(aqft)
+            # B20 (M1 groups 2 and 3): the tree's J5 takes the driver (Lean `treeShaveDriverDoc`, derived), and a
+            # synthesis-only design is priced beside it (`shave_aqft_driver.synthesis_detail`)
+            # M1 #18 (Lean DL19 `shaveDriverDoc`): a kick form or a band beside the policy's J5 driver is the mixed run
+            # (`shave_kick_scoped`, `driver=` / `band=`), on the families the driver leaves exact; on a tree too: the kick
+            # form (T-20jk, `j5AqftTreeCoreRK`), a band (T-20jb, `…RB`) and both (D2tree's treeband cell, `…RKB`). A
+            # band or kick family on a family the driver builds stays refused (`check_kick_beside`, Lean aqftNotStacked)
+            if (quotient or signed_af or design
+                    or (leaf is not None and af_kick is None and shave_provider.leaf_method(leaf) is None)):
+                shave_aqft_driver.refuse_beside()
+            if af_kick is not None:
+                shave_aqft_driver.check_kick_beside(aqft, af_kick)
+            aqft_j5, aqft = aqft, None
+        pp.canonicalised.update(shave_provider.canonicalise(negation=negation, sliced=sliced))
+        negation = sliced = None
+        shave_provider.check_request(boards=boards, measured=measured, design=design, primitive=primitive, hybrid=hybrid,
+                                     full_primitive=full_primitive, fallback=fallback, aqft=aqft, leaf=leaf,
+                                     board_q=board_q)
+        if (hybrid is not None or pp.comparator == "hybrid") and delta_key != HYBRID_DELTA and "full" in boards:
+            raise ValueError(f"an HRS-PP-hybrid full-board row is priced at delta {HYBRID_DELTA} only, not {delta_key}")
+        # the AF hybrid and its mixed fallback are the AF row's own (`shave_view.full_view`), not the grow-mode hooks below
+        shave_hooks = {**({"hybrid": True} if hybrid is not None else {}), **({"fallback": fallback} if fallback else {}),
+                       **({"shell_leaf": True} if signed_af else {}),
+                       **({"qft": qft_design} if qft_design else {}),
+                       **({"quotient": quotient} if quotient else {}),
+                       **({"quotient_steps": quotient_steps} if quotient and quotient_steps else {}),
+                       **({"leaf": leaf} if leaf is not None else {}),
+                       **({"af_kick": af_kick} if af_kick else {}),
+                       **({"aqft_driver": aqft_j5} if aqft_j5 is not None else {})}
+        shave_leaf = ({"leaf": leaf, "delta_key": delta_key} if leaf is not None else {}) | (
+            {"shell_leaf": True} if signed_af else {})
+        if af_kick:
+            shave_leaf = {**shave_leaf, "af_kick": af_kick, "delta_key": delta_key}
+        elif quotient_pp_kick:
+            shave_leaf = {**shave_leaf, "af_kick": quotient_pp_kick, "delta_key": delta_key}
+        hybrid = fallback = leaf = None
+    # shave end
     # freeing:I1 begin
     if negation is not None:
         # the scratch negation (`negation_overlay`): the single-product boards only, beside no other option; refused by name otherwise
@@ -150,6 +269,15 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
     price_full = pricer or eng.fullalg.price_full
     out: Dict[str, Dict[str, Any]] = {}
     for board in boards:
+        # shave begin
+        if pp is not None and pp.route == "shave":
+            if board == "full":
+                out[board] = pp.full_view(N, delta, delta_key, f"{title}, full order finding, n = {N}", measured=measured,
+                                          **shave_hooks)
+            else:
+                out[board] = pp.pp_view(N, delta, title, **shave_leaf)
+            continue
+        # shave end
         if pp is not None:
             from . import tree_view
             title_here = f"{title}, full order finding, n = {N}" if board == "full" else title

@@ -104,6 +104,18 @@ def submitted_phase_leaf(repo: Path) -> bool:
     return declared_leaf((Path(repo) / SUBMISSION).read_text(encoding="utf-8")) is not None
 
 
+def submitted_shave_aqft(repo: Path) -> bool:
+    """Whether the submission in `repo` declares an approximating `submittedAqftDriver` beside `.shave` (COMPAT #18: J5 with
+    the driver, Lean build 16). The intake reads a driver only on the readout route's build
+    (`intake_v2.AQFT_NEEDS_SUBMITTED_READOUT`), so the coherent J5 driver takes `--qualify-readout` too. Lexical, as the
+    other routing reads; `ValueError` for a declaration the gate refuses. Only `.shave` is routed here, so every `.grow`
+    command stays the one it was."""
+    sys.path.insert(0, str(HERE.parent))
+    from scripts.ci.policy_source import declared_aqft, declared_overflow
+    text = (Path(repo) / SUBMISSION).read_text(encoding="utf-8")
+    return declared_overflow(text) == "shave" and declared_aqft(text)
+
+
 #: `evaluation/intake_v2.py`'s `BUILD_FAILED` and `MULTI_CAUSE_CHARS` (that file is not imported here; a test holds the
 #: two copies equal).
 BUILD_FAILED = "ForShor's build of the policy template failed: "
@@ -398,12 +410,14 @@ def _run(repo, out_dir, get_changed_files, env, intake, preflight, lock_fd):
         forshor = env.get("FORSHOR_TREE")
         sto = env.get("STO_TREE") or str(repo)
         readout, unreadable, hybrid, coherent_design, primitive, leaf = None, None, False, False, False, False
+        shave_aqft = False
         try:
             readout = submitted_readout(repo)
             hybrid = submitted_comparator(repo)
             coherent_design = submitted_coherent_design(repo)
             primitive = submitted_full_board_primitive(repo)
             leaf = submitted_phase_leaf(repo)
+            shave_aqft = submitted_shave_aqft(repo)
         except ValueError as error:                          # a declaration the file makes and the verifier does not accept: the submission's
             unreadable = ("verdict", str(error))
         except OSError as error:                             # the file could not be read at all: the runner's
@@ -418,7 +432,7 @@ def _run(repo, out_dir, get_changed_files, env, intake, preflight, lock_fd):
             cmd = intake or [env.get("ENGINE_PYTHON") or sys.executable, str(HERE.parent / "evaluation" / "intake_v2.py")]
             cmd = cmd + ["--lean-policy", str(repo / SUBMISSION), "--login", env.get("TABLE_GEN_LOGIN") or "local-check", "--no-publish", "--tree", sto, "--forshor-tree", forshor,
                          "--workdir", str(out_dir / "work"), "--verification-out", str(receipt_path), "--out", str(result_path)]
-            if readout == "semiclassical" or hybrid or coherent_design or primitive or leaf:
+            if readout == "semiclassical" or hybrid or coherent_design or primitive or leaf or shave_aqft:
                 # The ONE conditional flag, and the one that makes the two-job flow able to carry a measured result:
                 # without it the build is coherent and the receipt has no `localReadoutQualification`, so the
                 # publisher has nothing to establish an origin for. A coherent submission that declares none of these

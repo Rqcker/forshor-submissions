@@ -137,7 +137,7 @@ def _aqft_block(result: Raw) -> Raw:
 #: which ride on the readout and design blocks) and the PhaseProduct leaf. Each re-prices the whole run, and its qubit
 #: count with it.
 DESIGN_BLOCKS = ("readout", "qft", "readoutQft", "hybrid", "aqft", "primitive", "expected", "synthesis", "leaf",
-                 "kick")      # freeing:H3
+                 "quotient", "kick", "afKick", "afAqft")                                                                 # shave (#12, K4); freeing:H3
 
 
 def reference_circuit_priced(full: Raw) -> bool:
@@ -204,6 +204,15 @@ def full_run_of(view: Raw, lean_peak: Any = False) -> Raw:
         # a bound hybrid, so every other panel is byte-identical. Never beside `qft` or `readoutQft`; a measured hybrid
         # sits beside the `readout` block it starts from (`ranked_price_of`).
         **({"hybrid": f["hybrid"]} if "hybrid" in f else {}),
+        # shave (COMPAT #12, lane Q): the ancilla-free quotient-stream board's price (`shave_quotient`), present only on
+        # that AF panel, beside the measured `readout` block it starts from; the ranked price when present.
+        **({"quotient": f["quotient"]} if "quotient" in f else {}),
+        # shave (COMPAT #8-#10, #16, #17; K4): the ancilla-free kick forms' price (`shave_kick_scoped.price_scoped`),
+        # present only on an AF panel that declares a kick form; the ranked price when present.
+        **({"afKick": f["afKick"]} if "afKick" in f else {}),
+        # shave (COMPAT #18, lane B build 16): the approximate-QFT driver beside J5 (`shave_aqft_driver.price`), present only
+        # on an AF panel that declares one, beside the measured `readout` block it starts from; the ranked price when present.
+        **({"afAqft": f["afAqft"]} if "afAqft" in f else {}),
         # The bit-sliced adder option's evidence (`sliced_add_overlay.annotation`): present only when `price_views` was given
         # the declaration, so every other panel is byte-identical. The ranked block's own T is already sliced; this block
         # is the declaration, the rule and what it saved, never a price of its own (`ranked_price_of` does not read it).
@@ -296,6 +305,11 @@ def panel_of(view: Raw, *, epoch: str, row_id: str, board: str, delta: str, veri
             raise ValueError("R:negation-lean-peak: a Q is labelled as Lean-evaluated only for the circuit Lean's proof states, "
                              "and a scratch-negation circuit is a different one")
     # freeing:I1 end
+    # shave begin
+    if "shave" in view and lean_peak:
+        raise ValueError("R:shave-lean-peak: an ancilla-free Q is labelled Lean-evaluated only by the ancilla-free peak theorem, "
+                         "never by a grow-mode proof (LEAN_PEAK)")
+    # shave end
     if lean_peak and board == "ptp":
         qubits_label, qubits_rule = PTP_LEAN_LABEL, ptp_lean_rule(qubits_rule, row_id)
     sc, gl = view.get("scan_cross_check"), view.get("grid_leaf_cross_check")
@@ -340,7 +354,8 @@ def panel_of(view: Raw, *, epoch: str, row_id: str, board: str, delta: str, veri
                        "operations": b["operations"]} for b in view["policy_json"]["bands"]],
         },
         "verification": verification,
-        "costCheck": {"claim": "counted-in-python-not-proved-in-lean", "engines": ["tcost", "forshor_qualtran"], "agree": bool(view["agree"])},
+        "costCheck": (shave_cost_check(view["shave"]) if "shave" in view else      # shave
+                      {"claim": "counted-in-python-not-proved-in-lean", "engines": ["tcost", "forshor_qualtran"], "agree": bool(view["agree"])}),
         "fullRun": full_run_of(view, lean_peak) if board == "full" else None,
         # The standalone primitive price, verbatim as `primitive_overlay.project` returned it. The same shape as
         # `fullRun.readout` and `fullRun.qft` -- present only when `price_views` was given a primitive, absent on every
@@ -358,7 +373,42 @@ def panel_of(view: Raw, *, epoch: str, row_id: str, board: str, delta: str, veri
         # The scratch negation's evidence for the numbers above (`negation_overlay.adjust_view`): present only when `price_views` was given
         # the declaration, absent on every panel ever published.                                                          # freeing:I1
         **({"scratchNegation": view["scratchNegation"]} if "scratchNegation" in view else {}),                            # freeing:I1
+        # The ancilla-free PhaseProduct's block (`shave_provider.ShavedProvider.shave_block`): its convention, strict counts,
+        # canonicalised options and proof records. Present only on an ancilla-free row, so no other panel's bytes move.  # shave
+        **({"shave": view["shave"]} if "shave" in view else {}),                                                         # shave
+        # The ancilla-free kick form on the PhaseProduct board (`shave_kick.price_pp`): present only on an AF panel that   # shave (K4)
+        # declares one; the ranked price when present (`standalone_price_of`).
+        **({"afKick": view["afKick"]} if "afKick" in view else {}),                                                       # shave (K4)
     }
+
+
+def check_af_kick_block(block: Raw) -> Raw:
+    """An ancilla-free kick price (`forshor.shave-kick-price/v1`; `shave_kick` / `shave_kick_scoped`): it names its T's kind
+    and prices exactly that one (a deterministic AF-B2u / AF-B2r T, or AF-B3's expected one), with an integer Q, and its Q
+    status is derived (the K5 certificates are pending)."""
+    if not isinstance(block, dict) or block.get("schema") != "forshor.shave-kick-price/v1":
+        raise ValueError("an ancilla-free kick price is a forshor.shave-kick-price/v1 block")
+    kind = block.get("rankedTKind")
+    priced = {"deterministic": block.get("tDeterministic"), "expectedAdaptive": block.get("tExpectedAdaptive")}
+    if kind not in priced or priced[kind] != block.get("rankedT") or any(v is not None for k, v in priced.items() if k != kind):
+        raise ValueError("an ancilla-free kick price names its T's kind and prices exactly that one")
+    if type(block.get("qubits")) is not int or block.get("qubitsStatus") != "derived":
+        raise ValueError("an ancilla-free kick price carries an integer Q whose status is derived (K5 pending)")
+    return {"T": block["rankedT"], "qubits": block["qubits"], "tKind": kind}
+
+
+def shave_cost_check(shave: Raw) -> Raw:
+    """An ancilla-free row's cost check (C §3.3): the AF census against the Lean-printed AF IR, once verification has run that
+    agreement (`shave.irAgreement`); until then the claim says the census is Python's alone."""
+    ir = shave.get("irAgreement")
+    if ir is None:
+        return {"claim": "counted-in-python-not-proved-in-lean", "engines": ["shave-census"], "agree": False}
+    out = {"claim": "counted-in-python-checked-against-lean-ir", "engines": ["shave-census", "forshor-ir"], "agree": bool(ir)}
+    if shave.get("circuit") in ("j5", "hybrid"):
+        # the full board's reach (HG4 lens B S13): the sites are checked, their multiplicities are the engine template's
+        out["scope"] = ("per-site counts checked against Lean's printed IR; site multiplicities from the engine template "
+                        "(Lean agreement at N = 15)")
+    return out
 
 
 def trust_of(verification: Raw) -> Raw:
@@ -421,6 +471,12 @@ def ranked_price_of(full: Raw) -> Raw:
     never beside a full-board primitive (the uniform leaf is that primitive), and beside an expected price its own T is
     expected."""
     check_sliced_blocks(full)
+    if "afKick" in full:                                                                     # shave (K4)
+        base = check_af_kick_block(full["afKick"])
+        if "cutLedger" in full["afKick"] and "expected" in full:
+            from . import expected_t
+            return expected_t.check(full["expected"], base)
+        return full["afKick"]
     if "kick" in full:      # freeing:H3
         return _kick_price_of(full["kick"], {k: v for k, v in full.items() if k != "kick"}, full)
     if "leaf" in full:
@@ -464,6 +520,12 @@ def _deterministic_price_of(full: Raw, *, ranked: bool = False) -> Raw:
         if "hybrid" in full and not str(result.get("mode", "")).startswith("full-board-primitive-hybrid-"):
             raise ValueError("a full-board primitive beside a hybrid must be the hybrid's own projection")
         return result
+    if "afAqft" in full:                                                                     # shave (COMPAT #18)
+        measured = full["afAqft"].get("readout") == "semiclassical"
+        if measured != ("readout" in full) or any(k in full for k in ("qft", "readoutQft", "hybrid", "aqft", "quotient")):
+            raise ValueError("an ancilla-free driver price sits beside the measured readout block it starts from (a coherent "
+                             "one beside none), and never beside a QFT design projection, a hybrid or a quotient stream")
+        return full["afAqft"]
     if "aqft" in full:
         # The driver's price composes the measured readout (one census patch, one division of the pool), so it
         # replaces T and qubits outright, and it sits beside the `readout` block it starts from, never beside a design
@@ -473,6 +535,11 @@ def _deterministic_price_of(full: Raw, *, ranked: bool = False) -> Raw:
             raise ValueError("an aqft driver price sits beside the readout block it starts from (a coherent one beside "
                              "none), and never beside a QFT design projection or a hybrid")
         return full["aqft"]
+    if "quotient" in full:                                                                   # shave (COMPAT #12)
+        if "readout" not in full or any(k in full for k in ("qft", "readoutQft", "hybrid")):
+            raise ValueError("an ancilla-free quotient-stream price sits beside the measured readout block it starts from, "
+                             "and never beside a QFT design projection or a hybrid")
+        return full["quotient"]
     if "hybrid" in full:
         hybrid = full["hybrid"]
         if "qft" in full or "readoutQft" in full:
@@ -760,6 +827,11 @@ def standalone_price_of(panel: Raw) -> Raw:
     may not carry one (the accepted key set is pinned executably as `SITE_ROW_FIELDS` in
     `pytests/test_design_price_plumbing.py`). A primitive panel is consequently NOT publishable, which is exactly
     what the route promises -- it never publishes."""
+    if "afKick" in panel:                                                                     # shave (K4)
+        if panel.get("primitive") or "leaf" in panel:
+            raise ValueError("an ancilla-free kick price is the PhaseProduct panel's only phase form")
+        price = check_af_kick_block(panel["afKick"])
+        return {**panel, "T": price["T"], "qubits": price["qubits"]}
     result = panel.get("primitive")
     if "leaf" in panel:
         # The declared PhaseProduct leaf replaces T and qubits outright, as a primitive does; the uniform leaf IS the
@@ -796,7 +868,8 @@ def row_of(panel: Raw, *, origin: str, name: str, created_at: str, pull_request_
         "rowId": panel["rowId"], "origin": origin, "name": name, "T": price["T"],
         # The row's T is the expected T exactly when its panel ranks an expected price: a full run's `expected` block,
         # or a PhaseProduct leaf (on either board) whose T is an expectation.
-        **({"tKind": "expected"} if (full and "expected" in full) or leaf_t_kind(panel) == "expected" else {}),
+        **({"tKind": "expected"} if (full and "expected" in full) or leaf_t_kind(panel) == "expected"
+           or ((full or panel).get("afKick") or {}).get("rankedTKind") == "expectedAdaptive" else {}),      # shave (K4)
         "qubits": price["qubits"], "ladder": ladder_of(label), "ladderLabel": label,
         "createdAt": created_at, "pullRequestUrl": pull_request_url, "submissionId": submission_id,
         "trust": trust_of(panel["verification"]), "detail": detail,

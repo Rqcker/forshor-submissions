@@ -590,6 +590,20 @@ class ReadoutQualification(unittest.TestCase):
         self.assertNotIn("--qualify-readout", argv)
         self.assertFalse(pv.submitted_phase_leaf(self.repo))
 
+    def test_a_shave_driver_asks_for_the_readout_build_whatever_its_readout(self):
+        # COMPAT #18: the intake reads a driver only on the readout route's build, so J5's coherent driver under `.shave`
+        # takes `--qualify-readout`; `.grow` is not routed here (its command is unchanged).
+        shave = "def submittedOverflow : Shor.OverflowMode := .shave\n"
+        drv = "def submittedAqftDriver : Shor.AqftDriver := { scratch := .arithmeticCT 40 }\n"
+        from unittest import mock
+        from scripts.ci import policy_source as ps
+        with mock.patch.object(ps, "shave_boards", lambda: frozenset({"pp", "full", "ptp"})):
+            for text, want in ((with_design(PP, drv + shave), True), (with_design(PP, drv), False),
+                               (with_design(PP, "def submittedAqftDriver : Shor.AqftDriver := { }\n" + shave), False),
+                               (with_design(PP, shave), False)):
+                (self.repo / pv.SUBMISSION).write_text(text)
+                self.assertEqual(pv.submitted_shave_aqft(self.repo), want, text)
+
     def test_a_leaf_form_the_gate_refuses_refuses_before_anything_is_built(self):
         # Fails if the verifier picks a build for a leaf it cannot read: rest without maxLeafBits, the leaf beside
         # catalyticB2, a second declaration.

@@ -133,6 +133,25 @@ def policy_from_document(eng, doc: Dict[str, Any]):
                                                        "operations": b["ops"]})) for b in doc["bands"]))
 
 
+def policy_from_shave_document(eng, doc: Dict[str, Any]):
+    """The band policy a `.shave` document lowers (`bands: [{threshold, k, point_order}]`, ForShor `AFRecords.bandsJson`:
+    the bands `ofPolicyShaved P` lowers with) as the engine's policy. The document prints points and no program, and the AF
+    circuit reads only the points, so each table takes `shave_law.canonical_program` as its operations; a document in the
+    older spelling (`points`, `ops`) is read as it is."""
+    from export_v2 import shave_law
+    bands = doc["bands"]
+    if all(isinstance(b, dict) and "ops" in b for b in bands):
+        return policy_from_document(eng, doc)
+    T = eng.tables
+    out = []
+    for b in bands:
+        pts = [shave_law.parse_point(p) for p in b["point_order"]]
+        out.append(T.Band(int(b["threshold"]), T.Table.from_json({
+            "mode": T.PAIR, "k": int(b["k"]), "point_order": list(b["point_order"]),
+            "operations": shave_law.canonical_program(int(b["k"]), pts)})))
+    return T.Policy(mode=T.PAIR, name="forshor-printed-shave", bands=tuple(out))
+
+
 def policy_from_ptp_document(eng, doc: Dict[str, Any]):
     """The PhaseTripleProduct policy ForShor's PTP executable printed, as the engine's policy (same spelling of points and operations as the PhaseProduct document)."""
     T = eng.tables
@@ -193,7 +212,10 @@ def require_kernel_checked_points(eng, P, printed: Any) -> None:
     """The `general-kernel` path: the verification must carry the document ForShor printed (PhaseProduct, or
     PhaseTripleProduct for a PhaseTripleProduct policy), for exactly these bands (thresholds, arities and tables). Raises Refused."""
     triple = P.mode == eng.tables.TRIPLE
-    is_ptp_doc = isinstance(printed, dict) and str(printed.get("schema", "")).startswith("forshor.ptp-")
+    # a `.shave` PhaseTripleProduct document (forshor.shave/v2 with its `policy_schema` the PTP submission's, B21's
+    # production print) is ForShor's PTP document too: the same bands, the same board_check
+    is_ptp_doc = isinstance(printed, dict) and (str(printed.get("schema", "")).startswith("forshor.ptp-") or str(
+        printed.get("policy_schema", "")).startswith("forshor.ptp-"))
     if not isinstance(printed, dict) or not isinstance(printed.get("bands"), list) or is_ptp_doc != triple:
         raise Refused("points", f"{POINTS_NEED_KERNEL}, and the verification carries no "
                                 f"{'PhaseTripleProduct' if triple else 'PhaseProduct'} document ForShor printed")
@@ -216,6 +238,15 @@ def require_general_kernel(eng, P, printed: Any, kernel: Dict[str, Any]) -> None
         raise Refused("points", f"{POINTS_NEED_KERNEL}: {error}") from error
     if printed_kernel["exactLadder"] != kernel.get("exactLadder"):
         raise Refused("points", f"{POINTS_NEED_KERNEL}, and the document's board_check is not the evidence's kernel record")
+    if P.mode == eng.tables.TRIPLE:
+        # a PhaseTripleProduct document prints no ladder (its board_check carries the evidence's own): the ladder the kernel
+        # record names must be the one these printed bands determine (`point_rule.check_policy`), so an evidence record for
+        # another ladder (or another subject's) is refused here, not taken on its word
+        cross = point_rule.check_policy(P.to_json(),
+                                        point_rule.BOARD_WIDTH)
+        if cross.get("verdict") != "accepted" or cross.get("exact_ladder") != kernel.get("exactLadder"):
+            raise Refused("points", f"{POINTS_NEED_KERNEL}, and the evidence's exact ladder {kernel.get('exactLadder')} is "
+                                    f"not the one the printed bands determine ({cross.get('exact_ladder')})")
 
 
 #: The refusal when ForShor's build of a policy on non-dyadic points fails at `board_check`.
@@ -968,6 +999,256 @@ def check_sliced_beside(printed: Any) -> None:
             refuse("phase-step")
         if fallback_rotations(printed)[1]:
             refuse("synthesis")
+
+
+# shave begin
+#: The ancilla-free PhaseProduct (`def submittedOverflow : Shor.OverflowMode := .shave`, `scripts/ci/policy_source.OVERFLOW_NAME`):
+#: SEMANTIC, unlike `slicedAdd` -- ForShor lowers through `ofPolicyShaved` and prints `submitted_overflow`
+#: (`export_v2.shave_provider.OVERFLOW_KEY`), so the source and the compiled document must agree (`check_overflow_binding`). The
+#: route is refused by name (`R:shave-pending`) until the verifier pin ships the lowerer (`policy_source.SHAVE_OFFERED`).
+SHAVE_PUBLICATION_REFUSAL = "this ancilla-free PhaseProduct result is not published"
+
+
+def overflow_declared(source: str) -> Optional[str]:
+    """`"shave"` when the submitted source selects the ancilla-free PhaseProduct, by the CI source gate's own recogniser
+    (`policy_source.check_overflow_selector`); None for omission and the explicit default `.grow`. Raises `Refused` with the
+    gate's message (`R:shave-*`) otherwise."""
+    sys.path.insert(0, str(HERE.parent))
+    from scripts.ci.policy_source import check_overflow_selector, strip_lean_comments
+    try:
+        return check_overflow_selector(strip_lean_comments(source))
+    except ValueError as error:
+        raise Refused("format", str(error)) from error
+
+
+def check_overflow_binding(printed: Any, declared: Optional[str]) -> None:
+    """The compiled document's overflow record (`submitted_overflow`) is the source's declaration: present with mode `shave`
+    exactly when the source declares `.shave`, absent (or `.grow`) otherwise. Defence in depth after the lexical gate.
+    Raises `Refused`."""
+    from export_v2.shave_provider import overflow_of
+    try:
+        compiled = overflow_of(printed)
+    except ValueError as error:
+        raise Refused("forshor", f"R:shave-binding: {error}") from error
+    if compiled != declared:
+        raise Refused("forshor", f"R:shave-binding: the compiled document selects overflow mode {compiled or 'grow'!r} and the "
+                                 f"source declares {declared or 'grow'!r}")
+
+
+#: The board's top call, which a `.shave` document's `shave_ir` must cover in both flavours (ForShor prints it at `boardWidth`).
+SHAVE_ROOTS = ((False, 2048, 2048), (True, 2048, 2048))
+#: The PhaseTripleProduct board's top call width (ForShor prints `shave_ptp_ir` at three 2048-bit operands).
+SHAVE_PTP_N = 2048
+#: The widths a `forshor.shave/v2` document's dispatchers are instantiated at by the engine's interpreter (`shave_ir`).
+SHAVE_V2_SAMPLES = ((12, 12), (45, 45), (60, 47))
+
+
+def shave_document(eng, doc: Any, kind: str, source: Optional[str] = None):
+    """A compiled `.shave` document checked against the price (`export_v2.shave_ir.agreement`): the provider of its policy with
+    the agreement record on it (`provider.ir_agreement`, the receipt's `forshorShave`). The document must carry the policy it
+    was printed for (`bands`, ForShor's spelling) and its `shave_ir`; every disagreement refuses (`R:shave-ir`). The
+    PhaseTripleProduct board's document (ForShor's PTP printing, in progress) is checked the same way against
+    `ShavedPTPProvider`'s census rows. Raises `Refused`."""
+    from export_v2 import shave_ir, shave_provider
+    if not isinstance(doc, dict) or not isinstance(doc.get("bands"), list):
+        raise Refused("forshor", "R:shave-ir: the ancilla-free document names no policy bands; it is not priced")
+    try:
+        if kind == "ptp":
+            provider = shave_provider.ShavedPTPProvider(policy_from_ptp_document(eng, doc))
+            roots = None
+        else:
+            provider = shave_provider.ShavedProvider(policy_from_shave_document(eng, doc))
+            roots = SHAVE_ROOTS
+        sliced = sliced_binding(source) if isinstance(source, str) else None
+        provider.canonicalised.update(shave_provider.canonicalise(doc, sliced=sliced))
+        if kind != "ptp":
+            bind_shave_hybrid_options(provider, doc, source)
+            bind_shave_route(provider, doc, source)
+        if kind == "ptp":
+            printed = shave_ir.PTP_DOCUMENT_SCHEMA in (doc.get("schema"), doc.get("policy_schema"))
+            provider.ir_agreement = (shave_ir.ptp_agreement_printed(doc, provider, n=SHAVE_PTP_N) if printed
+                                     else shave_ir.ptp_agreement(doc, provider))
+            if "shave_kick" in doc:
+                # lane B (B-PTP): the kick-form PTP's printed census is this route's own (`shave_kick.ptp_census`)
+                from export_v2 import shave_kick
+                backend = (doc.get(PRIMITIVE_KEY) or {}).get("backend") if isinstance(doc.get(PRIMITIVE_KEY), dict) else None
+                form = shave_kick.form_of(backend) if backend else None
+                if form is None:
+                    raise ValueError("the PhaseTripleProduct document prints a shave_kick block and names no kick-form primitive")
+                provider.ir_agreement = {**(provider.ir_agreement or {}), "kick": shave_kick.check_ptp_document(
+                    doc["shave_kick"], provider.tbands, provider.pbands, provider.n, form[0])}
+        else:
+            provider.ir_agreement = shave_ir.check(doc, provider, roots=roots, samples=SHAVE_V2_SAMPLES)
+            # lane Q's kick / banded quotient labels and K4's kick blocks (lane K, `KickDoc.attestKick`): the printed figures
+            # are held to the price at pricing (`shave_view`; `shave_kick_scoped.check_pp_document` / `check_full_document`)
+            provider.ir_agreement = {**provider.ir_agreement, **kick_documents(doc)}
+            # the document's own design (`AFSym.qubitLabel`): the AF hybrid's prices `ShavedProvider.hybrid`
+            label = doc.get("qubit_label") or {}
+            theorem = label.get("theorem")
+            # A cut kick label keeps the underlying circuit in theorem_plain. This selects the comparator
+            # only; full_circuit_check validates the original label and certificate at pricing.
+            if provider.hybrid_cuts and theorem == shave_ir.LABEL_NONE and doc.get("shave_kick_full_board"):
+                theorem = label.get("theorem_plain")
+            if shave_ir.LABEL_CIRCUITS.get(theorem, ("scratch",))[0] == "hybrid":
+                provider.comparator = "hybrid"
+    except shave_ir.ShaveIRMismatch as error:
+        raise Refused("forshor", str(error)) from error
+    except (ValueError, KeyError, TypeError) as error:
+        raise Refused("forshor", f"R:shave-ir: {error}") from error
+    return provider
+
+
+def kick_documents(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """The kick blocks a `.shave` document prints, as the agreement records them for pricing: lane Q's kick / banded
+    quotient labels (`quotientKickDocument`, a `*quotient*` full board) or lane K's blocks (`kickDocument`), or {}."""
+    kick_full = doc.get("shave_kick_full_board")
+    if isinstance(kick_full, dict) and "quotient" in str(kick_full.get("board", "")):
+        label = doc.get("qubit_label")
+        if label is None and isinstance(doc.get("full_board"), dict):
+            label = doc["full_board"].get("qubit_label")         # a tree prints its label on `full_board` (lane Q, Q15)
+        return {"quotientKickDocument": {"qubit_label": label, "shave_kick_full_board": kick_full}}
+    if isinstance(kick_full, dict) or isinstance(doc.get("shave_kick"), dict):
+        return {"kickDocument": {k: doc[k] for k in ("shave_kick", "shave_kick_full_board") if isinstance(doc.get(k), dict)}}
+    return {}
+
+
+def bind_shave_route(provider, doc: Dict[str, Any], source: Optional[str]) -> None:
+    """COMPAT #24: the a = -M route a `.shave` document declares (`submitted_scaled_catalytic_route`, absent = A), on its
+    provider (`provider.scaled_route`); a route B is held to the hybrid's kick block (`KickDoc.attestRoute`:
+    `shave_kick_full_board.scaled_route`) at pricing. The source declares it exactly when the document prints it
+    (`R:shave-binding`). Raises `Refused`."""
+    route = doc.get(SCALED_ROUTE_KEY, DEFAULT_SCALED_ROUTE) if isinstance(doc, dict) else DEFAULT_SCALED_ROUTE
+    if SCALED_ROUTE_KEY in (doc if isinstance(doc, dict) else {}) and route not in SCALED_ROUTES[1:]:
+        raise Refused("forshor", f"R:shave-hybrid: {SCALED_ROUTE_KEY} is {route!r}; ForShor prints one of "
+                                 f"{list(SCALED_ROUTES[1:])} (route A prints no key)")
+    provider.scaled_route = route
+    if getattr(provider, "hybrid_cuts", None) and doc.get("shave_kick_full_board"):
+        from export_v2 import shave_cut_design
+        provider.cut_selection = shave_cut_design.selection(doc)
+        provider.cut_band_record = doc.get("qft_band", (doc.get("full_board") or {}).get("qft_band"))
+        driver = doc.get(AQFT_KEY) or {}
+        provider.cut_driver_roles = tuple(f for role, f in (("work", "work"), ("dataCarry", "data")) if role in driver)
+    if isinstance(source, str):
+        sys.path.insert(0, str(HERE.parent))
+        from scripts.ci.policy_source import hybrid_selectors, strip_lean_comments
+        declared = "submittedScaledCatalyticRoute" in set(hybrid_selectors(strip_lean_comments(source))[1])
+        if declared != (route != DEFAULT_SCALED_ROUTE):
+            raise Refused("forshor", f"R:shave-binding: the source {'declares' if declared else 'does not declare'} "
+                                     f"submittedScaledCatalyticRoute, and the ancilla-free document "
+                                     f"{'prints' if route != DEFAULT_SCALED_ROUTE else 'does not print'} it")
+
+
+def bind_shave_hybrid_options(provider, block: Dict[str, Any], source: Optional[str], *, tree_doc=None) -> None:
+    """The AF hybrid's options a `.shave` document (or a tree's `full_board`) prints, on its provider before the agreement is
+    checked (lane B: `submitted_hybrid_step3` = flag_carry, `submitted_hybrid_approx_ct` with its `cut_ledger`); the source
+    declares each exactly when the document prints it (`R:shave-binding`). Raises `Refused`."""
+    from export_v2 import hybrid_census as hc
+    step3_key, cuts_key = hc.STEP3_KEY, hc.APPROX_CT_KEY
+    # PREAUDIT B1: a printed driver is the hybrid's (its cuts) only beside the hybrid; beside the scratch comparator it is
+    # J5's (COMPAT #18, `shave_aqft_driver`: bound to its `aqft_driver` record at pricing), and sets no hybrid option here
+    on_hybrid = block.get(COMPARATOR_KEY) == COMPARATOR_LABEL or step3_key in block or cuts_key in block
+    if AQFT_KEY in block and not on_hybrid:
+        options = {"submittedAqftDriver": True}
+    elif step3_key not in block and cuts_key not in block and AQFT_KEY not in block:
+        options = {}
+    else:
+        try:
+            # lanes/D1tree/DriverMerge.md: the EFFECTIVE cut record is the printed `cut_ledger.declaration` (Lean routes
+            # `AqftDriver.mergeInto c.aqft (canon c.approxCT)` into the cut templates); `submitted_hybrid_approx_ct` may
+            # carry the declared members only (`attestSelectionsWith`), and the driver's provenance is
+            # `submitted_aqft_driver`. The shave_ir agreement is then held against the effective record.
+            declared = block.get(cuts_key)
+            driver = block.get(AQFT_KEY)
+            ledger = block.get("cut_ledger")
+            cuts = ledger.get("declaration") if isinstance(ledger, dict) else None
+            from export_v2 import shave_cut_design
+            provider.original_work_cuts = shave_cut_design.original_work_cuts(tree_doc or block, cuts)
+            if (declared is not None or driver is not None) and not isinstance(cuts, dict):
+                raise ValueError(f"the document prints no cut_ledger declaration for its cuts ({ledger!r})")
+            if declared is not None and any(cuts.get(k) != v for k, v in declared.items() if k != "schema"):
+                raise ValueError(f"the document's cut_ledger declaration {cuts!r} does not carry its {cuts_key} {declared!r}")
+            if driver is not None:
+                # lane B3: the driver beside the hybrid is printed merged into the cuts (`AqftDriver.mergeInto`)
+                from export_v2 import aqft_overlay
+                folded = aqft_overlay.hybrid_cuts(aqft_overlay.parse_driver(driver))
+                if any(cuts.get(k) != v for k, v in folded.items()):
+                    raise ValueError(f"the document's cut_ledger declaration does not carry its driver's cuts {folded!r}")
+            elif provider.original_work_cuts is None and declared is not None and {k: v for k, v in cuts.items() if k != "schema"} != \
+                    {k: v for k, v in declared.items() if k != "schema"}:
+                raise ValueError(f"the document's cut_ledger declaration {cuts!r} is not its {cuts_key} {declared!r}")
+            # a merge that leaves no effective cut is the ordinary (flag-only or plain) branch: `set_hybrid` drops it
+            provider.set_hybrid(step3=hc.step3_of(block), cuts=cuts)
+            # the cuts came from a driver (lane B3's merge): a distinct printed configuration for the #17h certificates
+            provider.hybrid_driver = driver is not None
+        except ValueError as error:
+            raise Refused("forshor", f"R:shave-hybrid: {error}") from error
+        options = {"submittedHybridStep3": step3_key in block, "submittedHybridApproxCT": cuts_key in block,
+                   "submittedAqftDriver": AQFT_KEY in block}
+    if isinstance(source, str):
+        sys.path.insert(0, str(HERE.parent))
+        from scripts.ci.policy_source import hybrid_selectors, strip_lean_comments
+        from scripts.ci.policy_source import check_aqft_selector
+        text = strip_lean_comments(source)
+        declared = set(hybrid_selectors(text)[1])
+        try:
+            if check_aqft_selector(text):
+                declared.add("submittedAqftDriver")
+        except ValueError as error:
+            raise Refused("forshor", f"R:shave-binding: {error}") from error
+        if "submittedAqftDriver" in declared and options.get("submittedHybridApproxCT"):
+            declared.add("submittedHybridApproxCT")            # the driver is printed as cuts
+        for name in ("submittedHybridStep3", "submittedHybridApproxCT", "submittedAqftDriver"):
+            if (name in declared) != bool(options.get(name)):
+                raise Refused("forshor", f"R:shave-binding: the source {'declares' if name in declared else 'does not declare'} "
+                                         f"{name}, and the ancilla-free document {'prints' if options.get(name) else 'does not print'} it")
+
+
+def shave_tree_document(doc: Any, raw: Any):
+    """A tree's `.shave` document (`forshor.shave-tree/v1`) checked against the tree law (`export_v2.shave_ir.tree_agreement`):
+    the `ShavedTreeProvider` of the tree record `raw` (`tree_route`: bands with points and ops, the flattened tree) with the
+    agreement on it. ForShor's document does not print the record itself, so the caller supplies the one its tree route
+    verified; without one the document is not priced (`R:shave-tree-record`). Raises `Refused`."""
+    from export_v2 import shave_ir, shave_provider
+    if not isinstance(raw, dict) or "tree" not in raw or "bands" not in raw:
+        raise Refused("forshor", "R:shave-tree-record: the tree's ancilla-free document prints no tree record (bands and "
+                                 "tree), so its circuit cannot be bound to a submission; it is not priced")
+    try:
+        provider = shave_provider.ShavedTreeProvider.of_raw(raw)
+        if isinstance(doc, dict) and isinstance(doc.get("full_board"), dict):
+            bind_shave_hybrid_options(provider, doc["full_board"], None, tree_doc=doc)
+            if provider.hybrid_cuts and doc.get("shave_kick_full_board"):
+                # The outer tree selection is pre-merge; its effective slots must be the inner circuit's.
+                effective = (provider.original_work_cuts or provider.hybrid_cuts).to_json()
+                outer = doc if doc.get(APPROX_CT_KEY) == effective else aqft_folded(doc)
+                if (doc.get(AQFT_KEY) != doc["full_board"].get(AQFT_KEY)
+                        or outer.get(APPROX_CT_KEY) != effective
+                        or doc.get(STEP3_KEY) != doc["full_board"].get(STEP3_KEY)):
+                    raise ValueError("the tree's declarations disagree with its effective cut hybrid")
+        bind_shave_route(provider, doc, None)
+        provider.ir_agreement = shave_ir.tree_agreement(doc, provider, samples=SHAVE_V2_SAMPLES)
+        if (provider.ir_agreement.get("fullBoard") or {}).get("comparator") == "hybrid":
+            provider.comparator = "hybrid"
+        provider.ir_agreement = {**provider.ir_agreement, **kick_documents(doc)}
+    except shave_ir.ShaveIRMismatch as error:
+        raise Refused("forshor", f"R:shave-ir: {error}") from error
+    except ValueError as error:
+        raise Refused("forshor", str(error)) from error
+    return provider
+
+
+def shave_provider_of(P, printed: Any, source: Optional[str]):
+    """The ancilla-free provider of a verified band policy whose document selects `.shave`, with what it canonicalises (the
+    scratch negation from the document, the bit-sliced adder from the source), or None for a grow document. The caller then
+    prices with neither declaration (`request.check_shave_request`). Raises `Refused`."""
+    from export_v2 import shave_provider
+    try:
+        if shave_provider.overflow_of(printed) is None:
+            return None
+        sliced = sliced_binding(source) if isinstance(source, str) else None
+        return shave_provider.ShavedProvider(P, canonicalised=shave_provider.canonicalise(printed, sliced=sliced))
+    except ValueError as error:
+        raise Refused("forshor", str(error)) from error
+# shave end
 
 
 def comparator_declared(source: str) -> bool:
@@ -1851,6 +2132,14 @@ def _forshor_build(forshor_tree, template, workdir, timeout, kind, qualify_reado
                                 f"ForShor's circuit extraction and checks reached their {timeout:g}s time limit", deadline)
     if printed.returncode != 0:
         _not_a_verdict(printed.returncode, "", "ForShor's circuit extraction and checks", executable=True)
+        # shave: the `.shave` executables refuse a cut ledger over the pool (rc 3, `R:shave-hybrid`) with the very message
+        # the pricing raises (`shave_provider.CUT_LEDGER_REFUSAL`); it is reported as that refusal. So are the J5 driver's
+        # printer refusals (COMPAT #18: its ledger, and a declaration it is not printed beside; `shave_aqft_driver.PRINTER_IDS`)
+        from export_v2.shave_aqft_driver import PRINTER_IDS
+        ledger = next((ln for ln in (printed.stderr or "").splitlines()
+                       if any(i in ln for i in ("(R:shave-hybrid, ", *PRINTER_IDS))), None)
+        if printed.returncode == 3 and ledger is not None:
+            raise Refused("forshor", ledger.strip())
         raise Refused("forshor", "ForShor's check refused the policy: " + (printed.stderr or printed.stdout)[-500:])
     if target.read_bytes() != source:
         raise RuntimeError("Policy.lean changed during the ForShor compile attempt")
@@ -1954,6 +2243,7 @@ def policy_from_lean(eng, lean_text: str, forshor_tree: Optional[Path], workdir:
     # the standalone primitive route and beside every option it is not priced with (the source gate's `R:sliced-*`). A source
     # that does not mention it takes none of these lines' branches, so every other submission is checked exactly as before.
     sliced = sliced_declared(lean_text)
+    overflow = overflow_declared(lean_text)          # shave: R:shave-pending until the pin ships the AF lowerer
     # freeing:D4 begin
     # (a PhaseTripleProduct policy takes the option: priced on its own board, alone)
     # freeing:D4 end
@@ -2001,6 +2291,11 @@ def policy_from_lean(eng, lean_text: str, forshor_tree: Optional[Path], workdir:
                         **({"deadline": deadline} if deadline is not None else {}))
     if sliced:
         check_sliced_beside(doc)
+    check_overflow_binding(doc, overflow)            # shave
+    if overflow is not None:
+        # shave: the printed AF document is checked against the price, and is all a `.shave` build prints (no grow export)
+        provider = shave_document(eng, doc, kind, lean_text)
+        return provider.policy.to_json(), doc
     if qualify_readout:
         # freeing:F2 begin
         (ptp_route.gate_selections if ptp_option else gate_readout_selections)(lean_text, doc)
@@ -2038,7 +2333,7 @@ def policy_from_lean(eng, lean_text: str, forshor_tree: Optional[Path], workdir:
     except ValueError:                  # a method this module does not name: the refusal below states it
         scratch_priced = False
     # freeing:I1 end
-    if doc.get("negation") == "scratch" and not scratch_priced:
+    if doc.get("negation") == "scratch" and not scratch_priced and overflow is None:       # shave: canonicalised
         # freeing:audit-fix S1 -- the scratch negation beside another option is refused by the id `negation_overlay.check_request` names for
         # it (the same flags and order as the publisher's check), so the participant is told which option it does not compose with (RULE-032)
         try:
@@ -2060,7 +2355,7 @@ def policy_from_lean(eng, lean_text: str, forshor_tree: Optional[Path], workdir:
                 leaf=leaf, sliced=True if sliced else None)
         except ValueError as error:
             raise Refused("format", str(error)) from error
-    if doc.get("negation", "oneQubit") != "oneQubit" and not scratch_priced:      # freeing:I1
+    if doc.get("negation", "oneQubit") != "oneQubit" and not scratch_priced and overflow is None:      # freeing:I1, shave
         raise Refused("format", f"the policy asks for negation {doc.get('negation')!r}; the boards price oneQubit only (from the compiled Lean export, not the submitted table JSON)")
     if kind == "pp":
         from site_engine import fullalg as fa
@@ -2298,9 +2593,10 @@ def pp_row_kind(source: str) -> Dict[str, Any]:
     from scripts.ci.policy_source import declared_full_board_primitive
     leaf = _leaf_of_declaration(leaf_declared(source))
     b2 = "catalyticB2" if (leaf is not None and leaf.form == "uniform") or declared_full_board_primitive(source) == "catalyticB2" else None
-    return {"adder": "sliced" if sliced_declared(source) else None,
+    overflow = overflow_declared(source)            # shave: the adder style is canonicalised under it
+    return {"adder": "sliced" if sliced_declared(source) and overflow is None else None,
             "leaf": leaf.canonical().selection() if leaf is not None and leaf.printed else None,
-            "fullPrimitive": b2, "primitive": b2}
+            "fullPrimitive": b2, "primitive": b2, "overflow": overflow}
 
 
 def _verify_submission(policy_doc, lean_policy, summary, login, url, token, tree, workdir, forshor_tree,
@@ -2545,6 +2841,10 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         provider, checked = _tree_context(v, login)
         refuse_awaiting_proofs(provider, v["printed"])
     printed = v.get("printed") if provider is None else provider.export_view(v["printed"])
+    # shave begin -- an ancilla-free document is re-bound to its verified source (the gate refuses it by name until the pin ships the lowerer)
+    if isinstance(v, dict) and isinstance(v.get("leanSource"), str):
+        check_overflow_binding(printed if provider is None else v["printed"], overflow_declared(v["leanSource"]))
+    # shave end
     # A qualified measured document THIS RUN's trusted verifier produced is priced on the measured path below
     # (`qualified_in_run`, set only by `run_intake`, which just ran the verifier itself).
     #
@@ -3068,6 +3368,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
                                  **({"negation": request_axes["negation"]} if "negation" in request_axes else {}),
                                  **({"steps": request_axes["steps"]} if "steps" in request_axes else {}),
                                  # freeing:archive-axes end
+                                 **({"overflow": request_axes["overflow"], "shave_digest": request_axes["shave_digest"]}
+                                    if "overflow" in request_axes else {}),          # shave
                                  **({"pp_entry": pp_entry} if pp_entry is not None else {}), check=check_variant)
         # The archive entry says which boards this submission occupies: your own earlier copy priced the other way keeps
         # the boards both results price alike, so this one is a variant of it and enters the full board alone. The
@@ -3096,6 +3398,10 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     return result
 
 
+REFUSALS_SHAVE_PENDING = ("the ancilla-free lowering (`submittedOverflow := .shave`) is not offered on the tree board at this "
+                          "verifier pin yet")
+
+
 def _tree_context(v: Dict[str, Any], login: str) -> tuple:
     """`(provider, checked)` of a tree's verification record: the record re-checked from nothing it claims
     (`tree_route.publish.check_record`: the printed tree, the mirror, the board rules, the bands' policy-check evidence and
@@ -3113,6 +3419,18 @@ def _tree_context(v: Dict[str, Any], login: str) -> tuple:
     source = v.get("leanSource")
     if not isinstance(source, str) or v.get("leanSha256") != hashlib.sha256(source.encode()).hexdigest():
         raise Refused("format", "the verification's Lean source does not match its own digest")
+    # shave begin -- an ancilla-free tree (COMPAT A5): offered once the pin ships `.shave` on the PhaseProduct board, then
+    # re-checked from nothing it claims (`tree_publish.check_shave_record`) and priced by its bound `ShavedTreeProvider`
+    if v.get("route_variant") == "shave":
+        from scripts.ci import policy_source as _ps
+        if "pp" not in _ps.shave_boards():
+            raise Refused("forshor", "R:shave-pending: " + REFUSALS_SHAVE_PENDING)
+        try:
+            checked = tree_publish.check_shave_record(v, model=model, store=EvidenceStore(envelope=v.get("envelope")))
+        except tree_publish.TreeRefused as refusal:
+            raise Refused(refusal.stage, refusal.detail) from None
+        return checked["provider"], checked
+    # shave end
     try:
         checked = tree_publish.check_record(v, model=model, store=EvidenceStore(envelope=v.get("envelope")))
     except tree_publish.TreeRefused as refusal:

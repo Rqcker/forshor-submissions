@@ -68,6 +68,10 @@ prices by default -- so every row already on the branch keeps exactly the keys i
                 a hybrid, a driver, a catalyticB2 or an expected price with steps was the same archive key as the one
                 without. The plain measured reference run's own steps (`readout_qft_overlay`, before the composer) record nothing,
                 as they never did. `steps_of_request` reads the key off the request's panels.
+    overflow    absent (the default grow lowering) or `"shave"`: the policy declared the ancilla-free PhaseProduct
+                (`def submittedOverflow : Shor.OverflowMode := .shave`, `export_v2.shave_provider`), which re-prices every board.
+                Recorded only when set (`KIND_DEFAULT_EXT`), with `shaveCanonicalDigest` beside it; such an entry never records an
+                adder style or a negation (both are canonicalised to the default), and `pp_row_differences` compares it
 
 `intake_v2.publish_verification` passes all three at the archive call site, `comparator` when, and only when, it
 publishes a hybrid, and `aqft` when, and only when, it publishes a driver (so every other call is the one it has always been). Before that it passed none, so a published MEASURED
@@ -195,8 +199,18 @@ AXIS_BOARD = {"readout": "full", "design": "full", "primitive": "standalone", "c
 #: Axes added after `KIND_DEFAULT`, `AXIS_BOARD` and `AXIS_BOARDS` were fixed: their own tables, so those three (and the
 #: `entry_kind` of every entry written before) stay as they were. An entry names such an axis only when it declares it;
 #: `entry_kind` returns the key only for an entry that has it. `axis_board` reads both tables.
-KIND_DEFAULT_EXT = {"negation": None, "steps": None}      # freeing:steps
-AXIS_BOARD_EXT = {"negation": "all", "steps": "full"}
+KIND_DEFAULT_EXT = {"negation": None, "steps": None, "overflow": None}      # freeing:steps, shave
+AXIS_BOARD_EXT = {"negation": "all", "steps": "full", "overflow": "all"}
+# shave begin
+#: The overflow modes an entry may record (the `overflow` axis, `KIND_DEFAULT_EXT`): the default (grow) price is the absence of
+#: the key, the ancilla-free PhaseProduct (`def submittedOverflow : Shor.OverflowMode := .shave`) is `"shave"`. It re-prices every
+#: board, so a participant may hold a grow row and a shave row of one policy. A shave entry also records `shaveCanonicalDigest`,
+#: the sha256 of its point program (`export_v2.shave_law.canonical_digest`): the AF circuit is a function of the points alone,
+#: so two shave entries of policies whose `ops` differ but whose points agree are one result (`find_duplicates`).
+OVERFLOW_SHAVE = "shave"
+OVERFLOWS = (None, OVERFLOW_SHAVE)
+SHAVE_DIGEST_KEY = "shaveCanonicalDigest"
+# shave end
 #: The boards an `AXIS_BOARD` value re-prices: the PhaseProduct leaf, and the full-board primitive (catalyticB2 re-prices
 #: the PhaseProduct row at every delta as well as the full run), re-price the standalone row and the full run alike, and
 #: `"all"` (the adder style) does too, because a shifted add is priced on both.
@@ -215,7 +229,7 @@ LEAF_BOARDS = ("pp", "ptp")
 #: the sliced adder or the scratch negation may also differ on (those three only: the other axes re-price the full run
 #: or are priced on the PhaseProduct board).
 ADDER_BOARDS = ("pp", "ptp")
-PTP_OPTION_AXES = ("leaf", "adder", "negation")
+PTP_OPTION_AXES = ("leaf", "adder", "negation", "overflow")      # shave: the ancilla-free PhaseTripleProduct
 #: The synthesis methods (`export_v2.fallback_overlay.METHODS`) and the sites a synthesis result is keyed by: its
 #: RESOLVED per-site methods (`fallback_overlay.duplicate_key`), so a global method and the same method named at every
 #: site are one result, and a selection that resolves to Ross-Selinger everywhere is no result at all.
@@ -329,12 +343,15 @@ def policy_ids(checkout: Path) -> List[str]:
 
 
 def find_duplicates(index: Dict[str, Any], *, digest: str, mode: str, login: str, head_sha: str,
-                    published_ids: Optional[Collection[str]] = None) -> List[Dict[str, Any]]:
+                    published_ids: Optional[Collection[str]] = None, shave_digest: Optional[str] = None) -> List[Dict[str, Any]]:
     """The archived submissions with this policy (same digest and mode), other than `head_sha` itself, oldest first. The archive is written before the publisher is
-    called, so an entry can exist for a head that was never published; when `published_ids` (the publisher's own list of published heads) is given, only those count."""
+    called, so an entry can exist for a head that was never published; when `published_ids` (the publisher's own list of published heads) is given, only those count.
+    `shave_digest` (an ancilla-free result's point program, `SHAVE_DIGEST_KEY`): an ancilla-free entry with the same point program counts as
+    the same policy too, whatever its digest (C §4.1)."""
     found = []
     for p in index["policies"]:
-        if p["digest"] != digest or p["mode"] != mode or p["policy_id"] == head_sha:
+        same = p["digest"] == digest or (shave_digest is not None and p.get(SHAVE_DIGEST_KEY) == shave_digest)     # shave
+        if not same or p["mode"] != mode or p["policy_id"] == head_sha:
             continue
         if published_ids is not None and p["policy_id"] not in published_ids:
             continue
@@ -389,7 +406,7 @@ def _kind_text(kind: Dict[str, Any]) -> str:
     """A result kind as the refusals have always printed it: the comparator, synthesis, full-board primitive, aqft, leaf, adder and negation
     axes are named only when they are not the default, so a refusal on every other entry reads exactly as before."""
     return str({k: v for k, v in kind.items() if k not in ("comparator", "synthesis", "fullPrimitive", "aqft", "leaf",
-                                                       "adder", "negation", "steps")
+                                                       "adder", "negation", "steps", "overflow")
                 or v is not None})
 
 
@@ -537,7 +554,8 @@ def axes_of_request(request: Dict[str, Any]) -> Dict[str, Any]:
         out["comparator"] = archive["comparator"]
     if archive.get("primitive") is not None:
         out["full_primitive"] = {"catalytic-b2": "catalyticB2"}[archive["primitive"]["backend"]]
-    for key, name in (("aqft", "aqft"), ("adder", "adder"), ("negation", "negation")):
+    for key, name in (("aqft", "aqft"), ("adder", "adder"), ("negation", "negation"), ("overflow", "overflow"),
+                      (SHAVE_DIGEST_KEY, "shave_digest")):
         if archive.get(key) is not None:
             out[name] = archive[key]
     for name, value in (("steps", steps_of_request(request)), ("synthesis", synthesis_of_request(request)), ("leaf", leaf_of_request(request)),
@@ -624,6 +642,16 @@ def check_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
     if "negation" in entry and entry["negation"] != NEGATION_SCRATCH:
         raise ArchiveRefused(f"unknown negation style {entry['negation']!r}: an entry records `negation` only as {NEGATION_SCRATCH!r}, "
                              "and the default as no key at all")
+    # shave begin
+    if "overflow" in entry and entry["overflow"] != OVERFLOW_SHAVE:
+        raise ArchiveRefused(f"unknown overflow mode {entry['overflow']!r}: an entry records `overflow` only as {OVERFLOW_SHAVE!r}, "
+                             "and the default (grow) as no key at all")
+    if ("overflow" in entry) != (SHAVE_DIGEST_KEY in entry) or (
+            SHAVE_DIGEST_KEY in entry and not re.fullmatch(r"[0-9a-f]{64}", str(entry[SHAVE_DIGEST_KEY]))):
+        raise ArchiveRefused(f"an ancilla-free entry records its point program's sha256 ({SHAVE_DIGEST_KEY}), and no other entry does")
+    if "overflow" in entry and ("adder" in entry or "negation" in entry):
+        raise ArchiveRefused("an ancilla-free entry canonicalises the adder style and the negation to the default, so it records neither")
+    # shave end
     if "steps" in entry and not _steps_shape(entry["steps"]):       # freeing:steps
         raise ArchiveRefused(f"unknown catalytic steps {entry['steps']!r}: an entry records `steps` only as the catalytic steps that were priced "
                              f"({list(STEP_NAMES)} with their ceilings), and the plain run as no key at all")
@@ -642,7 +670,8 @@ def plan_readout_variant(index: Dict[str, Any], *, digest: str, login: str, head
                          adder: Optional[str] = None,
                          negation: Optional[str] = None,
                          steps: Optional[Dict[str, Any]] = None,      # freeing:steps
-                         designs_only: bool = False) -> Optional[str]:
+                         designs_only: bool = False, overflow: Optional[str] = None,
+                         shave_digest: Optional[str] = None) -> Optional[str]:
     """How this participant's own earlier archived copies of this policy bear on it. Return a prior primitive ID, if any.
 
     `designs_only`: the result names a PhaseProduct-board entry (`phaseProductEntry`), and only this participant's
@@ -684,6 +713,19 @@ def plan_readout_variant(index: Dict[str, Any], *, digest: str, login: str, head
         asked["negation"] = negation
     if steps is not None:       # freeing:steps
         asked["steps"] = steps
+    # shave begin
+    if overflow is not None:
+        asked["overflow"] = overflow
+    if overflow not in OVERFLOWS:
+        raise ArchiveRefused(f"unknown overflow mode {overflow!r}: the archive admits {OVERFLOW_SHAVE!r} and records the default as no key at all")
+    if overflow is not None and board not in ("pp", "ptp"):
+        raise ArchiveRefused("R:shave-tree: an ancilla-free result is a band policy's (PhaseProduct or PhaseTripleProduct); it "
+                             f"cannot be archived for the {board!r} board")
+    if (overflow is None) != (shave_digest is None):
+        raise ArchiveRefused(f"an ancilla-free result names its point program's sha256 ({SHAVE_DIGEST_KEY}), and no other result does")
+    if overflow is not None and (adder is not None or negation is not None):
+        raise ArchiveRefused("an ancilla-free result canonicalises the adder style and the negation to the default; archive it without them")
+    # shave end
     if not _steps_shape(steps) or (steps is not None and board != "pp"):
         raise ArchiveRefused(f"unknown catalytic steps: expected the catalytic steps that were priced on a PhaseProduct policy, not {steps!r}")
     if not _leaf_shape(leaf):
@@ -737,7 +779,7 @@ def plan_readout_variant(index: Dict[str, Any], *, digest: str, login: str, head
     records = {p["policy_id"]: p for p in index["policies"]}
     primitive_of = None
     for previous in find_duplicates(index, digest=digest, mode=mode, login=login, head_sha=head_sha,
-                                    published_ids=published_ids):
+                                    published_ids=published_ids, shave_digest=shave_digest):
         if not previous["sameParticipant"]:
             continue
         entry = records[previous["policyId"]]
@@ -748,9 +790,11 @@ def plan_readout_variant(index: Dict[str, Any], *, digest: str, login: str, head
                 or not _synthesis_shape(chosen["synthesis"]) \
                 or (chosen["fullPrimitive"] is not None and chosen["fullPrimitive"] not in FULL_PRIMITIVE_T_KIND) \
                 or not _aqft_shape(chosen["aqft"]) or not _leaf_shape(chosen["leaf"]) or chosen["adder"] not in ADDERS \
-                or chosen.get("negation") not in NEGATIONS or not _steps_shape(chosen.get("steps")) or sorted(boards) not in BOARD_SETS:
+                or chosen.get("negation") not in NEGATIONS or not _steps_shape(chosen.get("steps")) or sorted(boards) not in BOARD_SETS \
+                or chosen.get("overflow") not in OVERFLOWS:
             raise ArchiveRefused("unrecognized circuit or boards in published archive entry")
-        if chosen["adder"] != asked["adder"] or chosen.get("negation") != asked.get("negation"):
+        if chosen["adder"] != asked["adder"] or chosen.get("negation") != asked.get("negation") \
+                or chosen.get("overflow") != asked.get("overflow"):          # shave: the overflow mode prices every board too
             # A legacy row and a sliced row of one policy are two prices of it, both of them allowed to a participant: the
             # second is not a repeat, and the two share no board (a shifted add is priced on every board), so each style is
             # planned among its own rows only. The publisher's one-full-board-design-per-readout rule is read per adder style.
@@ -810,9 +854,14 @@ def order_finding_axes(kind: Dict[str, Any]) -> List[str]:
 
 def pp_row_differences(chosen: Dict[str, Any], kind: Dict[str, Any]) -> List[str]:
     """The axes that re-price the PhaseProduct row (the adder, the leaf class, the full-board primitive and the
-    standalone primitive) on which `kind` differs from an entry's kind `chosen`; only the axes `kind` names are compared."""
-    return [axis for axis in KIND_DEFAULT if AXIS_BOARD[axis] != "full" and axis in kind
-            and (_leaf_class(chosen[axis]) != _leaf_class(kind[axis]) if axis == "leaf" else chosen[axis] != kind[axis])]
+    standalone primitive, and the overflow mode) on which `kind` differs from an entry's kind `chosen`; only the axes `kind`
+    names are compared. `overflow` is an axis of `KIND_DEFAULT_EXT` (absent on every entry written before it) and is compared
+    explicitly, so an ancilla-free order-finding design names an ancilla-free PhaseProduct entry and a grow design a grow one."""
+    out = [axis for axis in KIND_DEFAULT if AXIS_BOARD[axis] != "full" and axis in kind
+           and (_leaf_class(chosen[axis]) != _leaf_class(kind[axis]) if axis == "leaf" else chosen[axis] != kind[axis])]
+    if "overflow" in kind and chosen.get("overflow") != kind["overflow"]:        # shave
+        out.append("overflow")
+    return out
 
 
 def check_pp_input(index: Dict[str, Any], pp_entry: str, *, digest: str, mode: str, route: str, kind: Dict[str, Any],
@@ -843,11 +892,12 @@ def check_pp_input(index: Dict[str, Any], pp_entry: str, *, digest: str, mode: s
         raise PPInputRefused(f"phaseProductEntry names {short}, whose policy is not this one; an order-finding submission "
                              "keeps the PhaseProduct entry's bands, tables and tree exactly and adds only its design "
                              "(R:pp-input-policy)")
-    differ = pp_row_differences(entry_kind(parent), {axis: kind.get(axis) for axis in KIND_DEFAULT})
+    differ = pp_row_differences(entry_kind(parent), {**{axis: kind.get(axis) for axis in KIND_DEFAULT},
+                                                     "overflow": kind.get("overflow")})          # shave
     if differ:
         raise PPInputRefused(f"phaseProductEntry names {short}, which is priced differently on {differ}; an order-finding "
-                             "submission takes the PhaseProduct entry as it is and declares the same adder, leaf and "
-                             "primitive (R:pp-input-kind)")
+                             "submission takes the PhaseProduct entry as it is and declares the same adder, leaf, "
+                             "primitive and overflow mode (R:pp-input-kind)")
     return parent
 
 
@@ -929,7 +979,8 @@ def write_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, he
                  leaf: Optional[Dict[str, Any]] = None, adder: Optional[str] = None, negation: Optional[str] = None,
                  steps: Optional[Dict[str, Any]] = None,      # freeing:steps
                  check: Optional[Callable[[Dict[str, Any]], None]] = None, pp_entry: Optional[str] = None,
-                 retired_ids: Optional[Collection[str]] = None) -> bool:
+                 retired_ids: Optional[Collection[str]] = None, overflow: Optional[str] = None,
+                 shave_digest: Optional[str] = None) -> bool:
     """Write the files and the index entry into the checkout. `check`, when given, is called with the planned variant
     (`{"primitiveFrom", "boards"}`) before anything is written, so a result the caller then refuses (pricing the variant
     the plan names) leaves no entry behind. Returns whether anything changed. Raises `ArchiveRefused` (`DuplicatePolicy` when `DUPLICATE_RULES`
@@ -966,6 +1017,8 @@ def write_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, he
         kind["negation"] = negation
     if steps is not None:       # freeing:steps
         kind["steps"] = steps
+    if overflow is not None:    # shave
+        kind["overflow"] = overflow
     index = read_index(checkout)
     old = next((p for p in index["policies"] if p["policy_id"] == head_sha), None)
     if old is not None:
@@ -995,21 +1048,23 @@ def write_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, he
                                                                     published_ids=published_ids, primitive=primitive, design=design, board=old["board"],
                                                                     comparator=comparator, synthesis=synthesis,
                                                                     full_primitive=full_primitive, aqft=aqft, leaf=leaf,
-                                                                    adder=adder, negation=negation, steps=steps)
+                                                                    adder=adder, negation=negation, steps=steps,
+                                                                    overflow=overflow, shave_digest=shave_digest)
                 except DuplicatePolicy:
                     pass
             if check is not None:
                 check(dict(variant))
         return False
     repeats = find_duplicates(index, digest=v["digest"], mode=v["mode"], login=login, head_sha=head_sha,
-                              published_ids=published_ids)
+                              published_ids=published_ids, shave_digest=shave_digest)
     primitive_from = None
     try:
         primitive_from = plan_readout_variant(index, digest=v["digest"], mode=v["mode"], login=login, head_sha=head_sha,
                                               readout=readout, published_ids=published_ids, primitive=primitive,
                                               design=design, board=entry["board"], comparator=comparator,
                                               synthesis=synthesis, full_primitive=full_primitive, aqft=aqft, leaf=leaf,
-                                              adder=adder, negation=negation, steps=steps, designs_only=pp_entry is not None)
+                                              adder=adder, negation=negation, steps=steps, designs_only=pp_entry is not None,
+                                              overflow=overflow, shave_digest=shave_digest)
     except DuplicatePolicy:
         if DUPLICATE_RULES["same_participant"] == "refuse":     # the same readout: the repeat the rules have always refused
             raise
@@ -1093,6 +1148,9 @@ def write_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, he
             entry["negation"] = negation
         if steps is not None:       # freeing:steps
             entry["steps"] = {step: dict(steps[step]) for step in STEP_NAMES if step in steps}
+        if overflow is not None:    # shave
+            entry["overflow"] = overflow
+            entry[SHAVE_DIGEST_KEY] = shave_digest
         if parent is not None:
             entry[PP_ENTRY_KEY] = pp_entry
     check_entry(entry)
@@ -1136,7 +1194,8 @@ def archive_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, 
                    route: str = ROUTE_DEFAULT, leaf: Optional[Dict[str, Any]] = None, adder: Optional[str] = None,
                    negation: Optional[str] = None, steps: Optional[Dict[str, Any]] = None,      # freeing:steps
                    check: Optional[Callable[[Dict[str, Any]], None]] = None, pp_entry: Optional[str] = None,
-                   retired_ids: Optional[Collection[str]] = None) -> Dict[str, Any]:
+                   retired_ids: Optional[Collection[str]] = None, overflow: Optional[str] = None,
+                   shave_digest: Optional[str] = None) -> Dict[str, Any]:
     """Add the policy to `BRANCH` and push, starting each attempt from the branch's current tip (a competing archive push is retried, not merged).
     `checkout` is a clone with `remote`; returns `{"path", "commit", "added", "duplicates", "primitiveFrom", "boards"}` (the earlier submissions of the same policy that the rules allowed; the earlier entry this one is a variant of, and the boards the entry occupies: the published request must carry the same).
     `readout`, `primitive` and `design` are passed to `write_policy`, which decides there what an earlier copy of the policy priced another way means."""
@@ -1158,6 +1217,7 @@ def archive_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, 
                             **({"adder": adder} if adder is not None else {}),
                             **({"negation": negation} if negation is not None else {}),
                             **({"steps": steps} if steps is not None else {}),      # freeing:steps
+                            **({"overflow": overflow, "shave_digest": shave_digest} if overflow is not None else {}),   # shave
                             **({"check": check} if check is not None else {}),
                             **({"pp_entry": pp_entry} if pp_entry is not None else {}),
                             **({"retired_ids": retired_ids} if retired_ids is not None else {})):

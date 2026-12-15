@@ -54,6 +54,10 @@ new epoch, which is a planned migration, not a routine edit (see [AGENTS.md](AGE
 
 ## Reference
 
+**Ancilla-free challenge candidates:** [PhaseProduct](docs/references/ancilla-free-phase-product.lean) and [PhaseTripleProduct](docs/references/ancilla-free-phase-triple-product.lean). Each is a complete candidate `Policy.lean` with the overflow mode selected. Omission keeps the original lowering. Admission stays tied to the deployed verifier revision; a pending response is not a score.
+
+**Windowed order-finding:** [fixed reference data](docs/references/windowed-reference.json) and [challenge specification](docs/references/windowed-challenge.md). This comparison is outside the ranked submission population.
+
 | | |
 | --- | --- |
 | [docs/CLI.md](docs/CLI.md) | the contributor CLI: commands, local checking, forks, publication and recovery, what each failed check means, state |

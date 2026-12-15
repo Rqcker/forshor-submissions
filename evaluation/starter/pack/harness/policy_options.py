@@ -10,6 +10,8 @@ DESIGN_KEYS = {"readout", "submittedDesign", "submitted_design", "submitted_read
                "submittedPhaseLeaf", "submitted_phase_leaf",
                # The bit-sliced adder is a lexical declaration in Policy.lean (`def slicedAdd : Bool := true`), never a table key.
                "slicedAdd", "sliced_add",
+               # The ancilla-free PhaseProduct is a Policy.lean selector (`def submittedOverflow : Shor.OverflowMode := .shave`).
+               "submittedOverflow", "submitted_overflow", "overflow",
                "phase_product", "synthesis", "synthesis_backend", "rotation_backend"}
 
 

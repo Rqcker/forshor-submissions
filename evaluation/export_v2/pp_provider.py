@@ -23,7 +23,9 @@ policy before this module existed, so a band policy's prices do not move (`pytes
 equal). `TreeProvider` answers the same questions from the tree's recursion (`tree_overlay.TreeRun`). No overlay knows
 which one it holds: there is no rule here, or in any consumer, that is specific to trees.
 
-`of(policy)` is how a consumer gets one: a provider is returned as it is, anything else is a band policy.
+`of(policy)` is how a consumer gets one: a provider is returned as it is, anything else is a band policy. The third
+implementation, `shave_provider.ShavedProvider` (ForShor `ofPolicyShaved`, selector `submittedOverflow := .shave`), is
+returned by `of(policy, "shave")`; the overlays hold it as they hold the other two.
 """
 from __future__ import annotations
 
@@ -295,8 +297,15 @@ class TreeProvider(PhaseProduct):
                 "paths": [dict(zip(("tablePeak", "parentExtra", "leafProducts", "leafHold"), p)) for p in sorted(paths)]}
 
 
-def of(policy) -> PhaseProduct:
-    """The provider of `policy`: a provider as it is, a band policy (tcost or l2q) as `BandProvider`."""
+def of(policy, overflow=None) -> PhaseProduct:
+    """The provider of `policy`: a provider as it is, a band policy (tcost or l2q) as `BandProvider`. `overflow` is the
+    policy's overflow selector (`submittedOverflow`): None or "grow" (the default, omission) changes nothing; "shave"
+    lowers the band policy ancilla-free (`shave_provider.ShavedProvider`, ForShor `ofPolicyShaved`)."""
+    if overflow == "shave":
+        from . import shave_provider
+        return shave_provider.of(policy, overflow)
+    if overflow not in (None, "grow"):
+        raise ValueError(f"unknown overflow mode {overflow!r}")
     return policy if isinstance(policy, PhaseProduct) else BandProvider(policy)
 
 
