@@ -2,6 +2,8 @@
 
 **Purpose**
 
+- ForShor is a quantum circuit optimization challenge. The main task is to minimize Q × T for one run of the order-finding circuit in the multiplicative group of integers modulo N. Keep the circuit correct at the specified error budget.
+- Compare peak live logical qubits (Q), T-gate count (T) and Q × T on the chosen board. The PhaseProduct and PhaseTripleProduct boards each score one standalone circuit, not the full run.
 - This document lists the rules of the `forshor-submissions` harness.
 - Use it when you prepare a ForShor challenge submission for a human.
 - Each rule has a stable id, `RULE-nnn`.

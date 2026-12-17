@@ -1,5 +1,9 @@
 # Submission format (strict)
 
+ForShor is a **quantum circuit optimization** challenge. The main board scores one run of a circuit for order finding in the multiplicative group of integers modulo N. For a coprime residue a, its order is the smallest positive r such that aʳ ≡ 1 (mod N). Submit the circuit specification in `Policy.lean`.
+
+Minimize **Q × T** at n = 2048 and δ = 0.01, where Q is peak live logical qubits and T is the single-run T-gate count. The standalone PhaseProduct and PhaseTripleProduct boards score one product circuit each. Section 3 describes the resource model.
+
 ## Ancilla-free products
 
 Use `--ancilla-free` with `starter.py price` and `starter.py template` for one banded PhaseProduct or PhaseTripleProduct policy at 2,048 bits and δ = 0.01. This is a Lean choice, not a key in the table JSON. The template imports `ForShor.ShorVerification.Framework.OverflowMode` and includes the following declaration before the namespace closes:
@@ -729,11 +733,11 @@ that names it enters that board alone. The full run is priced under `oneQubit`.
   policy is priced as written: its thresholds are never re-planned. Two engines count it (tcost and
   forshor_qualtran), and both must agree. ForShor's scanned widths are shown as a cross-check, not as the score.
 * **Full order finding:** Q and the single-run T of the whole order-finding circuit at n = 2048, on the IR the ForShor
-  prints under `--balanced` (Lean builds full Shor, then IR, then the dictionary, then Qualtran bloqs), priced exactly: exact
+  prints under `--balanced` (Lean builds the order-finding circuit, then IR, then the dictionary, then Qualtran bloqs), priced exactly: exact
   register widths (ForShor's `exactSignedWidthOfWidths`), the balanced split for unequal operands (Steps 1, 2 and 5
   padded to 2348 × 2348, Step 4's 2348 × 4399 product as two 2348 × 2348 products), m2048, Step 4 `cmpLtNW`, 4095
   modular multiplications, the Qualtran digital-product leaf, Gidney adders, ForShor's negation counts above and Ross–Selinger rotations. The
-  end-to-end T is the trial count (386) times the single-run T. Upstream ForShor's own IR (scanned widths, no split)
+  trial count in the exported document is a consistency check, not a multiplier in the score. Upstream ForShor's own IR (scanned widths, no split)
   is shown as a labelled cross-check (`forshor_scan_ir`), not as the score. A policy that declares the semiclassical
   readout, and a QFT design beside it, is priced on the measured circuit as section 2 describes; `starter.py forshor-doc`
   prices it from the measured document ("Price it locally"), and `starter.py price` prices the default design only.

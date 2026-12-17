@@ -1,21 +1,25 @@
 # ForShor Challenge starter pack
 
-**Ancilla-free products:** use `python starter.py price my_policy.json --ancilla-free` for a local estimate, then `python starter.py template my_policy.json --ancilla-free --out Policy.lean` for the matching declaration. See [the format guide](SUBMISSION_FORMAT.md#ancilla-free-products). Check availability with the current verifier before submitting. The windowed order-finding comparison is unranked.
+ForShor is a **quantum circuit optimization** challenge. Optimize the circuit for order finding in the multiplicative group of integers modulo N, $(\mathbb{Z}/N\mathbb{Z})^\times$. Its elements are the residues coprime to N. The order of an element a is the smallest positive r for which aʳ ≡ 1 (mod N).
+
+Your deliverable is a circuit specification. For the main leaderboard, minimize **Q × T for one order-finding run** at a 2,048-bit modulus and δ = 0.01. Q is peak live logical qubits; T is the T-gate count (expected T for methods priced in expectation). Keep the circuit correct and stay within the error budget.
+
+**First experiment:** Price `templates/pp_policy.json`, change one width threshold in a copy, and price it again. Compare the **full order finding** rows. A smaller T count can cost more qubits, and a cheaper standalone PhaseProduct may not make the whole circuit cheaper.
 
 Use this pack to write a policy, price it locally with the challenge site's own engine, and get it ready for the Lean
 checks before you submit. The challenge runs from November 17 to 11:59 PM Eastern on December 31, 2026 (the challenge page has the current dates).
 
 `AGENT_RULES.md` lists every rule and limit of the submission harness, for an AI agent that prepares a submission.
 
-A submission is a **full policy**: Toom-Cook tables and the width thresholds at which each table is used. A bare table
-is not a submission. There are three boards, each ranked separately by **Q × T** (qubits times T count, lower is better, at n = 2048 and δ = 0.01), where **Q is the live-qubit peak**
-(the most qubits that exist at any one moment; `SUBMISSION_FORMAT.md` section 3):
+A policy specifies the product circuit using Toom-Cook tables, width thresholds and optionally a recursion tree. A bare table is not a submission. The two standalone boards score individual product circuits. PhaseProduct is used in order finding; PhaseTripleProduct is a separate three-register challenge. Each board ranks by **Q × T**, lower is better (`SUBMISSION_FORMAT.md` section 3).
 
 | Board | What you submit | How it is priced | What Lean certifies |
 |---|---|---|---|
 | PhaseProduct (PP), Q × T of one phase product at n = 2048 | a banded PP policy in `Policy.lean` | Python (Qualtran costing) at the **exact** widths, which the board derives | the policy's tables and thresholds, through the policy check |
 | PhaseTripleProduct (PTP), the same for a triple product | a banded PTP policy in `Policy.lean` | Python (Qualtran costing) at exact widths, digital triple-product leaf | the policy's tables and thresholds at exact widths, through the PhaseTripleProduct harness (ForShor's `Shor.PTP`); ForShor also proves a gate-level recursion following the policy correct, at the scan and at the exact widths (O2, O5; with the suite's own Toffoli+Rz+Toffoli sandwich leaf, not the board's digital leaf) |
-| Full order finding, Q × T (single-run T) of Shor's order-finding circuit at n = 2048 | a PP policy that is already on the PhaseProduct board (site policy JSON; submitted as the Lean file `Policy.lean`) | the IR ForShor prints under `--balanced`, priced exactly: exact register widths, the balanced split for unequal operands, m2048, Step 4 `cmpLtNW`, 4095 modular multiplications | ForShor's operational verifier (`ShorPolicySubmission`, C1 to C4 by `decide +kernel`, `policy_submission_correct`) |
+| Full order finding, Q × T of one quantum circuit run | a plain PP submission for the default run, or a run design in `Policy.lean` that names a published PP entry | the full circuit, including all 4,095 controlled modular multiplications and the chosen readout | ForShor's operational verifier checks the circuit specification |
+
+**Ancilla-free products:** use `python starter.py price my_policy.json --ancilla-free` for a local estimate, then `python starter.py template my_policy.json --ancilla-free --out Policy.lean` for the matching declaration. See [the format guide](SUBMISSION_FORMAT.md#ancilla-free-products). Check availability with the current verifier before submitting. The windowed order-finding comparison is unranked.
 
 **Trust, in one line.** The T counts are Qualtran's, counted in Python, and *not proved in Lean*; Q is a formula over the policy's widths (ForShor has
 checked it in Lean for the boards' own policies, not for yours). Lean proves the structure: the tables, the thresholds and the widths (and, for the full run, ForShor's
@@ -64,16 +68,11 @@ python starter.py examples --check     # prices every example and compares with 
    A PhaseTripleProduct policy is submitted the same way; `python starter.py template my_ptp_policy.json --out Policy.lean`
    writes a `PTPPolicy` (`templates/ptp.Policy.lean`; the namespace says which board). Either kind takes up to 256 bands with `2 ≤ k ≤ 8`.
    ForShor's policies also carry an optional `negation` (`oneQubit` or `scratch`); the boards price
-  `oneQubit` only, and `starter.py` refuses a policy that asks for `scratch`.
+   `oneQubit` for order finding. For standalone scratch negation, see `SUBMISSION_FORMAT.md` section 3. The table JSON takes `oneQubit` only.
 * **Circuit-design options** (readout, QFT, rotation-synthesis backend, modular multiplier, the per-step phase backends)
   are declared in the Lean file, **never in the table policy JSON** — a JSON design key is refused whatever its value. They
   are listed in full in `SUBMISSION_FORMAT.md` section 2, "The design options, and which of them can be submitted".
-  Submittable for a score: the **default design** (whether left out or written out in full, plus several tables of the
-  same `k` per width band), and, on the PhaseProduct board, the **semiclassical readout** with, beside it, a
-  **per-family QFT design** for the full order-finding run ("Choose a QFT design" there has the declaration and three
-  checked examples). The **standalone synthesis primitives** are attested and priced locally only; they do not publish
-  and get **no score**. Anything else has no typed selector at all. Read an option's status before writing a selector, so
-  a submission is not wasted.
+   To optimize a run around an existing product, keep its tables, tree and product settings. Set `phaseProductEntry` to its published submission ID. Compare supported choices such as semiclassical readout, QFT error allowances, comparator design and rotation synthesis. Check the format guide for the combinations the harness accepts.
 
 ## 3. Price it
 
@@ -96,12 +95,10 @@ python starter.py forshor-doc /path/to/policy.json --source Policy.lean   # the 
 * the ForShor scanned-width price, as a labelled cross-check;
 * for PP, the full order-finding single-run T on ForShor's exact-width IR (exact register widths, balanced split),
   its Q (the live-qubit peak, with the static layout as a cross-check) and the score Q × T, the main ladder (the one the balanced Step 2 descends, for example
-  `2348:6 -> 414:3 -> 141:2 -> 72:2 -> 38:leaf`), the trial count (386) and the end-to-end T, with the grid-leaf and
+  `2348:6 -> 414:3 -> 141:2 -> 72:2 -> 38:leaf`), with the grid-leaf and
   literal-Lean cross-checks and upstream ForShor's scanned-width IR as a labelled cross-check (`forshor_scan_ir`).
 
-Each number comes from the same code the site runs (see `MANIFEST.json`), so a policy prices here as it does on the
-site's boards. The full run is priced locally with the site's own full-run pricer (`engine/site_engine/fullalg.py`),
-vendored unchanged.
+The pack uses the site's full-run pricer (`engine/site_engine/fullalg.py`). `starter.py price` estimates the default run from the tables. It does not read additional design choices from `Policy.lean`. Use the published row for the official score.
 
 `forshor-doc` on a measured document (the semiclassical readout, `--balanced --readout submitted`, with or without a
 per-family QFT design) prints what the published rows and panel will carry: each board's row T and Q at the four deltas,
