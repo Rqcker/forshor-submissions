@@ -75,6 +75,13 @@ else:
     if "Parallel sequences appendix of Kahanamoku-Meyer and Yao (2024)" not in text:
         bad.append("examples/summary.tex does not cite the tables in the Parallel sequences appendix of Kahanamoku-Meyer and Yao (2024)")
 skill = (pack / "SKILL.md").read_text()
+for name in ("README.md", "SKILL.md", "AGENT_RULES.md", "SUBMISSION_FORMAT.md"):
+    text = (pack / name).read_text()
+    for phrase in ("quantum circuit optimization", "multiplicative group of integers modulo N", "Q × T"):
+        if phrase.casefold() not in text.casefold():
+            bad.append(f"{name}: missing challenge objective {phrase!r}")
+    if re.search(r"\b(?:factoring|factorization|RSA)\b|end-to-end T\b", text, re.I):
+        bad.append(f"{name}: keep the objective focused on single-run circuit costs")
 for need in ("TableGeneration/Submission/summary.tex", "Optional LaTeX Summary", "100 KiB", "UTF-8", "Nothing compiles, renders or runs it", "a submission needs a policy", "examples/summary.tex"):
     if need not in skill:
         bad.append(f"SKILL.md does not say {need!r}")

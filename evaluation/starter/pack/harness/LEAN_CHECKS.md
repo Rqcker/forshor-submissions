@@ -1,5 +1,7 @@
 # Lean checks of a policy
 
+ForShor optimizes quantum circuits for order finding in the multiplicative group of integers modulo N. The main score is Q × T for one circuit run. The trial count in a printed benchmark document is metadata, not part of that score.
+
 Lean decides whether a policy is correct; `starter.py` only prices it. The three Lean checkers below are **not in this
 pack**: each needs its own Lean + Mathlib build tree (several GB, tens of minutes to build). You can run them yourself if you have the trees; the organisers' checks of a submitted policy
 are the ones in the submission repository.

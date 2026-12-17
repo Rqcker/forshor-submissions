@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""ForShor Challenge starter pack: price a POLICY locally with the challenge site's engine, and prepare it for Lean.
+"""ForShor quantum circuit optimization: minimize Q x T for one order-finding run in the multiplicative group of integers modulo N, or for a standalone PhaseProduct or PhaseTripleProduct.
 
     python starter.py price POLICY.json [--n 2048] [--delta 0.01] [--no-full] [--json OUT.json]
         PP or PTP banded policy (site policy JSON). Board T at EXACT widths (the board derives them; a declared
-        width ladder is ignored, with a notice), both engines, the exact ladder; Q, the live-qubit peak the boards
-        rank by, and the score Q x T, with where it would rank among the pack's starting policies (not the live board);
+        width ladder is ignored, with a notice), both engines, the exact ladder; Q, the live-qubit peak, and the
+        score Q x T, with where it would rank among the pack's starting policies (not the live board);
         ForShor's scanned widths as a labelled cross-check; for PP also the full order-finding run on ForShor's
         exact-width IR (exact register widths, balanced split for unequal operands), with upstream ForShor's
         scanned-width IR as a cross-check. A policy that asks for a negation method other than the default is refused.
@@ -694,8 +694,6 @@ def _show_full(f: Dict[str, Any]) -> None:
     if f.get("forshor_check") and not f["forshor_check"]["possible"]:
         print("                           NOTE " + f["forshor_check"]["note"])
     print(f"                           main ladder {f['ladder_str']} ({f.get('ir', '')})")
-    if "end_to_end" in f:
-        print(f"                           trials {f['trial_count']} -> end to end {f['end_to_end']:.6e} T")
     print(f"                           cross-checks (not the score): Lean grid leaf {_f(f['lean_grid_leaf_T'])} T, "
           f"literal Lean (Cuccaro) {_f(f['literal_lean_T'])} T")
     if "forshor_scan_ir" in f:

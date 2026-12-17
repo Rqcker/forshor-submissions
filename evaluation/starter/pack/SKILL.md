@@ -1,9 +1,20 @@
 ---
 name: forshor-challenge-submission
-description: "Help a solver or coding agent use the ForShor Challenge starter pack. Write, price, check and submit banded PhaseProduct, PhaseTripleProduct and tree policies. Covers ancilla-free arithmetic (.shave), the unranked windowed comparison, starter.py, exact widths, thresholds, scoring, Lean verification, resource limits, readout and QFT designs, catalysis, rotation synthesis, the streamed comparator, tutorials and troubleshooting."
+description: "Use for ForShor quantum circuit optimization: minimize Q × T for one order-finding run in the multiplicative group of integers modulo N, or for a standalone PhaseProduct or PhaseTripleProduct. Use the starter pack to compare circuit designs, edit tables and recursion trees, tune QFT allowances, readout and synthesis, check Policy.lean and prepare a submission."
 ---
 
-# ForShor Challenge: Policy Submission
+# ForShor Challenge: Quantum Circuit Optimization
+
+Optimize the quantum circuit for order finding in the multiplicative group of integers modulo N, $(\mathbb{Z}/N\mathbb{Z})^\times$. For a residue a coprime to N, its order is the least positive r with aʳ ≡ 1 (mod N). The participant supplies a circuit specification, and the harness evaluates its correctness and resource cost.
+
+## Start with the scoring target
+
+1. Use the board the participant selected. For the main challenge, minimize **Q × T for one full order-finding run** at n = 2048 and δ = 0.01. Q is peak live logical qubits and T is the single-run T-gate count. Label expected T where appropriate.
+2. Price a baseline. Vary one circuit choice at a time and compare Q, T and Q × T under the same assumptions. Preserve correctness and the error budget. Report the best supported design and the tradeoff, even if no candidate beats the baseline.
+3. PhaseProduct is used at many widths in the full circuit. Its standalone score is for one 2,048-bit product. PhaseTripleProduct is a separate three-register circuit. Optimize those standalone scores only when the participant selects the corresponding board.
+4. Keep local estimates separate from Lean checks and published scores. Submit only when the participant explicitly asks.
+
+With the site's local installer, work in `~/forshor`. Run `forshor policy order-finding` for the default full circuit, `forshor policy pp` for a single PhaseProduct, or `forshor policy ptp` for a single PhaseTripleProduct. Edit `my_policy.json` and rerun the same command to compare candidates. These commands generate `Policy.lean` from tables. If the participant has already customized the Lean design, preserve it and follow **Design Options** below instead of regenerating it.
 
 ### Ancilla-free PhaseProduct and PhaseTripleProduct
 
@@ -16,10 +27,9 @@ python starter.py template my_policy.json --ancilla-free --out Policy.lean
 
 Check that `Policy.lean` imports `ForShor.ShorVerification.Framework.OverflowMode` and declares `def submittedOverflow : Shor.OverflowMode := .shave` inside the correct namespace, without a separate `slicedAdd` declaration. The included `templates/ancilla-free-phase-product.Policy.lean` and `templates/ancilla-free-phase-triple-product.Policy.lean` show the two forms. At 2,048 bits and δ = 0.01, distinguish the plain two-register count of 4,096 from the three-register upper bound of 6,144. The strict convention adds one qubit. The full run still needs other registers.
 
-Report the local price as an estimate. Check current availability before submitting. If the verifier reports `R:shave-pending`, do not present it as accepted or silently change the construction. The diamond in the full-run chart is the fixed, unranked windowed reference (`references/windowed-reference.json`), not an available policy selector or a factoring guarantee.
+Report the local price as an estimate. Check current availability before submitting. If the verifier reports `R:shave-pending`, do not present it as accepted or silently change the construction. The diamond in the full-run chart is the fixed, unranked windowed reference (`references/windowed-reference.json`), not an available circuit choice.
 
-Use this skill to write, price and submit a policy for the ForShor Challenge from a terminal. The challenge is fixed:
-n = 2048, δ = 0.01, three boards. Once installed, run `starter.py` commands offline without a login from the unpacked pack
+Once installed, run `starter.py` commands offline without a login from the unpacked pack
 (`starter.py`, `engine/`, `templates/`, `examples/`, `harness/`, `SUBMISSION_FORMAT.md`). In contrast, `./forshor check` and
 `./forshor submit` run from the submissions checkout and use GitHub sign-in. `check` fetches the trusted base and checks locally; it does not submit anything.
 
@@ -57,18 +67,18 @@ Every board is ranked by the score **Q × T** (qubits times T count, lower is be
 |---|---|---|
 | PhaseProduct (PP) | a banded PP policy in `Policy.lean` | T of one phase product at the exact widths the board derives; Q the peak of one product |
 | PhaseTripleProduct (PTP) | a banded PTP policy in `Policy.lean` | T of one triple product at exact widths (digital triple-product leaf); Q the peak of one triple product |
-| Full order finding | a PP policy that is already on the PhaseProduct board: the board prices any k; **submitted as the Lean file `Policy.lean`** (bands k ≤ 8), which ForShor builds (the `ForShor` tag) | single-run T of Shor's order-finding circuit on the IR ForShor prints under `--balanced`; Q its peak (12,890 base registers plus the policy's extra) |
+| Full order finding | a plain PP submission for the default run, or `Policy.lean` with run settings and a published PP entry ID | single-run T and peak logical qubits for the complete order-finding circuit, including the selected readout |
 
 A policy first enters the PP board (with its plain order-finding row). An order-finding submission takes a policy that is already on that board: a file with an order-finding design (the semiclassical readout, the HRS comparator, a full-run design, an approximate-QFT driver or a synthesis method) keeps that entry's policy exactly, names it as `def phaseProductEntry : String := "<id>"` (the entry's 40-hex submission id, any participant's, your own included), and is published on the full board only. A design with `.catalyticB2` (or the `.uniform` leaf) names an entry that carries `.catalyticB2` too (`R:pp-input-kind`). Without the line the design is refused (`R:pp-input-missing`); the verifier reuses the entry's mirror evidence, so the check is shorter. The two boards often prefer different policies: price both.
 
-The full run is priced on ForShor's IR:
+For the default full circuit, the pricer uses ForShor's IR:
 - exact register widths;
 - the balanced split for unequal operands: Steps 1, 2 and 5 are padded to 2348 × 2348, and Step 4's 2348 × 4399 product
   becomes two 2348 × 2348 products;
 - m2048, Step 4 `cmpLtNW`, 4095 modular multiplications;
 - the Qualtran digital-product leaf, Gidney adders, ForShor's negation counts (the complement plus a one-ancilla increment: Toffoli `12w - 28` for even `w`, `10w - 18` for odd) and Ross–Selinger rotations.
 
-ForShor policies also carry an optional `negation` (`oneQubit`, the default, or `scratch`). This pack prices `oneQubit` only, and `starter.py` refuses a policy that asks for `scratch`. The boards price `negation := .scratch` from a `Policy.lean` on the PhaseProduct board, the PhaseTripleProduct board and a tree's PhaseProduct board, in a file with no other option; the row is on that board alone. End-to-end T is the trial count (386) times the single-run T. Upstream ForShor's own IR (scanned widths, no split) is
+ForShor policies also carry an optional `negation` (`oneQubit`, the default, or `scratch`). This pack prices `oneQubit` only, and `starter.py` refuses a policy that asks for `scratch`. The boards price `negation := .scratch` from a `Policy.lean` on the PhaseProduct board, the PhaseTripleProduct board and a tree's PhaseProduct board, in a file with no other option; the row is on that board alone. Upstream ForShor's own IR (scanned widths, no split) is
 shown as a labelled cross-check (`forshor_scan_ir`), never the score.
 
 ## Local Loop
@@ -93,7 +103,7 @@ python starter.py price my_policy.json                         # board T, Q and 
 python starter.py price my_policy.json --no-full --json out.json
 ```
 
-Read the output in this order:
+For order finding, start with the **full order finding** row. For a standalone challenge, start with that product's row. Compare the following:
 1. the board T at **exact** widths and the exact ladder (for example `2048:6 -> 364:2 -> ... -> 26:leaf`);
 2. whether the two engines agree;
 3. Q (the live-qubit peak), the score Q × T, and where the score would rank among the pack's starting policies (not the live board; the page shows that);
@@ -112,7 +122,7 @@ Iterate here: other tables, other thresholds, a different k at each level.
 
 ## Searching Many Policies
 
-`starter.py price` prices one file at a time (a file may hold up to 8 policies). To search, price in-process with the pack's own engine: from the pack's root, with its venv,
+`starter.py price` prices one file at a time (a file may hold up to 8 policies). This faster loop scores **one standalone product**. For order finding, compare the full-circuit estimates before choosing a candidate. From the pack's root, with its venv:
 
 ```python
 import sys; sys.path.insert(0, "engine")
@@ -229,7 +239,7 @@ the design rules and the refusals. The short form:
 | Options | Status |
 |---|---|
 | the default design (coherent readout, exact logical QFT, Ross–Selinger synthesis, `oneQubit` negation), whether left out or written out in full; several tables of the same `k` selected per width band | **submittable for a score**: hosted intake accepts, publishes and ranks it |
-| on the PhaseProduct board: the semiclassical (measured) readout, and beside it a per-family QFT design for the full order-finding run | **submittable for a score** |
+| on the order-finding board: the semiclassical (measured) readout and an optional per-family QFT design, applied to a published PhaseProduct entry | **submittable for a score** |
 | beside the readout: catalytic phase-product steps (`step1`, `step2`, `step4`, `step5 := some (.catalytic ⟨…⟩)`) | **submittable for a score**: priced at δ = 1e-2 on the full order-finding board |
 | beside the readout: synthesis methods (`synthesis`, `dataRotations`, `workRotations`, `scratchRotations`, and a step's own field, `:= some .fallback`, `.mixedFallback`, `.direct` or `.rossSelinger`; beside the streamed comparator, `comparatorRotations` in place of `scratchRotations` and Steps 1, 2 and 5 only) | **submittable for a score**: ranked on an **expected** T, at δ = 1e-2 |
 | the streamed comparator with synthesis methods on the **coherent** readout, or beside the **approximate-QFT driver** (the two combinations under "Synthesis methods beside the streamed comparator") | **submittable for a score**: ranked on an **expected** T, at δ = 1e-2 |
@@ -482,7 +492,7 @@ Give the user:
 - the policy file;
 - the board T, Q and score Q × T, and the exact ladder;
 - the engine agreement;
-- for PP, the full-run single-run T, end-to-end T, Q, score and main ladder;
+- for order finding, the single-run T, peak Q, Q × T and main ladder, compared with the baseline;
 - the scanned-width cross-check;
 - any widths notice;
 - for a policy with the semiclassical readout or a full-run design, the design as declared and the `forshor-doc` output for its
