@@ -155,6 +155,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts/ci/policy_source.py
+            evaluation/policy-trees.json
             scripts/ci/pp_entry.py
             scripts/verifier.py
             scripts/leaderboard.py

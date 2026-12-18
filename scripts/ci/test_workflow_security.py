@@ -124,6 +124,18 @@ class PullRequestCode(unittest.TestCase):
                         self.assertTrue(script.startswith(("../verifier/", "../controls/")), f"the submission tree must not supply the code it is checked with: {script}")
                 self.assertNotRegex(step, r"(?m)^\s*(?:\./|python3? scripts/)", step)
 
+    def test_policy_source_has_its_imports_and_shave_pin_in_trusted_controls(self):
+        workflow = steps(code(WORKFLOWS["table-generation-submission.yml"]))
+        checkout, = [s for s in workflow if "path: controls" in s]
+        self.assertIn("repository: zapatacomputing/forshor-submissions", checkout)
+        self.assertIn("ref: main", checkout)
+        sparse = checkout.split("sparse-checkout: |")[1].split()
+        for path in ("scripts/ci/policy_source.py", "scripts/verifier.py", "scripts/leaderboard.py",
+                     "leaderboard/config.json", "evaluation/policy-trees.json"):
+            self.assertIn(path, sparse)
+        gate, = [s for s in workflow if "run: python3 scripts/ci/policy_source.py" in s]
+        self.assertIn("working-directory: controls", gate)
+
     def test_trusted_consumers_run_main_code_and_treat_the_artifact_as_data(self):
         for name in ("publish-results.yml", "notify-submitters.yml"):
             text = code(WORKFLOWS[name])
