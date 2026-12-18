@@ -726,6 +726,8 @@ def stop_message(failed, where):
                 f'it may need a change to your policy (see the detail), and the maintainers can say if it does not. {where}')
     if name in PROOF_CHECKS:
         return f'Rejected: proof check failed ({name}): {what}. {where}'
+    if name == 'policy-source':
+        what = f'The source check rejected the submission before compilation. {what}'
     return f'Rejected: submission not accepted ({name}): {what}. {where}'
 
 

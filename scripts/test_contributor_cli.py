@@ -884,6 +884,56 @@ class VerificationFeedback(unittest.TestCase):
     def failure(self, stage, detail):
         return cli.hosted_failure(self.verification, {'status': 'failure', 'checks': [{'name': stage, 'status': 'failure', 'details': detail}]})
 
+    def test_source_rejection_explains_when_the_run_ended(self):
+        message = self.failure('policy-source', 'Rejected: synthetic detail')
+        self.assertIn('Rejected: submission not accepted (policy-source)', message)
+        self.assertIn('The source check rejected the submission before compilation.', message)
+        self.assertIn('synthetic detail', message)
+        other = self.failure('source', 'Rejected: bad namespace')
+        self.assertIn('Rejected: submission not accepted (source): bad namespace', other)
+        self.assertNotIn('before compilation', other)
+
+    def test_policy_source_tool_failure_is_not_a_rejection(self):
+        detail = 'the verification could not complete (a tool failed, not a verdict on the policy): OSError: disk full'
+        stopped = self.failure('policy-source', detail)
+        self.assertTrue(stopped.startswith('Verification could not complete (not a verdict on your policy): OSError: disk full'))
+        missing = cli.hosted_failure(self.verification, None)
+        self.assertIn('without a result', missing)
+        for message in (stopped, missing):
+            self.assertIn('not a verdict on your policy', message)
+            self.assertNotIn('Rejected:', message)
+            self.assertNotIn('before compilation', message)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is required to render PR comments')
+    def test_source_rejection_comment_is_distinct_from_an_early_stop(self):
+        script = """
+            const notify = require('./scripts/ci/notify_submitters.js');
+            const source = {run: {id: 123, run_attempt: 2, conclusion: 'failure'}, pr: {headSha: 'a'.repeat(40)}};
+            function comment(name, details) {
+                const result = {status: 'failure', checks: [{name, status: 'failure', details}]};
+                return notify.compose({source, result});
+            }
+            console.log(JSON.stringify([
+                comment('policy-source', 'Rejected: synthetic detail'),
+                comment('policy-source', 'the verification could not complete (a tool failed, not a verdict on the policy): OSError: disk full'),
+                notify.compose({source, result: null}),
+                comment('source', 'Rejected: bad namespace'),
+            ]));
+        """
+        output = subprocess.check_output(['node', '-e', script], cwd=Path(__file__).parents[1], text=True)
+        rejected, stopped, missing, other = json.loads(output)
+        self.assertIn('### Rejected: submission not accepted', rejected)
+        self.assertIn('The source check (policy-source) rejected the submission before compilation.', rejected)
+        self.assertIn('synthetic detail', rejected)
+        self.assertIn('OSError: disk full', stopped)
+        self.assertIn('without a result', missing)
+        for message in (stopped, missing):
+            self.assertIn('### Verification could not complete (not a verdict on your policy)', message)
+            self.assertNotIn('Rejected:', message)
+            self.assertNotIn('before compilation', message)
+        self.assertIn('not a valid tree policy submission', other)
+        self.assertNotIn('before compilation', other)
+
     def test_guard_stops_and_proof_failures_have_distinct_messages(self):
         for stage, detail, expected in (
             ('memory', 'killed: memory 12.04 GB > cap 12.0 GB', 'Stopped: memory limit reached'),
