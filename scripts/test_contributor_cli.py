@@ -1,5 +1,6 @@
 """Contributor-side trust, freshness, and publication correlation regressions."""
 import argparse
+import io
 import importlib.machinery
 import importlib.util
 import json
@@ -679,6 +680,30 @@ class PublicationIdentity(unittest.TestCase):
         with self.assertRaisesRegex(cli.UserError, 'without a publication receipt'):
             cli.publication_result(self.publisher, self.source, None, self.submission, self.verifier)
 
+    def test_replay_flag_must_be_boolean(self):
+        for value in ('false', 'true', 1, 0, None):
+            with self.subTest(value=value), self.assertRaisesRegex(cli.UserError, 'without a publication receipt'):
+                receipt = {'alreadyPublished': value, 'snapshotId': 'c' * 64}
+                cli.publication_result(self.publisher, self.source, receipt, self.submission, self.verifier)
+        receipt = {'alreadyPublished': False, 'snapshotId': 'c' * 64}
+        result = cli.publication_result(self.publisher, self.source, receipt, self.submission, self.verifier)
+        self.assertIs(result['alreadyPublished'], False)
+
+    def test_invalid_snapshot_or_refusal_is_not_publication(self):
+        for receipt in (['published'], {'alreadyPublished': 'false'}, {'snapshotId': int('1' * 64)},
+                        {'refused': True, 'snapshotId': 'c' * 64}, {'alreadyPublished': True, 'snapshotId': 'invalid'}):
+            with self.subTest(receipt=receipt), self.assertRaisesRegex(cli.UserError, 'without a publication receipt'):
+                cli.publication_result(self.publisher, self.source, receipt, self.submission, self.verifier)
+
+    def test_unrelated_or_incomplete_source_records_are_ignored(self):
+        for source in (None, [], dict(self.source, run=None), dict(self.source, pr=[])):
+            with self.subTest(source=source):
+                self.assertIsNone(cli.publication_result(self.publisher, source, None, self.submission, self.verifier))
+
+    def test_boolean_attempt_cannot_stand_in_for_first_run(self):
+        source = dict(self.source, run=dict(self.source['run'], run_attempt=True))
+        self.assertFalse(cli.publication_matches(source, self.submission, dict(self.verifier, run_attempt=1)))
+
     def test_a_failed_hosted_verification_does_not_blame_the_submission(self):
         message = cli.hosted_failure({'conclusion': 'failure', 'html_url': self.verifier['html_url']})
         self.assertIn(self.verifier['html_url'], message)
@@ -769,6 +794,85 @@ class PublicationIdentity(unittest.TestCase):
         with self.assertRaisesRegex(cli.UserError, 'another commit'):
             cli.validate_pr({'head': {'sha': 'b' * 40}}, 'a' * 40)
 
+    def run_status(self, artifacts):
+        """Exercise argument parsing, receipt downloads and disk state; replace only the GitHub boundary."""
+        head = self.submission['head']
+        repo = {'full_name': cli.REPO}
+        pr = {'head': {'sha': head, 'repo': repo}, 'base': {'ref': 'main', 'repo': repo}}
+        verification = dict(self.verifier, path=cli.VERIFIER, event='pull_request', status='completed',
+                            conclusion='success', created_at='2026-01-01T00:00:00Z')
+        publishers = [dict(self.publisher, id=identifier, event='workflow_run', path=cli.PUBLISHER,
+                           status='completed') for identifier in artifacts]
+        responses = {f'pulls/{self.submission["pr"]}': pr,
+                     f'actions/workflows/table-generation-submission.yml/runs?head_sha={head}&event=pull_request&per_page=100':
+                         {'workflow_runs': [verification]}}
+        for identifier in artifacts:
+            responses[f'actions/runs/{identifier}/artifacts?per_page=100'] = {
+                'artifacts': [{'name': f'publication-{identifier}-1', 'expired': False}]}
+        original_run = cli.run
+
+        def download(args, **kwargs):
+            if args[0] != 'gh':
+                return original_run(args, **kwargs)
+            self.assertEqual(args[:3], ['gh', 'run', 'download'])
+            source, receipt = artifacts[int(args[3])]
+            folder = Path(args[args.index('--dir') + 1])
+            (folder / 'publication-source.json').write_text(json.dumps(source))
+            if receipt is not None:
+                (folder / 'publication-result.json').write_text(receipt)
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            git(root, 'init', '-b', 'main')
+            cli.write_state(root, {'submission': self.submission})
+            with patch.object(cli, 'authenticate'), patch.object(cli, 'repository', return_value=root), \
+                    patch.object(cli, 'api', side_effect=responses.__getitem__), \
+                    patch.object(cli, 'gh_json', return_value=[{'workflow_runs': publishers}]), \
+                    patch.object(cli, 'run', side_effect=download), \
+                    patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.stderr', new_callable=io.StringIO) as err:
+                code = cli.main(['status', '--json'])
+            return code, out.getvalue(), err.getvalue(), cli.read_state(root)
+
+    def test_status_ignores_another_pr_before_decoding_its_receipt(self):
+        unrelated = dict(self.source, pr=dict(self.source['pr'], number=88))
+        receipt = json.dumps({'snapshotId': 'c' * 64})
+        code, out, err, state = self.run_status({457: (unrelated, '{'), 456: (self.source, receipt)})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(state['published'], json.loads(out.splitlines()[-1]))
+        self.assertEqual(state['published']['snapshotId'], 'c' * 64)
+
+    def test_status_does_not_fall_back_after_a_broken_matching_receipt(self):
+        prior = json.dumps({'snapshotId': 'c' * 64})
+        for invalid in ('{', None, json.dumps({'failed': True, 'snapshotId': 'c' * 64}),
+                        json.dumps({'schema': cli.PUBLICATION_V2, 'kind': 'policy',
+                                               'boards': [None], 'snapshotId': 'e' * 64})):
+            with self.subTest(invalid=invalid):
+                code, out, err, state = self.run_status({457: (self.source, invalid), 456: (self.source, prior)})
+                self.assertEqual(code, 1)
+                self.assertIn('without a publication receipt', err)
+                self.assertNotIn('Published', out)
+                self.assertEqual(state, {'submission': self.submission})
+
+    def test_status_persists_replay_without_inventing_a_snapshot(self):
+        receipt = json.dumps({'schema': cli.PUBLICATION_V2, 'kind': 'policy', 'alreadyPublished': True,
+                              'evaluationKey': 'e' * 64, 'policy': {'headSha': self.submission['head'], 'pull': 12}})
+        code, out, err, state = self.run_status({456: (self.source, receipt)})
+        self.assertEqual(code, 0, err)
+        self.assertIsNone(state['published']['snapshotId'])
+        self.assertEqual(state['published'], json.loads(out.splitlines()[-1]))
+        self.assertTrue(state['published']['alreadyPublished'])
+
+    def test_status_rejects_a_policy_receipt_for_another_commit_or_pr(self):
+        policy = {'headSha': self.submission['head'], 'pull': self.submission['pr']}
+        for other in (dict(policy, headSha='b' * 40), dict(policy, pull=88), {}, None):
+            with self.subTest(other=other):
+                receipt = {'schema': cli.PUBLICATION_V2, 'kind': 'policy', 'snapshotId': 'e' * 64, 'policy': other}
+                code, out, err, state = self.run_status({456: (self.source, json.dumps(receipt))})
+                self.assertEqual(code, 1)
+                self.assertIn('without a publication receipt', err)
+                self.assertNotIn('Published', out)
+                self.assertNotIn('published', state)
+
 
 class VerificationFeedback(unittest.TestCase):
     def setUp(self):
@@ -779,6 +883,56 @@ class VerificationFeedback(unittest.TestCase):
 
     def failure(self, stage, detail):
         return cli.hosted_failure(self.verification, {'status': 'failure', 'checks': [{'name': stage, 'status': 'failure', 'details': detail}]})
+
+    def test_source_rejection_explains_when_the_run_ended(self):
+        message = self.failure('policy-source', 'Rejected: synthetic detail')
+        self.assertIn('Rejected: submission not accepted (policy-source)', message)
+        self.assertIn('The source check rejected the submission before compilation.', message)
+        self.assertIn('synthetic detail', message)
+        other = self.failure('source', 'Rejected: bad namespace')
+        self.assertIn('Rejected: submission not accepted (source): bad namespace', other)
+        self.assertNotIn('before compilation', other)
+
+    def test_policy_source_tool_failure_is_not_a_rejection(self):
+        detail = 'the verification could not complete (a tool failed, not a verdict on the policy): OSError: disk full'
+        stopped = self.failure('policy-source', detail)
+        self.assertTrue(stopped.startswith('Verification could not complete (not a verdict on your policy): OSError: disk full'))
+        missing = cli.hosted_failure(self.verification, None)
+        self.assertIn('without a result', missing)
+        for message in (stopped, missing):
+            self.assertIn('not a verdict on your policy', message)
+            self.assertNotIn('Rejected:', message)
+            self.assertNotIn('before compilation', message)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is required to render PR comments')
+    def test_source_rejection_comment_is_distinct_from_an_early_stop(self):
+        script = """
+            const notify = require('./scripts/ci/notify_submitters.js');
+            const source = {run: {id: 123, run_attempt: 2, conclusion: 'failure'}, pr: {headSha: 'a'.repeat(40)}};
+            function comment(name, details) {
+                const result = {status: 'failure', checks: [{name, status: 'failure', details}]};
+                return notify.compose({source, result});
+            }
+            console.log(JSON.stringify([
+                comment('policy-source', 'Rejected: synthetic detail'),
+                comment('policy-source', 'the verification could not complete (a tool failed, not a verdict on the policy): OSError: disk full'),
+                notify.compose({source, result: null}),
+                comment('source', 'Rejected: bad namespace'),
+            ]));
+        """
+        output = subprocess.check_output(['node', '-e', script], cwd=Path(__file__).parents[1], text=True)
+        rejected, stopped, missing, other = json.loads(output)
+        self.assertIn('### Rejected: submission not accepted', rejected)
+        self.assertIn('The source check (policy-source) rejected the submission before compilation.', rejected)
+        self.assertIn('synthetic detail', rejected)
+        self.assertIn('OSError: disk full', stopped)
+        self.assertIn('without a result', missing)
+        for message in (stopped, missing):
+            self.assertIn('### Verification could not complete (not a verdict on your policy)', message)
+            self.assertNotIn('Rejected:', message)
+            self.assertNotIn('before compilation', message)
+        self.assertIn('not a valid tree policy submission', other)
+        self.assertNotIn('before compilation', other)
 
     def test_guard_stops_and_proof_failures_have_distinct_messages(self):
         for stage, detail, expected in (

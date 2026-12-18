@@ -61,6 +61,7 @@ const STAGES = {
   forshor: "ForShor's Lean build or policy check did not pass.",
   kernel: 'Lean reported an error in the submitted policy (a type or proof error).',
   axioms: 'The submission depends on an axiom that is not allowed.',
+  'policy-source': 'The source check (policy-source) rejected the submission before compilation.',
   source: 'The file is not a valid tree policy submission (its namespace or encoding).',
   points: "A tree's points or palette are outside what the board allows.",
   board: "The policy does not fit the board's rules.",
