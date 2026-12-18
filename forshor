@@ -554,11 +554,15 @@ def validate_pr(pr, head, head_repository=REPO):
 
 
 def publication_matches(source, submission, verification):
-    source_run, pr = source.get('run', {}), source.get('pr', {})
-    return (source_run.get('id') == verification['id']
-            and source_run.get('run_attempt') == verification['run_attempt']
+    if not isinstance(source, dict):
+        return False
+    source_run, pr = source.get('run'), source.get('pr')
+    if not isinstance(source_run, dict) or not isinstance(pr, dict):
+        return False
+    return (type(source_run.get('id')) is int and source_run['id'] == verification['id']
+            and type(source_run.get('run_attempt')) is int and source_run['run_attempt'] == verification['run_attempt']
             and source_run.get('head_sha') == submission['head']
-            and pr.get('number') == submission['pr']
+            and type(pr.get('number')) is int and pr['number'] == submission['pr']
             and pr.get('headSha') == submission['head'])
 
 
@@ -584,16 +588,32 @@ def publication_result(run_record, source, result, submission, verification):
         raise UserError(f'Publication could not complete. {NOT_A_VERDICT} Details: {run_record["html_url"]}. '
                         'The accepted verification is reused: a maintainer re-runs the Publish Verified Results run; Lean does not run again. '
                         'There is nothing for you to change. Follow recovery with ./forshor status --watch.')
-    if not result or (not result.get('alreadyPublished') and not re.fullmatch(r'[a-f0-9]{64}', str(result.get('snapshotId', '')))):
-        raise UserError('The matching workflow finished without a publication receipt. Inspect its diagnostics.')
+    missing_receipt = 'The matching workflow finished without a publication receipt. Inspect its diagnostics.'
+    if not isinstance(result, dict) or result.get('refused', False) is not False or result.get('failed', False) is not False:
+        raise UserError(missing_receipt)
+    replay = result.get('alreadyPublished', False)
+    snapshot = result.get('snapshotId')
+    # Only an explicit replay may omit the snapshot. JSON strings are not flags.
+    valid_snapshot = isinstance(snapshot, str) and re.fullmatch(r'[a-f0-9]{64}', snapshot) is not None
+    if not isinstance(replay, bool) or (not valid_snapshot and not (replay and snapshot is None)):
+        raise UserError(missing_receipt)
     outcome = {'stage': 'published', 'pr': submission['url'], 'commit': submission['head'],
                'verification': verification['html_url'], 'publication': run_record['html_url'],
-               'snapshotId': result.get('snapshotId'), 'alreadyPublished': bool(result.get('alreadyPublished')),
+               'snapshotId': snapshot, 'alreadyPublished': replay,
                'submission': f'https://github.com/{REPO}/tree/submission-results/results/policies/{submission["head"]}',
                'dashboard': DASHBOARD}
     if result.get('schema') == PUBLICATION_V2:
+        # Older receipts have only the source record. A second identity must agree with it.
+        if 'policy' in result:
+            policy = result['policy']
+            if (not isinstance(policy, dict) or policy.get('headSha') != submission['head']
+                    or type(policy.get('pull')) is not int or policy['pull'] != submission['pr']):
+                raise UserError(missing_receipt)
         # A policy: the receipt names the row and the boards it is on; the page is the place to look at it.
-        outcome.update({'kind': 'policy', 'name': result.get('name'), 'boards': result.get('boards') or [],
+        boards = result.get('boards', [])
+        if not isinstance(boards, list) or not all(isinstance(board, str) and board.strip() for board in boards):
+            raise UserError(missing_receipt)
+        outcome.update({'kind': 'policy', 'name': result.get('name'), 'boards': boards,
                         'submission': f'{DASHBOARD}/#results'})
     return outcome
 
@@ -762,16 +782,11 @@ def inspect_status(submission, inspected):
         with tempfile.TemporaryDirectory(prefix='forshor-receipt-') as directory:
             run(['gh', 'run', 'download', str(candidate['id']), '--repo', REPO,
                  '--name', name, '--dir', directory])
-            source_path = Path(directory) / 'publication-source.json'
-            if not source_path.exists():
-                inspected.add(key)
-                continue
-            source = json.loads(source_path.read_text())
-            result_path = Path(directory) / 'publication-result.json'
-            result = json.loads(result_path.read_text()) if result_path.exists() else None
-            outcome = publication_result(candidate, source, result, submission, verification)
-            if outcome:
-                return outcome
+            source = read_check_result(Path(directory) / 'publication-source.json')
+            # The publisher serves many PRs. Only consume a receipt for our exact attempt.
+            if publication_matches(source, submission, verification):
+                result = read_check_result(Path(directory) / 'publication-result.json')
+                return publication_result(candidate, source, result, submission, verification)
         inspected.add(key)
     return {'stage': 'Lean passed; waiting for resource estimation and publication',
             'verification': verification['html_url'], 'pr': submission['url']}
