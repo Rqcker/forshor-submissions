@@ -752,6 +752,26 @@ class PublicationIdentity(unittest.TestCase):
         self.assertIn('#92', message)
         self.assertIn('2026-11-15', message)
         self.assertNotIn('Publication failed', message)
+
+    def test_stale_verification_receipt_directs_author_to_new_pr(self):
+        self.publisher['conclusion'] = 'failure'
+        stale = {'schema': 'forshor.publication-stale/v1'}
+        with self.assertRaises(cli.UserError) as caught:
+            cli.publication_result(self.publisher, self.source, None, self.submission, self.verifier, stale=stale)
+        message = str(caught.exception)
+        self.assertIn('Verification out of date', message)
+        self.assertIn('open a new submission pull request', message.lower())
+        self.assertNotIn('nothing for you to change', message)
+
+    def test_non_duplicate_publisher_refusal_reports_reason_without_false_retry_advice(self):
+        self.publisher['conclusion'] = 'failure'
+        refusal = {'refused': True, 'stage': 'format', 'reason': 'R:budget: allowances exceed pool'}
+        with self.assertRaises(cli.UserError) as caught:
+            cli.publication_result(self.publisher, self.source, refusal, self.submission, self.verifier)
+        message = str(caught.exception)
+        self.assertIn('Publication refused (stage: format)', message)
+        self.assertIn('R:budget: allowances exceed pool', message)
+        self.assertNotIn('nothing for you to change', message)
         self.assertNotIn('rerun', message)
 
     def test_a_repeat_the_rules_refuse_for_another_participant_does_not_say_you_did_it(self):

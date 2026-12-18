@@ -40,7 +40,7 @@ Nothing under `evaluation/engine` changes; the engine is used as a library only 
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, NamedTuple, Optional, Tuple
 
 from . import pp_provider, shave_law
 
@@ -113,12 +113,9 @@ REFUSALS = {
     "R:shave-synthesis": "the ancilla-free PhaseProduct takes a synthesis-only full-run design (a method per QFT family, "
                          "phase-product step or the global one) beside the semiclassical readout or the ancilla-free "
                          "HRS-PP-hybrid, and one method per rotation",
-    "R:shave-delta": "an ancilla-free row is priced and published at delta 1e-2 only (owner ruling 2026-12-11: the global "
-                     "error tolerance is delta = 1e-2)",
-    "R:shave-quotient-pending": "a quotient-stream profile beside the ancilla-free PhaseProduct is priced as quotient-exact "
-                                "(W1, COMPAT #12) only; a catalytic or banded QFT family on it is not priced yet",
-    "R:shave-quotient-kick": "a quotient-stream profile beside the ancilla-free PhaseProduct takes no kick-form leaf or "
-                             "primitive (Lean's print paths refuse them), and its kicked twiddles need a gradient that fits",
+    "R:shave-delta": "an ancilla-free row is priced and published at delta 1e-2 only",
+    "R:shave-quotient-pending": "use a named quotient-stream profile with the semiclassical readout",
+    "R:shave-quotient-kick": "the quotient-stream circuit needs a supported kick form and a gradient within budget",
     "R:shave-phase-step": "the ancilla-free PhaseProduct beside a catalytic phase-product step is not offered yet",
     "R:shave-ptp": "the PhaseTripleProduct board takes a PhaseTripleProduct policy's ancilla-free lowering "
                    "(`ShavedPTPProvider`), not a PhaseProduct provider",
@@ -190,10 +187,10 @@ for _v, _pre, _pkg, _what in (("flag", "afFlag", "B1", "flag-carry Step 3"), ("c
         _m = f"Shor.IR.HRSHybrid.ShaveCert.af{_t}{_pre[2:]}Peak2048" + ("" if _tree else "_shaved")
         _h = f"Shor.IR.HRSHybrid.ShaveCert.af{_t}{_pre[2:]}Hybrid_coherent_peak2048"
         PROOF_LABELS[f"hybrid{'-tree' if _tree else ''}-{_v}"] = {
-            "package": f"lane {_pkg}" + (" (tree)" if _tree else ""), "theorems": [_m], "circuit": _c, "variant": _v,
+            "package": _pkg + (" (tree)" if _tree else ""), "theorems": [_m], "circuit": _c, "variant": _v,
             "readout": "semiclassical", "qubits": 4399, "states": f"the measured AF hybrid with the {_what}: 4,399"}
         PROOF_LABELS[f"hybrid{'-tree' if _tree else ''}-{_v}-coherent"] = {
-            "package": f"lane {_pkg}" + (" (tree)" if _tree else ""), "theorems": [_h], "circuit": _c, "variant": _v,
+            "package": _pkg + (" (tree)" if _tree else ""), "theorems": [_h], "circuit": _c, "variant": _v,
             "readout": "coherent", "qubits": 8495, "states": f"the coherent AF hybrid with the {_what}: 8,495"}
 #: The circuit each board's AF row prices: the PhaseProduct, the PhaseTripleProduct, and on the full board ForShor's J5
 #: circuit (`ReferenceAF.circuitOf`, P-AF7b) or, with the HRS-PP-hybrid comparator, the AF hybrid (P-AF9). The balanced
@@ -417,21 +414,21 @@ DESIGN_SCOPES = ("global", "data", "work", "scratch", "comparator", "step1", "st
 
 
 def check_synthesis_design(rotations, *, measured: bool, hybrid: bool) -> None:
-    """A full-run design that differs from the reference only by synthesis methods (COMPAT A3; `fallback_overlay` prices
-    it). Refuses, by its id: an unknown scope or method, a method beside the coherent J5 run (priced beside the semiclassical
-    readout, as grow prices a reference-run method), `scratch` beside the hybrid (no scratch register) and `comparator`
-    without it, and `step4` beside the hybrid (its Step 4 is the comparator's)."""
+    """Validate synthesis scopes against the selected AF circuit and readout."""
     if not isinstance(rotations, dict) or not rotations:
         refuse("R:shave-synthesis", f"a synthesis-only design is a {{scope: method}} map, not {rotations!r}")
     for scope, method in rotations.items():
-        if scope not in DESIGN_SCOPES or method not in ROTATION_METHODS:
+        rs_override = (scope in ("step1", "step2", "step4", "step5")
+                       and method == "ross_selinger" and rotations.get("global") in ROTATION_METHODS)
+        if not measured and scope == "exponent":
+            if method in ROTATION_METHODS or (method == "ross_selinger" and rotations.get("global") in ROTATION_METHODS):
+                continue
+        if scope not in DESIGN_SCOPES or (method not in ROTATION_METHODS and not rs_override):
             refuse("R:shave-synthesis", f"{scope!r}: {method!r} is not a scope and method a synthesis-only design takes")
-        if hybrid and scope in ("scratch", "step4"):
-            refuse("R:shave-synthesis", f"{scope!r} beside the HRS-PP-hybrid: the hybrid has no scratch register or Step-4 product")
+        if hybrid and scope == "scratch":
+            refuse("R:shave-synthesis", "'scratch' beside the HRS-PP-hybrid: the hybrid has no scratch register")
         if not hybrid and scope == "comparator":
             refuse("R:shave-synthesis", "'comparator' names the HRS-PP-hybrid's transforms")
-    if not measured and not hybrid:
-        refuse("R:shave-synthesis", "a synthesis method on the J5 run is priced beside the semiclassical readout")
 
 
 def reference_design(design):
@@ -448,9 +445,15 @@ def reference_design(design):
     return plan or None
 
 
+class BoundHybrid(NamedTuple):
+    """An AF comparator bound to the submitted source and the checked full-board IR."""
+    readout: str
+    evidence: Dict[str, Any]
+
+
 def is_af_hybrid(hybrid) -> bool:
-    """Whether a `hybrid` request names the ancilla-free hybrid (`True` or `"hrs-pp-hybrid"`), not a grow-mode census."""
-    return hybrid is True or hybrid == "hrs-pp-hybrid"
+    """Local pricing takes a selector; publication carries the binding as well."""
+    return isinstance(hybrid, BoundHybrid) or hybrid is True or hybrid == "hrs-pp-hybrid"
 
 
 def _leaf_rid(leaf) -> str:
@@ -546,7 +549,7 @@ def price_ptp_views(pp: "ShavedPTPProvider", title: str, delta_key: str, boards,
         if form[0] != "b2u":
             cert = "derived"
         elif inst is not None:
-            cert = (top if top in PTP_KICK_THEOREMS and ptp_policy_certificate(inst, ia.get("boardCheck"), pp.tbands,
+            cert = (top if top == "Shor.PTP.AF.PTPKick.ptpKick_diag" and ptp_policy_certificate(inst, ia.get("boardCheck"), pp.tbands,
                                                                             "correct_kick") == inst else "derived")
         else:
             cert = (PTP_KICK_CERTIFICATE if printed is None or str(printed).startswith("certified: " + PTP_KICK_CERTIFICATE)
@@ -574,9 +577,6 @@ def price_ptp_views(pp: "ShavedPTPProvider", title: str, delta_key: str, boards,
 PTP_BOUND_THEOREM = "Shor.PTP.AF.shaved_card"
 PTP_KICK_CERTIFICATE = "Shor.PTP.AF.PTPKick.ptpKick_run"
 PTP_KICK_THEOREMS = ("Shor.PTP.AF.PTPKick.ptpKick_run", "Shor.PTP.AF.PTPKick.ptpKick_ket", "Shor.PTP.AF.PTPKick.ptpKick_diag")
-#: B21 (HANDOVER_PTPscope20, production): the pinned build's PTP executable is AF21's production main
-#: (`ptpMainWith PTPCell.shipped`, the template's check and instances at the submitted term). Off until the pin carries it.
-PTP_TEMPLATE_PATH_PINNED = False
 #: the shipped template's namespace: its theorems' subject is the dyadic template policy (cross19 / PTPscope20 #36)
 PTP_TEMPLATE_NAMESPACE = "PTPPolicySubmission"
 
@@ -599,13 +599,17 @@ def ptp_policy_certificate(name, board_check, tbands, suffix: str) -> str:
     PTPscope20 pilot's `PolicySubmission.Policies.<P>.check`) is pilot coverage, not the production path: derived. With no
     board check (older prints) the template's names cover only its dyadic subject. Anything else: derived."""
     if not isinstance(name, str) or not name.endswith("." + suffix):
-        return name if isinstance(name, str) and name.startswith("Shor.") else "derived"
+        return name if suffix == "correct_shave" and name == "Shor.PTP.AF.ptpCorrect" else "derived"
     ns = name[: -len(suffix) - 1]
     if isinstance(board_check, str):
-        # the template path certifies only at a pin whose PTP executable is the AF21 production main (a DL19-era pilot
-        # print carries the same board check over a substituted policy: cross19 #2)
-        return name if (PTP_TEMPLATE_PATH_PINNED and board_check == PTP_TEMPLATE_NAMESPACE + ".check"
-                        and ns == PTP_TEMPLATE_NAMESPACE) else "derived"
+        # The production executable specializes PTPCell.shipped at the submitted term. A library pilot
+        # or a pin without the template's kernel check and exact ladder does not establish that identity.
+        from .point_rule import PTP_CHECK, PTP_KERNEL_THEOREMS
+        required = {*PTP_KERNEL_THEOREMS, name}
+        if suffix == "correct_kick":
+            required.update(("Shor.PTP.AF.PTPKick.board_diag", "Shor.PTP.AF.PTPKick.ptpKick_diag"))
+        return name if (board_check == PTP_CHECK and ns == PTP_TEMPLATE_NAMESPACE and not ptp_dyadic(tbands)
+                        and required <= pinned_theorems()) else "derived"
     return name if ns == PTP_TEMPLATE_NAMESPACE and ptp_dyadic(tbands) else "derived"
 PTP_KICK_BOUND_THEOREM = "Shor.PTP.AF.PTPKick.ptpKick_peak"
 UPPER_BOUND_STATUS = "lean-certified-upper-bound"
@@ -687,14 +691,29 @@ def overflow_of(printed: Any) -> Optional[str]:
     return SHAVE if rec["mode"] == SHAVE else None
 
 
+def _af_panel(provider, view, board, panel_args):
+    from . import mapping, point_rule
+    panel = mapping.panel_of(view, board=board, **panel_args)
+    mirror = panel["verification"].get("stoMirror") or {}
+    if mirror.get("harness") in (point_rule.HARNESS, point_rule.PTP_HARNESS):
+        # The admission ladder includes the ordinary overflow widths. The priced
+        # AF recursion instead follows the limbs and borrowed bits in the print.
+        admission = point_rule.exact_ladder(provider.policy.to_json(), provider.n)
+        if admission != mirror["kernel"]["exactLadder"]:
+            raise ValueError("R:shave-binding: the admission ladder is not this policy's exact ladder")
+        panel["shave"] = dict(panel["shave"], admissionLadder=admission)
+    return panel
+
+
 class ShavedProvider(pp_provider.PhaseProduct):
     """A band policy lowered shaved (`ofPolicyShaved`): every answer from the AF law, the engine as a library."""
 
     route = "shave"
     #: the a = -M route the document declares (`intake_v2.bind_shave_route`, COMPAT #24); A unless bound
     scaled_route = "A"
-    #: The selectors whose AF Lean instantiation is not shipped yet (refused by name at verification).
-    awaiting_proofs = ("aqft-driver",)
+    # The pinned AF printer emits a driver record. The pricer verifies its exact role set,
+    # allowance, lowerer and certificate; a tree never inherits the policy's peak proof.
+    awaiting_proofs = ()
 
     def __init__(self, policy, *, currency: str = SHIPPED_CURRENCY, cfg: shave_law.Cfg = shave_law.SHIPPED,
                  canonicalised: Optional[Dict[str, Any]] = None, circuit: str = "j5", comparator: str = "scratch"):
@@ -1173,8 +1192,7 @@ class ShavedProvider(pp_provider.PhaseProduct):
         return shave_view.full_view(self, n, delta, delta_key, title, **hooks)
 
     def panel(self, view, *, board, **panel_args):
-        from . import mapping
-        return mapping.panel_of(view, board=board, **panel_args)
+        return _af_panel(self, view, board, panel_args)
 
     def kick_price(self, board: str, form: str, *, readout: str = "semiclassical", delta_key: str = SHAVE_DELTA,
                    **kw) -> Dict[str, Any]:
@@ -1194,15 +1212,15 @@ class ShavedProvider(pp_provider.PhaseProduct):
 
 class ShavedTreeProvider(ShavedProvider):
     """A tree submission lowered ancilla-free (`PhaseProductLowerer.ofTreeShaved P t`, P-AF4 / P-AF10): the band policy's
-    AF law with the tree choosing each node's band and each point's subtree (`shave_law.tree_context`). It prices the
-    PhaseProduct board, the one board the tree's `.shave` document prints (`shave_tree` / `shave_ctree`); its full board is
-    refused by name (`R:shave-tree`)."""
+    AF law with the tree choosing each node's band and each point's subtree (`shave_law.tree_context`). Both boards
+    identify that program by its canonical bands and ordered branches, not by the palette alone."""
 
     def __init__(self, policy, tree, *, raw: Optional[Dict[str, Any]] = None, **kw):
         super().__init__(policy, **kw)
         import hashlib
         import json as _json
         self.tree = shave_law.freeze_tree(tree)
+        self.tree_ir_digest = None
         self.raw = raw
         self.bands = shave_law.tree_context(self.policy_bands, self.tree)
         self.canonical_digest = hashlib.sha256(_json.dumps(
@@ -1230,6 +1248,19 @@ class ShavedTreeProvider(ShavedProvider):
 
     def proof_board(self, board: str) -> str:
         return {"pp": "pp-tree", "full": "full-tree", "hybrid": "hybrid-tree", "quotient": "quotient-tree"}.get(board, board)
+
+    def panel(self, view, *, board, **panel_args):
+        panel = super().panel(view, board=board, **panel_args)
+        if self.tree_ir_digest is not None:
+            # The widest leaf may be an early exit on only one branch.
+            leaves = Counter()
+            for depth, kind, wx, wz, _, _, calls, _, _ in self.walk(self.n):
+                if kind == "leaf":
+                    leaves[depth, max(wx, wz)] += calls
+            tree = {"program": _tree_json(self.tree), "irSha256": self.tree_ir_digest,
+                    "leaves": [[depth, width, calls] for (depth, width), calls in sorted(leaves.items())]}
+            panel["shave"] = dict(panel["shave"], tree=tree)
+        return panel
 
     def full_view(self, n, delta, delta_key, title, **hooks):
         # the full board the tree's document prints (`full_board`): J5 or the AF hybrid through `ofTreeShaved`; a document
@@ -1365,8 +1396,7 @@ class ShavedPTPProvider:
         return shave_view.ptp_view(self, n, delta, title)
 
     def panel(self, view, *, board, **panel_args):
-        from . import mapping
-        return mapping.panel_of(view, board=board, **panel_args)
+        return _af_panel(self, view, board, panel_args)
 
 
 def of(policy, overflow: Optional[str] = None, **kw) -> pp_provider.PhaseProduct:
@@ -1660,14 +1690,20 @@ def _shave_hybrid(pp: ShavedProvider, delta: float, readout: str = "semiclassica
         per = cut_allowance_w(pp.hybrid_cuts, pp.hybrid_step3 == "flag_carry", d, wW)
         total = R * per
         pool = Fraction(sc.ROTATION_FRACTION) * Fraction(HYBRID_DELTA)
-        if not total < pool:
+        claimed = total
+        if getattr(pp, "original_work_cuts", None) is not None:
+            from .shave_cut_design import work_charge
+            claimed = work_charge(pp, total, R, wW)
+        if not claimed < pool:
             raise ValueError(cut_ledger_refusal(per, R))
-        eps = _lower_float((pool - total) / rotations)
+        eps = _lower_float((pool - claimed) / rotations)
         rate = sc.ts_per_rotation_eps(eps)
         ledger = {"allowance": "Hybrid.AFCut.cutAllowanceW a flag d w",
                   "formula": CUT_LEDGER_FORMULA.format(wide=2 if pp.hybrid_step3 == "flag_carry" else 4),
                   "perRound": str(per), "rounds": R, "total": str(total), "totalBound": _upper_float(total),
-                  "pool": str(pool), "synthesisBudget": str(pool - total)}
+                  "pool": str(pool), "synthesisBudget": str(pool - claimed)}
+        if getattr(pp, "original_work_cuts", None) is not None:
+            ledger["workBand"] = pp.cut_band_record
     other = OTHER_CURRENCY[pp.currency]
     o_base = o_rot = 0
     for r in core["rows"]:

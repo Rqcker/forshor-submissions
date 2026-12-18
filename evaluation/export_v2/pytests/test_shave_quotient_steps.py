@@ -6,7 +6,7 @@ QAdmission `HANDOFF.md`, audit/quotient21). Predictions: `build_scope/m6/quotien
 * A banded data family is kicked on the clipped shape the circuit emits (`AFQftBand.qftBandTemplate`); Q23 enumerates the
   full twiddle shapes. On the full shapes subs reproduces Q23's banded tuples too (`band_shape="full"`, diagnostic only), so
   the shape is the only difference (audit/quotient21 item 2). The price uses the clipped shape.
-* The staging switch is off: DL21 refuses these declarations (its text, word for word), and nothing published moves.
+* Local estimates have no proof label. Verification additionally binds the real scoped print and verifier pin.
 """
 import json
 import sys
@@ -159,7 +159,6 @@ def test_the_law_and_the_derived_status(boards, board, leaf, profile):
     tree = board == "tree"
     assert r["certificate"] == "derived" and r["peakTheorem"] is None
     assert r["theoremPlain"] == sq.STEPS_PEAK_STAGED[tree] and r["status"].startswith("derived (not Lean-certified)")
-    assert not sq.STEPS_PROMOTED and not sq.STEPS_KICK_OPEN
 
 
 def test_admission():
@@ -177,18 +176,16 @@ def _views(pp, **kw):
     return pricing.price_views(pp, "Submission shave", "1e-2", ["full"], measured=True, **kw)
 
 
-def test_the_switch_off_refuses_with_lean_s_text(boards):
+def test_a_local_price_without_a_print_is_not_a_peak_certificate(boards):
     pp = boards["policy"]
     for kw in ({"primitive": {"backend": "catalytic-b2"}}, {"leaf": CMA}, {"leaf": phase_leaf.Leaf("uniform")}):
-        with pytest.raises(ValueError) as refused:
-            _views(pp, design={"quotient": "quotient-catalytic"}, **kw)
-        assert str(refused.value) == sq.STEPS_KICK_REFUSAL
-    assert sq.STEPS_KICK_REFUSAL.startswith("R:shave-quotient-kick: beside a quotient-stream profile only the catalytic")
+        view = _views(pp, design={"quotient": "quotient-catalytic"}, **kw)["full"]
+        assert view["shave"]["qubitsStatus"] == "derived"
+        assert "qubitsBound" not in view["shave"]
 
 
 @pytest.mark.parametrize("board", ["policy", "tree"])
-def test_the_switch_on_ranks_the_controlled_run_and_binds_a_print(boards, board, monkeypatch):
-    monkeypatch.setattr(sq, "STEPS_KICK_OPEN", True)
+def test_the_controlled_run_uses_the_actual_scopes(boards, board):
     pp = boards[board]
     view = _views(pp, design={"quotient": "quotient-step2-fallback"}, leaf=CMA13)["full"]
     qb = view["full"]["quotient"]
@@ -206,9 +203,26 @@ def test_a_controlled_print_is_held_to_every_chosen_figure(boards):
     r = _price(boards, "policy", "cma13", "banded")
     k = r["kick"]
     printed = {"qubit_label": {"qubits": r["qubits"], "kick": {"catalyst": k["catalyst"], "carries": k["carries"]}},
-               "shave_kick_full_board": {"params": {"W": k["W"], "g": k["g"], "mstar": k["mstar"], "kicked_steps": True,
-                                                    "census": {"site": k["sites"]}}, "qubits": {"Q": r["qubits"]}}}
+               "shave_kick_full_board": {
+                   "forms": {scope: f["form"] for scope, f in k["scopes"].items() if f},
+                   "params": {"W": k["W"], "g": k["g"], "mstar": k["mstar"], "kicked_steps": True,
+                              "claimed": r["claimed"], "b2_share": k["share"],
+                              "census": {"sites": k["sites"], "toffoli": k["TOF"], "and": k["AND"], "cnot": k["CNOT"],
+                                         "kregs": [{"m": m, "signed": s, "count": n} for m, s, n in k["registers"]]}},
+                   "qubits": {"Q": r["qubits"]}}}
     assert sq.check_steps_document(printed, r)["verified"]
+    for key in ("sites", "and", "toffoli", "cnot"):
+        bad = json.loads(json.dumps(printed))
+        bad["shave_kick_full_board"]["params"]["census"][key] += 1
+        with pytest.raises(ValueError, match="R:shave-ir"):
+            sq.check_steps_document(bad, r)
+    for mutate in (lambda b: b["forms"].pop("step2"),
+                   lambda b: b["params"]["census"]["kregs"][0].update(count=0),
+                   lambda b: b["params"].update(b2_share="1/2")):
+        bad = json.loads(json.dumps(printed))
+        mutate(bad["shave_kick_full_board"])
+        with pytest.raises(ValueError, match="R:shave-ir"):
+            sq.check_steps_document(bad, r)
     # Q23's banded print (the full-shape census, W 47 / Q 4,493) is refused: the clipped census is the circuit's
     q23 = Q23[("policy", "cma13", "banded")]
     full_shape = {"qubit_label": {"qubits": q23[6], "kick": {"catalyst": q23[4], "carries": q23[5]}},
@@ -223,10 +237,9 @@ def test_a_controlled_print_is_held_to_every_chosen_figure(boards):
             sq.check_steps_document(bad, r)
 
 
-def test_the_pp_board_keeps_the_declaration_s_own_kick(boards, monkeypatch):
+def test_the_pp_board_keeps_the_declaration_s_own_kick(boards):
     # the controlled quotient is the full board's; the PhaseProduct board prices the same declaration's kick (`ppKick`)
     from export_v2 import pricing
-    monkeypatch.setattr(sq, "STEPS_KICK_OPEN", True)
     pp = boards["policy"]
     for kw in ({"leaf": CMA13}, {"primitive": {"backend": "adaptive-b3"}}):
         both = pricing.price_views(pp, "Submission shave", "1e-2", ["pp", "full"], measured=True,
@@ -254,8 +267,7 @@ def test_the_strict_t_of_the_controlled_run(boards, board, leaf, profile):
         assert r["inPlaceToffoli"] - k["TOF"] > cat["inPlaceToffoli"] - cat["kick"]["TOF"]
 
 
-def test_the_view_publishes_the_controlled_strict_fields(boards, monkeypatch):
-    monkeypatch.setattr(sq, "STEPS_KICK_OPEN", True)
+def test_the_view_publishes_the_controlled_strict_fields(boards):
     view = _views(boards["tree"], design={"quotient": "quotient-catalytic"}, leaf=CMA)["full"]
     qb, sh = view["full"]["quotient"], view["shave"]
     assert (sh["tStrict"], sh["tStrictRule"], sh["t7"], sh["qubitsStrict"]) == (

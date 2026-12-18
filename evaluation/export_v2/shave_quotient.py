@@ -1,4 +1,4 @@
-"""The ancilla-free quotient-stream full board (COMPAT #12, lane Q, W1; owner ruling 2026-12-11).
+"""The ancilla-free quotient-stream full board.
 
 The five `quotient-*` profiles beside `.shave` (Lean: `Shor.ShaveRule.shaveQuotient`). The circuit is the J5 round
 with Steps 3 and 4 replaced and no scratch register:
@@ -8,11 +8,9 @@ with Steps 3 and 4 replaced and no scratch register:
     Haener-Roetteler-Svore CARRY and offset, the Takahashi adder, Barenco MCX. Lean: `AF.Quotient.step3` / `step4`;
     statements `Step3Stmt` / `Step4Stmt`; census `AF.Quotient.Census` (this module's `census_*` is the same recursion).
 
-Priced: `quotient-exact` only. The other four profiles name a catalytic family (lane K's kick-form twiddles, COMPAT
-#16) and/or a banded data family (#15), and are refused by name (`R:shave-quotient-pending`) until those land.
-Q follows BUILD_SCOPE §1b. The base is control + dataCarry + work + flag; the peak window is Step 4 (+2 + indexWidth(m),
-no rotation); the MF figure is the window rule (`mf_peak_extra`); strict = + STRICT_EXTRA_QUBITS. Every figure is
-derived; the Lean statements are staged as P-Q1a..P-Q4.
+The exact circuit peaks at Step 4. Catalytic families add a resident gradient and their largest live carry
+window. A controlled kick also needs one transient from the first controlled site. Only a matching printed
+configuration at the pinned verifier may claim the corresponding bound; a banded run stays derived.
 """
 from __future__ import annotations
 
@@ -283,6 +281,7 @@ def _shave_quotient_kick(pp, delta: float, *, profile: str) -> Dict[str, Any]:
                      + rot["fallback"] * rate_fb + pT)
                 best = {"W": W, "g": g, "mstar": ms, "T": T, "obj": obj, "sites": c["SITE"], "AND": c["AND"],
                         "TOF": c["TOF"], "regKicks": sum(K.regs_of(c).values()), "ctrlKick": win["ctrl_kick"],
+                        "registers": [[width, signed, count] for (_, width, signed), count in sorted(K.regs_of(c).items())],
                         "rounding": str(K.rounding_b2r(c, W, g)), "prepT": pT}
             break
     if best is None:
@@ -312,6 +311,7 @@ def _shave_quotient_kick(pp, delta: float, *, profile: str) -> Dict[str, Any]:
             "t7Rule": "T + 3 per in-place Toffoli (7-T Toffolis) at the same Q",
             "kick": {"form": "AF-B2r", "families": list(kicked), "W": W, "g": best["g"], "mstar": best["mstar"],
                      "sites": best["sites"], "regKicks": best["regKicks"], "AND": best["AND"], "TOF": best["TOF"],
+                     "registers": best["registers"], "prepBudget": str(prep),
                      "rounding": best["rounding"], "share": str(share), "prepT": best["prepT"], "catalyst": catW,
                      "carries": carW, "rule": "KRec.chooseB2r: g in [0, 4], smallest fitting W, least phase T + 4 TOF"},
             "band": band, "fallbackScopes": list(fallback), "rotationsBy": rot, "claimed": str(claimed),
@@ -329,25 +329,12 @@ def _shave_quotient_kick(pp, delta: float, *, profile: str) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- the controlled quotient: Steps 1, 2, 5 in kick form
 
-#: Staging switch (lane Q `QKICK_STEPS_LOCK.md`, QAdmission `HANDOFF.md`, audit/quotient21). DL21 prints a kick-form leaf or
-#: primitive beside a quotient-stream profile refused (`AFQuotientKick.refusal?`, below), and its admission rule refuses
-#: every cma leaf there (`OptIn.leafAttestable`). This flips only when the pin both admits these declarations (QAdmission's
-#: `ShaveRule.leafAttestableOn`) and prints them (lane Q's `Kick.choose` with `stepsCensus`). Until then the price below is
-#: reachable from tests only.
-STEPS_KICK_OPEN = False
-#: Lean DL21's refusal, word for word (`Emit/Reflect/AFQuotientKick.lean`, `Kick.refusal?`).
-STEPS_KICK_REFUSAL = ("R:shave-quotient-kick: beside a quotient-stream profile only the catalytic data and work families are "
-                      "in kick form; a kick-form leaf or primitive (Steps 1, 2, 5) is not printed in this version. Use the "
-                      "default leaf and primitive, or remove submittedOverflow.")
 STEPS_MODEL_ID = "shave-quotient-w1-kick-steps/v1"
-#: P-Q5s (lane Q cell q23 `PK.lean` / `T_Y.lean`; candidates, absent from DL21). They are staged only, so every figure stays
-#: derived. Correctness covers every scope set (the exact-QFT circuit). The peak is an upper bound from the printed base
-#: set (`Q <= kickStepsQ2048 sigma W`), equal once the transient is live. A banded run is derived whatever is promoted.
+# The unbanded theorem bounds the live layout from above. A local estimate alone never grants a proof.
 STEPS_CORRECT_STAGED = {False: "Shor.AF.Quotient.quotientSemiclassicalKickCorrectAny",
                         True: "Shor.AF.Quotient.quotientTreeSemiclassicalKickCorrectAny"}
 STEPS_PEAK_STAGED = {False: "Shor.AF.Quotient.quotientSemiclassicalKickStepsPeak2048",
                      True: "Shor.AF.Quotient.quotientTreeSemiclassicalKickStepsPeak2048"}
-STEPS_PROMOTED = False
 #: The profiles' families (`FullRunDesign.quotient*`): catalytic families are AF-B2r at the automatic threshold
 #: (`familyForm`); a Ross-Selinger family (exact or banded) takes the default form; `quotientStep2Fallback`'s
 #: `step2 := some .fallback` leaves Step 2 unkicked (`stepForm`: any set non-catalytic step is the plain lowering).
@@ -365,10 +352,7 @@ BIG_MSTAR = 2 ** 30
 
 
 def steps_request(primitive=None, leaf=None) -> Optional[Dict[str, Any]]:
-    """A kick-form leaf or primitive beside a quotient-stream profile: refused with DL21's text while `STEPS_KICK_OPEN` is
-    off; else the controlled run's request `{"dflt": form}` (None: the declaration leaves the full board unkicked, AF-B3)."""
-    if not STEPS_KICK_OPEN:
-        raise ValueError(STEPS_KICK_REFUSAL)
+    """The default form of the controlled products; AF-B3 leaves the full board unkicked."""
     dflt = steps_default(primitive, leaf)
     return None if dflt is None else {"dflt": dflt}
 
@@ -419,7 +403,7 @@ def _shave_quotient_steps(pp, delta: float, *, profile: str, dflt: tuple, band_s
     * T: the unkicked kept sites (`quotient-step2-fallback`'s Step 2, at the fallback rate), W1 (4 T per Toffoli), the
       kick census (4 (TOF + 2 AND) + the phase T), the feed-forward rotations and the gradient preparation.
 
-    Derived throughout (P-Q5s staged, `STEPS_*_STAGED`)."""
+    Returns a derived estimate. `bind_steps_price` checks the actual printed scope and proof before labeling it."""
     from fractions import Fraction
     from collections import Counter
     from . import fallback_overlay, full_board_primitive as fbp, qft_overlay, shave_kick as K, shave_kick_scoped as sks, \
@@ -529,6 +513,8 @@ def _shave_quotient_steps(pp, delta: float, *, profile: str, dflt: tuple, band_s
                      "steps": True, "scopes": {s: (None if f is None else {"form": f[0], "mstar": (
                          None if f[0] == "b2u" else "auto" if not f[1] else f[1])}) for s, f in sorted(scopes.items())},
                      "W": W, "g": g, "mstar": ms, "sites": c["SITE"], "regKicks": sum(K.regs_of(c).values()),
+                     "registers": [[width, signed, count] for (_, width, signed), count in sorted(K.regs_of(c).items())],
+                     "prepBudget": str(prep), "CNOT": c["CNOT"],
                      "AND": c["AND"], "TOF": c["TOF"], "rounding": rounding, "share": str(share), "prepT": prepT,
                      "catalyst": cat, "carries": car, "transient": "scratch[0] (KickBoards.scratchHost), live from Step 1",
                      "rule": rule},
@@ -548,32 +534,95 @@ def _shave_quotient_steps(pp, delta: float, *, profile: str, dflt: tuple, band_s
 
 def _steps_certificates(tree: bool, banded: bool) -> Dict[str, Any]:
     stmt = STEPS_PEAK_STAGED[tree]
-    if STEPS_PROMOTED and not banded:
-        raise NotImplementedError("P-Q5s promotion binds the printed label first (lane Q's printer)")
     why = ("a banded family: the theorems state the exact-QFT circuit" if banded else
-           "P-Q5s (" + STEPS_CORRECT_STAGED[tree] + ", " + stmt + ") is not at the pin")
+           "the controlled quotient needs a matching print and verified theorem pin")
     return {"certificate": "derived", "peakTheorem": None, "theoremPlain": stmt,
             "status": f"derived (not Lean-certified): {why}"}
 
 
+def bind_steps_price(agreement, priced, *, tree):
+    """Bind the measured print before granting correctness or a Q upper bound."""
+    from fractions import Fraction
+    from .shave_kick import PI_UP
+    from .shave_provider import pinned_theorems
+    document = agreement.get("quotientKickDocument")
+    if not document:
+        raise ValueError("R:shave-ir: the controlled quotient has no kick document")
+    checked = check_steps_document(document, priced)
+    lab = document["qubit_label"]
+    block = document["shave_kick_full_board"]
+    kick = priced["kick"]
+    expected_rounding = (Fraction(kick["rounding"]) if kick["rounding"] is not None
+                         else PI_UP * kick["sites"] / (1 << kick["W"]))
+    try:
+        rounding = Fraction(block["params"]["rounding"])
+    except (KeyError, ValueError, TypeError, ZeroDivisionError) as error:
+        raise ValueError("R:shave-ir: malformed controlled quotient rounding") from error
+    if (rounding != expected_rounding or rounding > Fraction(kick["share"])
+            or lab.get("qubits_strict") != priced["qubitsStrict"] or lab["kick"].get("form") != kick["form"]):
+        raise ValueError("R:shave-ir: wrong controlled quotient rounding, form or strict price")
+    board = "tree-quotient-semiclassical" if tree else "quotient-semiclassical"
+    core = "quotientTreeSemiclassicalK" if tree else "quotientSemiclassicalK"
+    if (block.get("board") != board or not str(block.get("lowerer")).startswith(f"Shor.AF.Quotient.{core} (")
+            or "scratch[0]" not in str(lab["kick"].get("transient"))):
+        raise ValueError("R:shave-ir: wrong controlled quotient lowerer or transient")
+    correct, peak = STEPS_CORRECT_STAGED[tree], STEPS_PEAK_STAGED[tree]
+    if priced["band"]:
+        if agreement.get("certificate") != "derived" or lab.get("theorem") != "none (derived)" or lab.get("theorem_plain") != peak:
+            raise ValueError("R:shave-ir: a banded quotient cannot cite the exact circuit")
+        return checked
+    if not {correct, peak} <= pinned_theorems():
+        raise ValueError("R:shave-pending: the verifier does not offer the controlled quotient theorems")
+    status = str(lab.get("lean_qubits_status", ""))
+    if (agreement.get("certificate") != correct or lab.get("theorem") != peak
+            or not status.startswith(f"Lean-certified upper bound: Q <= {priced['qubits']}, {peak} :")
+            or not str((block.get("certificate") or {}).get("status", "")).startswith(f"certified: {correct} :")):
+        raise ValueError("R:shave-ir: controlled quotient correctness or peak is for another circuit")
+    priced.update(certificate=correct, peakTheorem=peak, status=status)
+    return checked
+
+
 def check_steps_document(document: Dict[str, Any], priced: Dict[str, Any]) -> Dict[str, Any]:
     """A controlled quotient print against its price (printed = priced): `qubit_label.qubits` (top level, or `full_board`'s
-    on a tree), `shave_kick_full_board.params.{W, g, mstar, kicked_steps, census.site}`, `.qubits.Q`, and the label's
+    on a tree), `shave_kick_full_board.params.{W, g, mstar, kicked_steps, census.sites}`, `.qubits.Q`, and the label's
     `kick.{catalyst, carries}`. A banded run whose printed site census is not the clipped one is refused here: that is
     the difference audit/quotient21 item 2 records. Raises ValueError (`R:shave-ir`)."""
-    lab = document.get("qubit_label") or (document.get("full_board") or {}).get("qubit_label") or {}
+    if not isinstance(document, dict) or not isinstance(document.get("full_board", {}), dict):
+        raise ValueError("R:shave-ir: invalid controlled quotient document")
+    lab = document.get("qubit_label") or document.get("full_board", {}).get("qubit_label") or {}
     blk = document.get("shave_kick_full_board") or {}
+    if not isinstance(lab, dict) or not isinstance(blk, dict):
+        raise ValueError("R:shave-ir: invalid controlled quotient label or price")
     params = blk.get("params") or {}
     lk = lab.get("kick") or {}
+    if not all(isinstance(part, dict) for part in (params, lk, blk.get("qubits"), blk.get("certificate", {}))):
+        raise ValueError("R:shave-ir: malformed controlled quotient price")
     k = priced["kick"]
+    census = params.get("census") or {}
+    regs = census.get("kregs") if isinstance(census, dict) else None
+    if not isinstance(regs, list) or not all(isinstance(r, dict) and type(r.get("signed")) is bool and
+                                             type(r.get("m")) is int and type(r.get("count")) is int for r in regs):
+        raise ValueError("R:shave-ir: missing or malformed quotient register census")
+    from fractions import Fraction
+    try:
+        share = Fraction(params["b2_share"])
+        claimed = Fraction(params["claimed"])
+    except (KeyError, ValueError, TypeError, ZeroDivisionError) as error:
+        raise ValueError("R:shave-ir: invalid quotient budget") from error
     got = {"qubit_label.qubits": lab.get("qubits"), "W": params.get("W"), "g": params.get("g"),
            "mstar": params.get("mstar"), "kicked_steps": params.get("kicked_steps"),
-           "census.site": (params.get("census") or {}).get("site"), "catalyst": lk.get("catalyst"),
+           "forms": blk.get("forms"), "share": share, "claimed": claimed,
+           "registers": sorted([r["m"], r["signed"], r["count"]] for r in regs),
+           "census.and": census.get("and"), "census.toffoli": census.get("toffoli"), "census.cnot": census.get("cnot"),
+           "census.sites": census.get("sites"), "catalyst": lk.get("catalyst"),
            "carries": lk.get("carries"), "shave_kick_full_board.qubits.Q": (blk.get("qubits") or {}).get("Q")}
     want = {"qubit_label.qubits": priced["qubits"], "W": k["W"], "g": k["g"], "mstar": k["mstar"], "kicked_steps": True,
-            "census.site": k["sites"], "catalyst": k["catalyst"], "carries": k["carries"],
+            "forms": {scope: form["form"] for scope, form in k["scopes"].items() if form is not None},
+            "share": Fraction(k["share"]), "claimed": Fraction(priced["claimed"]), "registers": k["registers"],
+            "census.and": k["AND"], "census.toffoli": k["TOF"], "census.cnot": k["CNOT"],
+            "census.sites": k["sites"], "catalyst": k["catalyst"], "carries": k["carries"],
             "shave_kick_full_board.qubits.Q": priced["qubits"]}
-    bad = {key: (got[key], want[key]) for key in want if got[key] != want[key]}
+    bad = {key: (got[key], want[key]) for key in want if type(got[key]) is not type(want[key]) or got[key] != want[key]}
     if bad:
         raise ValueError(f"R:shave-ir: the printed controlled quotient-stream label disagrees with its price: {bad}")
     return {"verified": True, "checked": sorted(want)}

@@ -94,10 +94,10 @@ KICK_FULL_STATUS = {
                              "P-AF16h; the circuit IR.HRSHybrid.ShaveKick.afCoherentHybridK, every policy, odd N, the "
                              "hybrid's model semantics)" + _KICK_TAIL),
 }
+# Exact historical strings used to verify older documents. Never infer a current proof from these.
 KICK_TREE_J5_STATUS = ("derived (not Lean-certified): the tree's J5 in kick form has no statement yet (lowerer "
                        "Shor.AF.KickBoards.j5TreeSemiclassicalK); the unkicked circuit's theorem does not cover it")
-KICK_VARIANT_STATUS = ("derived (not Lean-certified): the kick-form hybrid's certificate covers the plain hybrid's core, not "
-                       "this hybrid's (the cut, flag-carry or driver hybrid in kick form has no statement yet)")
+KICK_VARIANT_STATUS = "derived: the printed hybrid variant must match its own lowerer and pinned theorem"
 KICK_PEAK = ("derived: the kick-form board's peak statements (KickCert.J5CoherentKickPeak2048Stmt, "
              "J5SemiclassicalKickPeak2048Stmt, HybridCoherentKickPeak2048Stmt, HybridMeasuredKickPeak2048Stmt) are stated, "
              "not proved")
@@ -111,19 +111,21 @@ PP_KICK_CERTIFICATE = {
 
 
 def kick_certificate(pp, circuit: str, readout: str) -> Dict[str, str]:
-    """The full board's kick certificate this route states (DL18's printed block): certified on the policy board's J5 and
-    plain hybrid, derived on the tree's J5 and on the cut / flag-carry / driver hybrid."""
+    """A local estimate cannot substitute the J5 certificate for the hybrid or its variants."""
+    if circuit == "hybrid" and getattr(pp, "scaled_route", "A") != "A":
+        return {"peak": "derived", "status": "derived: declaration-only scaled comparator route"}
     if circuit == "hybrid" and pp.hybrid_cuts:
         # full_circuit_check validates this exact printed configuration, including the tree promotion switch.
         status = (pp.ir_agreement or {}).get("certificate") or "derived"
         return {"peak": "derived", "status": status}
+    historical = ((pp.ir_agreement or {}).get("qubitLabel") or {}).get("theorem") == "none (derived)"
     if getattr(pp, "tree", None) is not None:
-        status = KICK_TREE_J5_STATUS
+        status = KICK_TREE_J5_STATUS if circuit == "j5" and historical else "derived: requires the pinned tree circuit proof"
     elif circuit == "hybrid" and getattr(pp, "hybrid_variant", "plain") != "plain":
         status = KICK_VARIANT_STATUS
     else:
         status = KICK_FULL_STATUS[(circuit, readout)]
-    return {"peak": KICK_PEAK, "status": status}
+    return {"peak": KICK_PEAK if historical else "derived: the printed scope, layout and proof must agree", "status": status}
 
 
 def scopes_of(primitive=None, leaf=None, design: Optional[Dict[str, Any]] = None, *, standalone: bool
@@ -351,9 +353,7 @@ ALL_ROLES = ("work", "dataCarry", "scratch")
 #: passing R:aqft-parameter, one non-B3 kick form on every scope), `derived` otherwise. It is an error estimate, not a peak:
 #: the Q stays derived either way.
 TREE_DRIVER_KICK_MEASURED = "Hybrid.J5Aqft.KickCert.j5AqftTreeK_measured"
-#: the tree mixed-run certificates a pinned ForShor build proves (empty: `j5AqftTreeK_measured` is in no frozen build yet,
-#: and D2tree's final checks are pending), so the row's certificate stays derived beside the printed name
-TREE_DRIVER_KICK_PINNED: Dict[str, str] = {}
+TREE_DRIVER_MEASURED_BRIDGE = "Hybrid.J5Aqft.KickCert.TreeMenu.measured"
 
 
 #: The tree mixed run's kick lowerer (B20fit, `treeShaveDriverDoc`): the driver core in kick form through the tree lowerer.
@@ -386,8 +386,7 @@ def check_mixed_lowerer(printed: Optional[Dict[str, Any]], *, tree: bool, banded
 #: the tree's canonical digest (`ShavedTreeProvider.canonical_digest` of `dl10_tree_template_j5_semiclassical.json`).
 T20JK_PEAK = "Hybrid.J5Aqft.KickCert.TreePilot.t20jk_peak"
 T20JK_SUBJECT_DIGEST = "7e779dc42856e8d37a66a781063dad8c53c80f485e679d0ff32f299c884ea90f"
-#: the tree mixed-run peak theorems a pinned ForShor build proves (empty: neither T-20jk name is in a frozen build yet)
-TREE_DRIVER_KICK_PEAK_PINNED: Dict[str, str] = {}
+T20JK_PRINTED_PEAK = "Hybrid.J5Aqft.KickCert.TreeMenu.t20jk_printed_peak"
 
 
 #: D4tree `HANDOVER_RESOLVED_GUARD.md` (`B20fit_resolved_guard.patch`, sha256 `d94e5eb8…`):
@@ -429,7 +428,8 @@ def t20jk_peak_coverage(pp, readout: str, scopes, driver_rows, block: Dict[str, 
     """Whether the cited tree mixed-run peak covers this priced run, guard by guard, dispatched by the cited name: every
     guard of `t20jkCovered` / `t20jkPeakAllowed` the price can establish from the bound record, the source's declarations
     and its own figures, and for the pilot name its subject, the shipped tree. A guard passed as None (not established) is
-    not covered. Returns `covered`, the RHS 8792 + 2 W at the price's own W, `pinned` (never yet). Not a certification."""
+    not covered. The verified print bridge applies only to the resolved name, never the old fixed-tree pilot."""
+    from .shave_provider import pinned_theorems
     W = int((block.get("params") or {}).get("W") or 0)
     roles = sorted((r["role"], r["choice"], int(r["parameter"])) for r in driver_rows)
     hyps: Dict[str, bool] = {}
@@ -449,12 +449,12 @@ def t20jk_peak_coverage(pp, readout: str, scopes, driver_rows, block: Dict[str, 
         "TreeMenu.Eligible (the measured-error eligibility)": eligible is True,
         "4 <= W <= 64": 4 <= W <= 64,
         "the price's Q = 8792 + 2 W": block.get("qubits") == 8792 + 2 * W,
-        "the label's Q (qubits, lean_qubits) = the price's": label_q is not None and all(q == block.get("qubits")
-                                                                                       for q in label_q)})
+        "the label's Q (qubits, lean_qubits) = the price's": label_q == (block.get("qubits"), block.get("qubits"))})
     ok = all(hyps.values())
+    pinned = theorem == T20JK_COVERED_PEAK and {theorem, T20JK_PRINTED_PEAK} <= pinned_theorems()
     return {"theorem": theorem, "subject": T20JK_PEAK_SUBJECTS.get(theorem), "covered": ok, "hypotheses": hyps, "W": W,
             "rhs": 8792 + 2 * W, "why": [k for k, v in hyps.items() if not v],
-            "pinned": TREE_DRIVER_KICK_PEAK_PINNED.get(theorem),
+            "pinned": T20JK_PRINTED_PEAK if pinned else None,
             "leanSide": "inst, Is2048Bit N, the gradient offset: in Lean; JSON parsing and the choice of W: the price's"}
 
 
@@ -462,15 +462,17 @@ def tree_driver_kick_eligibility(readout: str, scopes, *, banded: bool = False,
                                  multiplier: str = "reference") -> Dict[str, Any]:
     """Lean's `TreeMenu.Eligible` (B20fit's `treeShaveDriverDoc`, `eligible`) at the priced scopes: which certificate the
     tree's J5 + driver kick document may name (`TREE_DRIVER_KICK_MEASURED`, or `derived`) and whether a pinned build
-    proves it (`TREE_DRIVER_KICK_PINNED`: never yet). R:aqft-parameter is the driver price's own check."""
+    proves it. R:aqft-parameter is the driver price's own check."""
+    from .shave_provider import pinned_theorems
     forms = {scopes.get(s) for s in SCOPES}
     f = next(iter(forms)) if len(forms) == 1 else None
     hyps = {"semiclassical readout": readout == "semiclassical", "no banded family": not banded,
             "reference multiplier": multiplier == "reference",
             "one non-B3 kick form on every scope (m* included)": f is not None and f[0] != "b3"}
     ok = all(hyps.values())
+    pinned = ok and {TREE_DRIVER_KICK_MEASURED, TREE_DRIVER_MEASURED_BRIDGE} <= pinned_theorems()
     return {"certificate": TREE_DRIVER_KICK_MEASURED if ok else None, "eligible": ok, "hypotheses": hyps,
-            "pinned": TREE_DRIVER_KICK_PINNED.get(TREE_DRIVER_KICK_MEASURED) if ok else None,
+            "pinned": TREE_DRIVER_MEASURED_BRIDGE if pinned else None,
             "kind": "error estimate (not a peak)"}
 
 
@@ -757,6 +759,8 @@ def price_scoped(pp, circuit: str, readout: str, scopes: Dict[str, Optional[Tupl
             pp, readout, scopes, [r["role"] for r in drv["roles"] if r["replacedBy"] == "driver"], params,
             plain["baseRegisters"], q, banded=drv["banded"])
     out.update(params=params, sites=c["SITE"], AND=c["AND"], TOF=c["TOF"], regKicks=sum(K.regs_of(c).values()),
+               registers=sorted([m, signed, count] for (_, m, signed), count in K.regs_of(c).items()),
+               prepBudget=str(prep),
                T=T, tStrict=T + c["SITE"], tKind="deterministic", rankedT=T, rankedTKind="deterministic", tDeterministic=T,
                qubits=q, qubitsStrict=q + 1, catalystQubits=cat, carries=car, windows=w, peakWindow=top,
                label=K.LABEL + (K.LABEL_T if top.startswith("controlled site (t") else ""))

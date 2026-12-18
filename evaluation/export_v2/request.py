@@ -85,16 +85,20 @@ def build_measured_request(policy_json: Dict[str, Any], *, compiled, verifier_pi
     leaf = leaf_of(compiled)
     compiled = without_leaf(compiled)
     aqft = aqft_of(compiled)
-    check_measured_full_run_export(compiled)
+    from intake_v2 import measured_shave_profile
+    profile = measured_shave_profile(compiled) if getattr(provider, "route", None) == SHAVE_OVERFLOW else None
+    if profile is None:
+        check_measured_full_run_export(compiled)
     try:
         check_full_run_binding(lean_source.decode("utf-8"), compiled)
     except Refused as error:
         raise ValueError(error.reason) from error
-    selection = full_run_design.selection_of(compiled)
+    selection = profile if profile is not None else full_run_design.selection_of(compiled)
     # A rotation-fallback selection is split first; what is left converts exactly as before.
     from .fallback_overlay import split_rotations
     from . import kick_overlay      # freeing:H3
-    design_of_measured(split_rotations(kick_overlay.split_kicks(selection)[0])[0])      # freeing:H3 (a kick is priced on its own)
+    if profile is None:
+        design_of_measured(split_rotations(kick_overlay.split_kicks(selection)[0])[0])
     eng = engine.load()
     policy = eng.tables.Policy.from_json(policy_json)
     if policy.mode != eng.tables.PAIR or epoch_of(model) != EPOCH:
@@ -104,6 +108,12 @@ def build_measured_request(policy_json: Dict[str, Any], *, compiled, verifier_pi
     if stored_evidence is not None:
         from .readout_pins import admit
         evidence = admit(stored_evidence, evidence, stored_evidence=True)
+    if aqft and full_primitive and getattr(provider, "route", None) == SHAVE_OVERFLOW:
+        # The archive intentionally encodes both spellings as catalyticB2. TreeMenu.t20jkCovered
+        # requires the uniform *leaf* and the default primitive, so keep the source spelling for pricing.
+        from intake_v2 import leaf_declared
+        if (leaf_declared(lean_source.decode("utf-8")) or {}).get("form") == "uniform":
+            request_args["af_uniform_leaf"] = True
     return _build_request(policy_json, model=model, readout=evidence, full_run=selection,
                           primitive_from=primitive_from, **({"provider": provider} if provider is not None else {}),
                           **({"full_primitive": full_primitive} if full_primitive is not None else {}), **request_args,
@@ -175,14 +185,30 @@ def build_hybrid_request(policy_json: Dict[str, Any], *, compiled, verifier_pin,
     if policy.mode != eng.tables.PAIR or epoch_of(model) != comparator_overlay.EPOCH:
         raise ValueError("hybrid pricing supports only PhaseProduct under the current epoch")
     from . import hybrid_compose            # freeing:HC begin -- the old binder first, the fork where it refuses
-    bound = (hybrid_compose.bind_compiled_hybrid(policy, compiled, verifier_pin=verifier_pin,
-                                                 lean_source=lean_source, selection=selection) if provider is None
-             else hybrid_compose.bind_provider_hybrid(provider, compiled, lean_source=lean_source, selection=selection))
-    # freeing:HC end
-    # freeing:A1 begin
-    from . import steps_compose
-    steps_compose.attach_steps(bound, compiled)
-    # freeing:A1 end
+    if getattr(provider, "route", None) == SHAVE_OVERFLOW:
+        from intake_v2 import bind_comparator
+        # The ordinary hybrid gate sets catalytic phase steps aside. AF prices them in its own
+        # scope map, using the original selection rather than the gate's stripped QFT-only view.
+        from . import shave_cut_design
+        if full_run_design.KEY in printed:
+            stripped, _ = shave_cut_design.split_run(printed[full_run_design.KEY], selection["readout"] == "coherent")
+            if stripped:
+                request_args["full_run"] = stripped
+        if verifier_pin != comparator_overlay.VERIFIER_PIN:
+            raise ValueError("ancilla-free hybrid requires the pinned comparator verifier")
+        try:
+            bound = bind_comparator(policy, compiled, lean_source.decode("utf-8"), provider=provider)
+        except Refused as error:
+            raise ValueError(error.reason) from error
+    else:
+        bound = (hybrid_compose.bind_compiled_hybrid(policy, compiled, verifier_pin=verifier_pin,
+                                                     lean_source=lean_source, selection=selection) if provider is None
+                 else hybrid_compose.bind_provider_hybrid(provider, compiled, lean_source=lean_source, selection=selection))
+        # freeing:HC end
+        # freeing:A1 begin
+        from . import steps_compose
+        steps_compose.attach_steps(bound, compiled)
+        # freeing:A1 end
     readout = bound.evidence.get("readout") if bound.readout == "measured" else None
     if readout is not None and is_recorded(readout):
         raise ValueError(HYBRID_NEEDS_CURRENT_READOUT)
@@ -216,12 +242,21 @@ HYBRID_FULL_PANEL_RULE = (f"an HRS-PP-hybrid submission's full board is the sing
                           "and it carries the hybrid")
 
 
+def _panel_comparator(panel):
+    run = panel.get("fullRun") or {}
+    if "afHybrid" in run:
+        if "hybrid" in run or (panel.get("shave") or {}).get("circuit") != "hybrid":
+            raise ValueError("an AF hybrid requires a single matching comparator price")
+        return run["afHybrid"]
+    return run.get("hybrid")
+
+
 def archive_comparator_of(priced: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The archive index key of a request's priced panels (the site's `parsePublishRequest` rule): None when no full
     panel carries `fullRun.hybrid`; the comparator selection when the full board is the one `mapping.HYBRID_DELTA` panel
     and it does. A hybrid beside a plain full panel, a full panel at another delta, or two selections, is refused."""
     full = [p for p in priced if p.get("board") == "full"]
-    blocks = [((p.get("panel") or {}).get("fullRun") or {}).get("hybrid") for p in full]
+    blocks = [_panel_comparator(p.get("panel") or {}) for p in full]
     blocks = [b for b in blocks if b is not None]
     if not blocks:
         return None
@@ -249,7 +284,7 @@ def check_archive_comparator(request: Dict[str, Any]) -> None:
         raise ValueError("the archive index key is not the comparator selection the hybrid was priced with")
     digest = request.get("submission", {}).get("policyDigest")
     for p in request["priced"]:
-        block = ((p.get("panel") or {}).get("fullRun") or {}).get("hybrid")
+        block = _panel_comparator(p.get("panel") or {})
         if block is not None and block["evidence"]["policyDigest"] != digest:
             raise ValueError("the hybrid evidence names a different policy than the submission")
 
@@ -284,6 +319,12 @@ def archive_primitive_of(priced: List[Dict[str, Any]]) -> Optional[Dict[str, Any
     """The archive index key of a request's full-board primitive (`archive.primitive`): None when no full panel carries
     `fullRun.primitive`; its compiled selector when every one does with the same backend. Raises `ValueError`."""
     full = [(p.get("panel") or {}).get("fullRun") or {} for p in priced if p.get("board") == "full"]
+    af = [(p["panel"].get("shave") or {}).get("primitive") for p in priced if p.get("board") == "full"]
+    if any(af):
+        selector = FULL_PRIMITIVE_SELECTIONS["catalyticB2"]
+        if any(s != selector for s in af) or any("primitive" in f for f in full):
+            raise ValueError("a full-board AF primitive must be bound on every full panel")
+        return dict(selector)
     blocks = [f["primitive"] for f in full if "primitive" in f]
     if not blocks:
         return None
@@ -326,6 +367,16 @@ def leaf_label_of(priced: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     the stored rows and keys a leaf variant by it; the request carries it on the panels only. Raises `ValueError`."""
     blocks = [((p.get("panel") or {}).get("fullRun") or {}).get("leaf") if p.get("board") == "full"
               else (p.get("panel") or {}).get("leaf") for p in priced]   # freeing:F2 (the ptp panels' leaf is read too)
+    signed = [bool(((p.get("panel") or {}).get("shave") or {}).get("signedProductLeaf")) for p in priced]
+    if any(signed):
+        if any(blocks) or not all(signed):
+            raise ValueError("the AF signed-product charge must be present on every priced board")
+        return {"form": "signed_product"}
+    kicked = [((p.get("panel") or {}).get("shave") or {}).get("kickLeaf") for p in priced]
+    if any(kicked):
+        if any(blocks) or any(label != kicked[0] for label in kicked):
+            raise ValueError("the AF leaf was not charged on every panel")
+        return kicked[0]
     label = mapping.check_leaf_pairing(blocks)
     return None if label is None else json.loads(json.dumps(label))
 
@@ -348,7 +399,9 @@ def archive_aqft_of(priced: List[Dict[str, Any]], hybrid_driver: Optional[Dict[s
     declared driver, checked against `archive.comparator` by `check_archive_aqft`. Raises `ValueError`."""
     from .aqft_overlay import driver_of_block
     full = [(p.get("panel") or {}).get("fullRun") or {} for p in priced if p.get("board") == "full"]
-    blocks = [f["aqft"] for f in full if "aqft" in f]
+    if any("aqft" in f and "afAqft" in f for f in full):
+        raise ValueError("a full-board panel cannot price two approximate-QFT drivers")
+    blocks = [f[key] for f in full for key in ("aqft", "afAqft") if key in f]
     if hybrid_driver is not None:
         if blocks:
             raise ValueError("a driver on the hybrid is priced as the hybrid's cuts, never as an aqft block")
@@ -357,7 +410,17 @@ def archive_aqft_of(priced: List[Dict[str, Any]], hybrid_driver: Optional[Dict[s
         return None
     if len(blocks) != len(full):
         raise ValueError("an aqft driver is priced on every full-run panel or on none")
-    drivers = [driver_of_block(b) for b in blocks]
+    def driver_key(block):
+        if block.get("mode") != "shave-aqft-driver":
+            return driver_of_block(block)
+        # The AF record keeps the typed cutoff (`m` for classic, `t` otherwise).
+        roles = []
+        for role in block["roles"]:
+            key = "m" if role["choice"] == "classic" else "t"
+            roles.append({**role, "parameter": role[key]})
+        return driver_of_block({"roles": roles})
+
+    drivers = [driver_key(b) for b in blocks]
     if any(d != drivers[0] for d in drivers):
         raise ValueError("the full-run panels' aqft prices were priced from different drivers")
     return drivers[0]
@@ -663,7 +726,7 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                    pp_preparation=None, aqft=None, aqft_hybrid=None, provider=None, leaf=None, sliced=None,
                    board_q=False,   # freeing:F3 (a published PhaseTripleProduct B2 row: board Q + the catalyst's slots)
                    log=lambda s: None, negation=None,      # freeing:I1
-                   requested_boards=None):      # freeing:I1
+                   af_uniform_leaf=False, requested_boards=None):      # freeing:I1
     # First, before any evidence lookup or any pricing: a compiled selection this pipeline cannot convert is
     # reported, never priced as the default, and no part of a request is built for it. A selection that DOES
     # convert is threaded to the pricing loop below, at `mapping.DESIGN_DELTA` and nowhere else: the QFT design
@@ -678,7 +741,9 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
     # Beside a declared leaf an explicit Ross-Selinger step or family field is an override the leaf must see.
     leaf_rotations = None
     cut_kick = getattr(provider, "route", None) == SHAVE_OVERFLOW and getattr(provider, "cut_selection", None) is not None
-    if leaf is not None and not cut_kick:
+    quotient_profile = (getattr(provider, "route", None) == SHAVE_OVERFLOW and isinstance(full_run, dict)
+                        and str(full_run.get("profile", "")).startswith("quotient-"))
+    if leaf is not None and not cut_kick and not quotient_profile:
         from .full_leaf_overlay import leaf_scopes
         # freeing:G3 begin
         if readout is None and hybrid is None:
@@ -748,7 +813,8 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
         if sorted(pp_preparation) != sorted(mapping.DELTA_KEYS):
             raise ValueError("the PhaseProduct row needs its catalyst preparation at every delta")
         pp_primitive = full_primitive
-    elif full_primitive is not None and full_primitive.get("backend") == "catalytic-b2":
+    elif (full_primitive is not None and full_primitive.get("backend") == "catalytic-b2"
+          and getattr(provider, "route", None) != SHAVE_OVERFLOW):
         raise ValueError("a catalyticB2 full-run submission reprices its PhaseProduct row: its catalyst "
                          "preparation words are required")
     # freeing:C4 begin
@@ -841,6 +907,12 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
         if not on:
             continue
         full_here = "full" in on
+        priced_leaf = leaf_decl
+        if af_uniform_leaf:
+            from . import phase_leaf
+            if leaf_decl or not full_primitive or full_primitive.get("backend") != "catalytic-b2" or not aqft:
+                raise ValueError("inconsistent AF uniform driver selection")
+            priced_leaf = phase_leaf.Leaf("uniform")
         views = pricing.price_views(policy if provider is None else provider, f"Submission {head_sha[:12]}", delta, on,
                                     **({"measured": True} if readout else {}),
                                     **({"design": design} if design and delta == mapping.DESIGN_DELTA else {}),
@@ -860,7 +932,7 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                                     # The full-board primitive is priced on the full board only, at every delta the full
                                     # board is priced at, composed with the readout, the design (at DESIGN_DELTA) or the
                                     # hybrid of the same call. Without one no keyword is passed.
-                                    **({"full_primitive": full_primitive} if full_primitive is not None and full_here
+                                    **({"full_primitive": full_primitive} if full_primitive is not None and full_here and not af_uniform_leaf
                                        else {}),
                                     **({"primitive": pp_primitive, "preparation": pp_preparation[delta]}
                                        if pp_primitive is not None else {}),
@@ -868,7 +940,7 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                                     # The selective kick on the full board at `mapping.DESIGN_DELTA` only; without one no keyword.
                                     **({"kick": kick} if kick and full_here and delta == mapping.DESIGN_DELTA else {}),      # freeing:H3
                                     # The PhaseProduct leaf on every board at every delta; without one no keyword.
-                                    **({"leaf": leaf_decl} if leaf_decl is not None else {}),
+                                    **({"leaf": priced_leaf} if priced_leaf is not None else {}),
                                     # The bit-sliced adder is priced on every board and delta the request prices, composed
                                     # with whichever of the readout and the design the same call carries. Without one no
                                     # keyword is passed, as for every option above.
@@ -876,7 +948,7 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                                     # The scratch negation is priced on every board and delta the request prices (the policy's own
                                     # single-product board); without one no keyword is passed.
                                     **({"negation": negation} if negation is not None else {}))      # freeing:I1
-        if readout and "readoutQft" in views.get("full", {}).get("full", {}):
+        if readout and getattr(provider, "route", None) != SHAVE_OVERFLOW and "readoutQft" in views.get("full", {}).get("full", {}):
             from .readout_pins import current_pair, is_recorded
             rules = views["full"]["full"]["readoutQft"]["componentRules"]
             if is_recorded(readout):
@@ -896,6 +968,30 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                 views[board], epoch=epoch, row_id=head_sha, board=board, delta=delta, verification=verification)
             row = mapping.row_of(panel, origin="submission", name=f"{github_login}_sub{number}", created_at=submitted_at, pull_request_url=pr_url,
                                  submission_id=head_sha, detail=detail)
+            # The site's existing `hybrid` record describes grow-mode transforms and workspace.
+            # The AF census carries its own IR check and live windows, with a distinct wire type.
+            if (panel.get("shave") or {}).get("circuit") == "hybrid":
+                panel["fullRun"]["afHybrid"] = panel["fullRun"].pop("hybrid")
+            if board == "full" and panel.get("shave") and panel["shave"].get("qftBand"):
+                run = panel["fullRun"]
+                key = "readoutQft" if run.get("readout") else "qft"
+                if key in run:
+                    run["afBand"] = run.pop(key)
+            if board == "ptp" and panel.get("shave") and "primitive" in panel:
+                block = panel.pop("primitive")
+                if block["mode"] != "shave-kick-ptp" or block["backend"] != "catalytic-b2":
+                    raise ValueError("R:shave-primitive: unsupported triple-product primitive")
+                panel["shave"]["kickPrice"] = block["kick"]
+            if board in ("pp", "full") and panel.get("shave"):
+                run = panel.get("fullRun") or {}
+                kicks = run.get("afKick") or panel.get("afKick") or (run.get("quotient") or {}).get("kick") or {}
+                if full_primitive is not None or (leaf_decl is not None and leaf_decl.form == "cma"):
+                    if not (kicks.get("steps") or kicks.get("printed", {}).get("verified")):
+                        raise ValueError("R:shave-binding: the declared kick is not bound on the priced board")
+                    if full_primitive is not None:
+                        panel["shave"]["primitive"] = dict(full_primitive)
+                    else:
+                        panel["shave"]["kickLeaf"] = leaf_decl.label()
             priced.append({"board": board, "delta": delta, "row": row, "panel": panel})
     # The archive index key (DEVELOPING section 5: which design produced a row, recorded on the panel and as an index
     # key), derived from the panels themselves, so it cannot name a selection no panel was priced with. A request

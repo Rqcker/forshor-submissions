@@ -367,14 +367,12 @@ def offer_shave(monkeypatch, boards):
     for name, module in list(sys.modules.items()):
         if name.endswith("policy_source") and hasattr(module, "shave_boards"):
             monkeypatch.setattr(module, "shave_boards", lambda: frozenset(boards))
-            monkeypatch.setattr(module, "plain_shave_only", lambda: False)  # exercise the wider research menu
 
 
 def shave_record(tmp_path, name, monkeypatch):
     """The verification record of a printed ancilla-free tree document, its source declaring `.shave` (verified at a pin
     that offers it)."""
     doc = json.loads((SHAVE_DATA / f"{name}.json").read_text())
-    offer_shave(monkeypatch, {"pp", "full"})
     source = tree_source(doc["raw"], imports=("ForShor.ShorVerification.Framework.OverflowMode",), declarations=SHAVE_DECL)
     out = record_for(tmp_path, doc["raw"], printed=doc, source=source)
     offer_shave(monkeypatch, ())
@@ -437,7 +435,6 @@ def test_a_dl18_shave_tree_with_board_tables_carries_its_palette_evidence_and_pu
     from export_v2.evidence import EvidenceStore
     doc = json.loads(gzip.decompress((SHAVE_DATA / "dl18" / "T-3.json.gz").read_bytes()))       # the pilot T-3: tree J5, coherent
     assert "board_tables" in doc
-    offer_shave(monkeypatch, {"pp", "full"})
     source = tree_source(doc["raw"], imports=("ForShor.ShorVerification.Framework.OverflowMode",), declarations=SHAVE_DECL)
     from export_v2 import epoch, evidence, point_rule
     from export_v2.readout_overlay import VERIFIER_PIN
@@ -451,7 +448,8 @@ def test_a_dl18_shave_tree_with_board_tables_carries_its_palette_evidence_and_pu
         (sto / "lake-manifest.json").write_text(json.dumps({"packages": [{"name": "ForShor", "rev": model["forshor"]["pin"]}]}))
         (sto / "PROVENANCE.md").write_text(f"upstream `main` at `{model['sto']['commit'][:7]}`\n")
         rule = point_rule.policy_rule(policy_json)
-        kernel = point_rule.tree_kernel_block(doc["board_tables"], VERIFIER_PIN, verify.shave_palette_binding(doc), rule)
+        kernel = point_rule.tree_kernel_block(doc["board_tables"], VERIFIER_PIN, verify.shave_palette_binding(doc), rule,
+                                              shave=True)
         return evidence.tree_general_envelope(policy_json, sto, tmp_path / "mirror" / "evidence", kernel)
     v = verify.verify(source.encode("utf-8"), forshor_tree=None, workdir=tmp_path / "work",
                       lake=FakeLake(tmp_path / "tree", copy.deepcopy(doc)), mirror_fn=shave_evidence)
@@ -459,6 +457,9 @@ def test_a_dl18_shave_tree_with_board_tables_carries_its_palette_evidence_and_pu
     assert v["status"] == "success" and v["route_variant"] == "shave" and v.get("envelope") is not None
     checked = publish.check_shave_record(v, model=model, store=EvidenceStore(envelope=v["envelope"]))
     assert checked["mirror"] is not None and checked["prices"] == v["shave"]["prices"]
+    assert v["publishable"] and checked["mirror"]["claim"] == point_rule.SHAVE_TREE_CLAIM
+    assert checked["mirror"]["kernel"]["theorems"] == [point_rule.BOARD_TABLES]
+    assert checked["mirror"]["kernel"]["shaveIrSha256"] == verify.shave_palette_binding(doc)
     request, _axes = published(v, model, monkeypatch)
     assert request is not None
     bad = copy.deepcopy(v)

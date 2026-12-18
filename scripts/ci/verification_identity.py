@@ -58,7 +58,7 @@ def _identity(head: str, fingerprint: str) -> dict:
 def identity(root: Path, head: str) -> dict:
     if not SHA.fullmatch(head):
         raise ValueError("Invalid submission commit")
-    tree = subprocess.check_output(["git", "ls-tree", "-r", "HEAD", "--", *INPUTS], cwd=root)
+    tree = subprocess.check_output(["git", "--no-replace-objects", "ls-tree", "-r", "HEAD", "--", *INPUTS], cwd=root)
     if not tree:
         raise ValueError("Verification inputs are missing")
     return _identity(head, hashlib.sha256(tree).hexdigest())

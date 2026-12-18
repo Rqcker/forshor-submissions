@@ -167,6 +167,7 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
         refuse("R:shave-synthesis", "one method per rotation: a rotations leaf or a synthesis-only design, not both")
     if hybrid is not None and not is_af_hybrid(hybrid):
         raise ValueError("an ancilla-free row's HRS-PP-hybrid is the ancilla-free hybrid its own document prints")
+    binding = getattr(hybrid, "evidence", None)
     hybrid = bool(hybrid) or pp.comparator == "hybrid"
     readout = "semiclassical" if hooks.get("measured") else "coherent"
     variant = getattr(pp, "hybrid_variant", "plain")
@@ -220,6 +221,10 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
     label = (pp.ir_agreement or {}).get("qubitLabel")
     if hybrid:
         view["full"]["hybrid"] = pp.hybrid(delta, readout)
+        if binding is not None:
+            if binding["selection"]["readout"] != readout or binding["irSha256"] != pp.full_ir_digest:
+                refuse("R:shave-binding", "the comparator is bound to a different readout or circuit")
+            view["full"]["hybrid"] = dict(view["full"]["hybrid"], evidence=binding)
     if quotient:
         from . import shave_quotient
         if readout != "semiclassical":
@@ -228,6 +233,9 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
                                                                   steps=quotient_steps)
     q_ranked = view["full"]["hybrid"]["qubits"] if hybrid else (view["full"]["quotient"]["qubits"] if quotient else q_j5)
     ia = pp.ir_agreement or {}
+    steps_check = None
+    if quotient_steps and ia:
+        steps_check = shave_quotient.bind_steps_price(ia, view["full"]["quotient"], tree=getattr(pp, "tree", None) is not None)
     q_mf = (view["full"]["hybrid"]["qubitsMixedFallback"] if hybrid else
             view["full"]["quotient"]["qubitsMixedFallback"] if quotient else pp.mf_qubits(readout, delta))
     xW = full["widths"]["xW"]
@@ -246,6 +254,11 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
     from .shave_provider import SYNTHESIS_OF
     label_synthesis = SYNTHESIS_OF[method or (methods or {}).get("global") or "ross_selinger"]
     label_measured = method in CHANNEL_METHODS or any(m in CHANNEL_METHODS for m in (methods or {}).values())
+    # AFRecords.labelJson prints the blanket channel allowance whenever any
+    # scope is measured. Check that bound exactly; the selected schedule's
+    # live peak below can be smaller when fallback runs only off peak.
+    if quotient:
+        label_measured = "fallback" in quotient
     if cut_design and not kicked:
         refuse("R:shave-design", "the cut hybrid has no active kick scope")
     tree_kick = None
@@ -261,7 +274,7 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
                                            synthesis=label_synthesis, measured=label_measured,
                                            variant=variant if hybrid else None,
                                            signed_charge=sp_best["k"] if sp_best else None,
-                                           kick=kicked, band=bool(qft_design or (cut_design or {}).get("bands")),
+                                           kick=kicked, scaled_route=route, band=bool(qft_design or (cut_design or {}).get("bands")),
                                            tree_driver=aqft_driver is not None and getattr(pp, "tree", None) is not None,
                                            quotient_certificate=(view["full"].get("quotient") or {}).get("certificate")
                                            if quotient else None,
@@ -371,13 +384,11 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
             drv.update(peakTheorem=None, qubitsStatus="derived", certificate=shave_ir.DERIVED,
                        qubitsStatusReason=str(label.get("lean_qubits_status", "")))
             if tree_kick is not None:
-                # the printed certificate (`j5AqftTreeK_measured` where eligible, else derived) is recorded beside the row's,
-                # which stays derived until a pinned build proves it (`TREE_DRIVER_KICK_PINNED`)
                 printed_cert = ia.get("certificate")
+                if tree_kick["pinned"] and printed_cert == tree_kick["certificate"]:
+                    drv["certificate"] = printed_cert
                 drv["treeKickCertificate"] = {**tree_kick, "printed": printed_cert,
-                                              "status": ("pending: named by the print, in no pinned build; the row's "
-                                                         "certificate stays derived")
-                                              if printed_cert == _sks_k.TREE_DRIVER_KICK_MEASURED else "derived"}
+                                              "status": drv["certificate"]}
         elif label is not None:
             # DL18 names `j5AqftR_peakA` for every role choice; a build-16 print names `j5AqftR_peak`, or the pending
             # statement with arithmeticCT on the scratch (its Q derived)
@@ -423,36 +434,51 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
         # 4,400 / 8,496; J5 unchanged, its Step-3 peak has no rotation).
         from . import expected_t, fallback_overlay
         rotations = dict(fallback)
-        if drv is not None:
-            # B20 (M1 group 3, `aqft_expected`'s composition): the driver block is the base; every rotation of the
-            # driver-patched census keeps the driver's tolerance and is re-rated by its method; a method on a family a
-            # driver role builds is refused (Lean `aqftSynthesis`; `sad.synthesis_detail`)
-            base, detail = sad.synthesis_detail(pp, full, drv, rotations, qubits=q_j5)
-        else:
-            base, detail = fallback_overlay._detail(pp, full, view["full"], rotations)
         channel = any(m in CHANNEL_METHODS for m in rotations.values())
-        q_design = ((view["full"]["hybrid"]["qubitsMixedFallback"] if channel else view["full"]["hybrid"]["qubits"])
-                    if hybrid else (pp.mf_qubits(readout, delta) if channel else q_j5))
-        terms = fallback_overlay.terms(detail)
-        extra = q_design - int(base["qubits"])
-        for t in terms:
-            t["qubits"] = 0
-        for t in terms:
-            if extra and t["method"] in ("rotation-fallback", "rotation-mixed-fallback"):
-                t["qubits"], extra = extra, 0
-        if extra:
-            raise AssertionError(f"the design's window-derived Q {q_design} has no channel term to carry it")
-        expected = expected_t.compose({"T": base["T"], "qubits": base["qubits"]}, terms)
-        if abs(expected["T"] - detail["tExpected"]) > 1e-9 * detail["tExpected"]:
-            raise AssertionError("the published terms do not reproduce the priced expected T")
-        view["full"]["expected"] = expected
-        view["full"]["synthesis"] = fallback_overlay.synthesis_of(detail, rotations)
+        if readout == "coherent":
+            from . import coherent_synthesis
+            if drv is not None:
+                refuse("R:shave-synthesis", "coherent synthesis requires a native QFT census")
+            if not hybrid:
+                # Match full_run_of's live base before expected-T reconciliation
+                # on the raw view, too. The static layout stays in qubits_layout.
+                view["full"]["qubits"] = q_j5
+            expected, synthesis = coherent_synthesis.priced_of(pp, full, view["full"], rotations)
+            view["full"].update(expected=expected, synthesis=synthesis)
+        else:
+            if drv is not None:
+                # B20 (M1 group 3, `aqft_expected`'s composition): the driver block is the base; every rotation of the
+                # driver-patched census keeps the driver's tolerance and is re-rated by its method; a method on a family a
+                # driver role builds is refused (Lean `aqftSynthesis`; `sad.synthesis_detail`)
+                base, detail = sad.synthesis_detail(pp, full, drv, rotations, qubits=q_j5)
+            else:
+                base, detail = fallback_overlay._detail(pp, full, view["full"], rotations)
+            q_design = ((view["full"]["hybrid"]["qubitsMixedFallback"] if channel else view["full"]["hybrid"]["qubits"])
+                        if hybrid else (pp.mf_qubits(readout, delta) if channel else q_j5))
+            terms = fallback_overlay.terms(detail)
+            extra = q_design - int(base["qubits"])
+            for t in terms:
+                t["qubits"] = 0
+            for t in terms:
+                if extra and t["method"] in ("rotation-fallback", "rotation-mixed-fallback"):
+                    t["qubits"], extra = extra, 0
+            if extra:
+                raise AssertionError(f"the design's window-derived Q {q_design} has no channel term to carry it")
+            expected = expected_t.compose({"T": base["T"], "qubits": base["qubits"]}, terms)
+            if abs(expected["T"] - detail["tExpected"]) > 1e-9 * detail["tExpected"]:
+                raise AssertionError("the published terms do not reproduce the priced expected T")
+            view["full"]["expected"] = expected
+            view["full"]["synthesis"] = fallback_overlay.synthesis_of(detail, rotations)
         view["shave"].update(qubits=expected["qubits"], qubitsStrict=expected["qubits"] + STRICT_EXTRA_QUBITS,
                              tStrict=expected["T"] + STRICT_T_PER_TOFFOLI * view["shave"]["inPlaceToffoli"],
                              rotationMethods=dict(sorted(rotations.items())), tKind="expected")
         key = "hybrid" if hybrid else "full"
-        view["shave"]["proofs"][key] = proof_record(pp.proof_board(key), expected["qubits"], pp.n, readout=readout,
-                                                       variant=variant if key == "hybrid" else "plain")
+        if channel:
+            why = "The synthesis peak is derived from the live windows."
+            if expected["qubits"] == q_ranked + 1:
+                why += " The peak window uses one measured ancilla (+1 qubit)."
+            view["shave"]["proofs"][key] = {"label": None, "why": why,
+                                              "lean": view["shave"]["proofs"][key]}
     if leaf is not None:
         # `.rotations m`: every phase-product rotation (the AF sites, the QFT twiddles, the hybrid's CT) is re-synthesised by
         # m at the run's tolerance; the feed-forward phases and the hybrid's gradients stay Ross-Selinger. Q is the
@@ -562,15 +588,18 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
             printed = (pp.ir_agreement or {}).get("quotientKickDocument")
             from . import shave_quotient
             if quotient_steps is not None:
-                # a controlled quotient print is held to every chosen figure (`check_steps_document`); none is printed
-                # at the pin (DL21 refuses it), so a print reaching here is bound, never trusted
-                if printed is not None:
-                    view["shave"]["kickDocument"] = shave_quotient.check_steps_document(printed, qb)
+                if steps_check:
+                    view["shave"]["kickDocument"] = steps_check
+                    if qb["peakTheorem"] and not label_measured:
+                        from .shave_provider import set_upper_bound
+                        set_upper_bound(view["shave"], qb["qubits"], qb["peakTheorem"])
+                    else:
+                        view["shave"]["qubitsStatus"] = "derived"
             elif printed is not None:
                 view["shave"]["kickDocument"] = shave_quotient.check_kick_document(printed, qb)
     if af_kick:
         # K4 (COMPAT #8-#10, #16, #17): the kick scopes Lean admits (`KScopes.ofDecl false p l d`), priced on this board's
-        # circuit (J5, or the AF hybrid); the ranked price, derived (K5 pending). The printed `shave_kick_full_board` is
+        # circuit (J5, or the AF hybrid); derived unless the printed peak is verified. The `shave_kick_full_board` is
         # held to the scopes.
         from . import shave_kick_scoped as sks
         from .shave_provider import ShavedTreeProvider
@@ -588,6 +617,11 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
             kb = sks.full_block(pp, circuit, readout, scopes, delta_key=delta_key, printed=printed, route=route,
                                 tree=isinstance(pp, ShavedTreeProvider), driver=mixed, band=drv_bands,
                                 cut_design=cut_design)
+            if route != "A" and printed is not None:
+                # B routes attest a declaration. A's lowerer and proofs cannot certify that declaration.
+                if (ia.get("certificate") != shave_ir.DERIVED or (label or {}).get("theorem") != shave_ir.LABEL_NONE
+                        or printed.get("lowerer") != f"declaration-only: {route} (no kick lowerer)"):
+                    raise ValueError("R:shave-ir: a scaled B route must be declaration-only and derived")
             if mixed is not None:
                 drv.update(qubitsStatus="derived", qubitsStatusReason=sks.DRIVER_KICK_PEAK, rankedBy="afKick (the mixed run)")
                 if view["shave"].get("certificate") is None:
@@ -598,8 +632,7 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
                 # G20 prints `…RK` there), the tree's `j5AqftTreeCoreRK`; a stale or mismatched name is refused
                 sks.check_mixed_lowerer(printed, tree=tree_kick is not None, banded=bool(drv_bands))
             if mixed is not None and tree_kick is not None:
-                # T-20jk: a label citing `t20jk_peak` holds on its exact coverage only, its subject the shipped tree; never
-                # certified here
+                # Error and peak use different bridges. The shipped-tree pilot has no resolved print bridge.
                 if label is not None and label.get("theorem") in shave_ir.TREE_DRIVER_KICK_PEAKS:
                     # D4tree's resolved guard: dispatched by the cited name; every guard from the bound record (the raw
                     # tree's negation), the source's declarations (primitive, leaf, design, methods) and the figures
@@ -614,11 +647,16 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
                     if not cov["covered"]:
                         raise ValueError(f"R:shave-full-circuit: the document's label cites {cov['theorem']} outside its "
                                          f"conditions: {'; '.join(cov['why'])}")
-                    view["shave"]["proofs"]["aqftDriver"].update(cites=cov["theorem"], citation="pending (no pinned build)")
-                    drv.update(peakTheorem=cov["theorem"], treeKickPeak=cov, qubitsStatusReason=(
-                        f"pending: {cov['theorem']} covers this run (Q = {cov['rhs']} at W = {cov['W']}) and is in no pinned "
-                        "build; the Q stays derived"))
+                    drv.update(peakTheorem=cov["theorem"], treeKickPeak=cov, qubitsStatusReason="No pinned print bridge")
             view["full"]["afKick"] = kb
+            if (printed is not None and route == "A" and not drv and not qft_design
+                    and (label or {}).get("theorem") in shave_ir.KICK_PEAK_PILOT_NAMES):
+                # The outer check has already bound the exact circuit, variant and readout.
+                # Do not copy raw status text or name a different board's theorem here.
+                from .shave_provider import pinned_theorems
+                certificate = ia.get("certificate")
+                if certificate in pinned_theorems():
+                    kb["certificate"]["status"] = f"certified: {certificate}"
             if (why := shave_ir.kick_headline_check(label, kb["qubits"], kb["qubitsStrict"])) is not None:
                 raise ValueError(why)                       # lane G (G19): the printed kick-form Q is this price
             view["shave"].update(qubits=kb["qubits"], qubitsStrict=kb["qubitsStrict"], qubitsStatus="derived",
@@ -631,18 +669,30 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
                 label, tree=isinstance(pp, ShavedTreeProvider), comparator="hybrid" if hybrid else "scratch",
                 readout=readout, scopes=kb.get("scopes"), q=int(kb["qubits"]),
                 board_scopes=sks.board_scopes(circuit, readout), variant=variant if hybrid else None,
-                lowerer=(printed or {}).get("lowerer"))
+                lowerer=(printed or {}).get("lowerer"), params=kb["params"])
             if pil is not None:
-                if not (pil["matches"] and pil["bridged"] and pil["kindMatches"]):
+                if not (pil["matches"] and pil["bridged"] and pil["kindMatches"] and pil["qMatches"]):
                     raise ValueError(f"R:shave-full-circuit: the document's label cites {pil['theorem']!r} off its "
                                      f"configuration (scope map, bridge or reading): {pil}")
-                # staged (pilot coverage): certified only once promoted (the pin ships the theorem and its bridge) on its
-                # exact configuration at this Q, as the label reads it (an equality, or an upper bound)
-                st = ("lean-certified" if pil["kind"] == "exact" else "lean-certified-upper-bound") if pil["exact"] \
-                    else "derived"
-                view["shave"].update(qubitsStatus=st, kickPeakPilot={**pil, "status": st if pil["exact"] else (
-                    "pilot coverage: printed over overlays; the peak (and its bridge) are not in the pinned build")})
-                if pil["exact"] and pil["kind"] == "upper":
+                # A pinned inequality justifies the bound only. Never set `exact` for it.
+                st = "derived"
+                if pil["promoted"]:
+                    st = "lean-certified" if pil["exact"] else "lean-certified-upper-bound"
+                    if not (printed and printed.get("W") == kb["params"]["W"] and 4 <= printed["W"] <= 64
+                            and kb["printed"]["printsQ"]):
+                        raise ValueError("R:shave-full-circuit: a verified kick peak requires the printed W and Q")
+                    if pil["theorem"] in shave_ir.TREE_PARTIAL_LAYOUTS and printed.get("g") != kb["params"]["g"]:
+                        raise ValueError("R:shave-full-circuit: a specialized tree kick peak requires its printed guard slack")
+                    if pil["theorem"] == "Shor.AF.SF17p.j5_semiclassical_partial" and not _one_qubit_negation(pp):
+                        raise ValueError("R:shave-full-circuit: the partial J5 peak requires one-qubit negation")
+                    kb["qubitsStatus"] = st
+                    kb["certificate"]["peak"] = pil["theorem"]
+                    base_key = "hybrid" if hybrid else "full"
+                    view["shave"]["proofs"][base_key]["why"] = (
+                        "The nested theorem describes the reference circuit. The kick-form peak is bound separately by "
+                        + pil["theorem"] + ".")
+                view["shave"].update(qubitsStatus=st, kickPeakPilot={**pil, "status": st})
+                if st == "lean-certified-upper-bound":
                     from .shave_provider import set_upper_bound
                     set_upper_bound(view["shave"], int(kb["qubits"]), pil["theorem"])
             if "cutLedger" in kb:
@@ -682,6 +732,23 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
         if (why := sad.check_record(ia.get("aqftDriver"), drv, readout, required=bool(ia), tree=tree_record,
                                     board_certificate=ia.get("certificate"))) is not None:
             raise ValueError(why)
+        if tree_kick and printed is not None:
+            if drv["certificate"] == sks.TREE_DRIVER_KICK_MEASURED:
+                kb["certificate"]["status"] = f"certified (error estimate, not a peak): {drv['certificate']}"
+            cov = drv.get("treeKickPeak")
+            if cov and cov["pinned"]:
+                status = label.get("lean_qubits_status")
+                if not (printed.get("W") == cov["W"] and kb["printed"]["printsQ"] and isinstance(status, str)
+                        and status.startswith(f"Lean-certified: Q = {cov['rhs']} = 8792 + 2W at Lean's W = {cov['W']}: {cov['theorem']} ")
+                        and status == ia["aqftDriver"].get("peak_certificate") == (printed.get("certificate") or {}).get("peak")):
+                    raise ValueError("R:shave-full-circuit: inconsistent resolved tree driver peak or printed width")
+                kb["certificate"]["peak"] = cov["theorem"]
+                # drv.qubits is the un-kicked comparison, not the certified peak of the mixed run.
+                kb["qubitsStatus"] = view["shave"]["qubitsStatus"] = "lean-certified"
+                drv["qubitsStatusReason"] = "The tree driver comparison is derived. The mixed peak is certified separately."
+                view["shave"]["aqftDriver"]["peakTheorem"] = cov["theorem"]
+                view["shave"]["proofs"]["aqftDriver"].update(label=cov["theorem"], status="lean-certified")
+                view["shave"]["proofs"]["full"]["why"] = "The reference peak excludes the driver. See the resolved tree driver peak."
     view["usage"], view["tables_used"] = usage, tables_used
     return view
 

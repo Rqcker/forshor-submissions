@@ -384,16 +384,28 @@ def panel_of(view: Raw, *, epoch: str, row_id: str, board: str, delta: str, veri
 
 def check_af_kick_block(block: Raw) -> Raw:
     """An ancilla-free kick price (`forshor.shave-kick-price/v1`; `shave_kick` / `shave_kick_scoped`): it names its T's kind
-    and prices exactly that one (a deterministic AF-B2u / AF-B2r T, or AF-B3's expected one), with an integer Q, and its Q
-    status is derived (the K5 certificates are pending)."""
+    and prices exactly that one. A stronger Q label requires the appropriate pinned full-board peak and print."""
     if not isinstance(block, dict) or block.get("schema") != "forshor.shave-kick-price/v1":
         raise ValueError("an ancilla-free kick price is a forshor.shave-kick-price/v1 block")
     kind = block.get("rankedTKind")
     priced = {"deterministic": block.get("tDeterministic"), "expectedAdaptive": block.get("tExpectedAdaptive")}
     if kind not in priced or priced[kind] != block.get("rankedT") or any(v is not None for k, v in priced.items() if k != kind):
         raise ValueError("an ancilla-free kick price names its T's kind and prices exactly that one")
-    if type(block.get("qubits")) is not int or block.get("qubitsStatus") != "derived":
-        raise ValueError("an ancilla-free kick price carries an integer Q whose status is derived (K5 pending)")
+    if type(block.get("qubits")) is not int:
+        raise ValueError("an ancilla-free kick price carries an integer Q")
+    if block.get("qubitsStatus") != "derived":
+        from . import shave_ir, shave_kick_scoped, shave_provider
+        theorem = (block.get("certificate") or {}).get("peak")
+        proof = shave_ir.KICK_PEAK_STAGED.get(theorem, {})
+        if theorem == shave_kick_scoped.T20JK_COVERED_PEAK:
+            proof = {"kind": "exact", "bridge": shave_kick_scoped.T20JK_PRINTED_PEAK}
+        printed = block.get("printed") or {}
+        pin = shave_provider.pinned_theorems()
+        expected = "lean-certified" if proof.get("kind") == "exact" else shave_provider.UPPER_BOUND_STATUS
+        if not (block.get("board") == "full" and printed.get("verified") and printed.get("printsQ")
+                and proof and theorem in pin and (not proof.get("bridge") or proof["bridge"] in pin)
+                and block.get("qubitsStatus") == expected):
+            raise ValueError("an ancilla-free kick price needs a matching printed and pinned Q theorem")
     return {"T": block["rankedT"], "qubits": block["qubits"], "tKind": kind}
 
 
@@ -404,7 +416,7 @@ def shave_cost_check(shave: Raw) -> Raw:
     if ir is None:
         return {"claim": "counted-in-python-not-proved-in-lean", "engines": ["shave-census"], "agree": False}
     out = {"claim": "counted-in-python-checked-against-lean-ir", "engines": ["shave-census", "forshor-ir"], "agree": bool(ir)}
-    if shave.get("circuit") in ("j5", "hybrid"):
+    if shave.get("circuit") in ("j5", "hybrid", "quotient"):
         # the full board's reach (HG4 lens B S13): the sites are checked, their multiplicities are the engine template's
         out["scope"] = ("per-site counts checked against Lean's printed IR; site multiplicities from the engine template "
                         "(Lean agreement at N = 15)")
@@ -869,7 +881,8 @@ def row_of(panel: Raw, *, origin: str, name: str, created_at: str, pull_request_
         # The row's T is the expected T exactly when its panel ranks an expected price: a full run's `expected` block,
         # or a PhaseProduct leaf (on either board) whose T is an expectation.
         **({"tKind": "expected"} if (full and "expected" in full) or leaf_t_kind(panel) == "expected"
-           or ((full or panel).get("afKick") or {}).get("rankedTKind") == "expectedAdaptive" else {}),      # shave (K4)
+           or ((full or panel).get("afKick") or {}).get("rankedTKind") == "expectedAdaptive"
+           or ((full or {}).get("quotient") or {}).get("tKind") == "expected" else {}),
         "qubits": price["qubits"], "ladder": ladder_of(label), "ladderLabel": label,
         "createdAt": created_at, "pullRequestUrl": pull_request_url, "submissionId": submission_id,
         "trust": trust_of(panel["verification"]), "detail": detail,

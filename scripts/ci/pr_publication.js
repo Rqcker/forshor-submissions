@@ -267,7 +267,7 @@ async function finalize({ github: client, context, core, outcome,
       }
     }
     await finishCheck(github, context, state, 'success', 'Accepted and published',
-      `[Results are on staging](${DASHBOARD}). The submission is archived and the PR is closed without merging.\n\n[Publisher details](${state.detailsUrl})`);
+      `[View published results](${DASHBOARD}). The submission is archived and the PR is closed without merging.\n\n[Publisher details](${state.detailsUrl})`);
   } catch (error) {
     // If final success reporting failed after our close, restore a recoverable
     // open PR. Do not reopen a PR that was already closed before this attempt.

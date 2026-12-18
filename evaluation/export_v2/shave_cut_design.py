@@ -32,25 +32,58 @@ def original_work_cuts(document, effective):
     """Check the WorkBand bridge on the original selection, before treating t1/t5 as synthetic slots."""
     fb = document.get("full_board", document)
     record = document.get("qft_band", fb.get("qft_band"))
-    if record is None or not document.get("shave_kick_full_board"):
+    if record is None:
         return None
     design, methods = selection(document)
     work = design.get("work") or {}
     if work.get("target") != "approximate" or work.get("backend") != "ross_selinger":
         return None
-    original = hc.Cutoffs.from_json(document.get(hc.APPROX_CT_KEY))
+    if not isinstance(record, dict) or record.get("effective_cuts") != effective:
+        raise ValueError("R:shave-ir: the work band must name the effective cut circuit")
+    declared = record.get("declared_cuts")
+    printed = document.get(hc.APPROX_CT_KEY)
+    # A plain policy print emits the effective record. The outer tree and kick selections
+    # retain the original declaration. Do not count the generated t1/t5 as user cuts.
+    if printed != declared and not ("full_board" not in document and printed == effective):
+        raise ValueError("R:shave-ir: the work band's declared cuts disagree with the selection")
+    original = hc.Cutoffs.from_json(declared) if declared is not None else hc.Cutoffs()
     if original.t1 or original.t5 or "work" in (document.get("submitted_aqft_driver") or {}):
         raise ValueError("R:cmp-approx-stacked: the original work slots must both be free")
+    kick = document.get("shave_kick_full_board")
     if (document.get("submitted_readout") != "semiclassical" or document.get("submitted_aqft_driver")
-            or document.get(hc.SCALED_ROUTE_KEY, "A") != "A" or set(design) != {"work", "comparator"}
-            or design["comparator"] != {"backend": "catalytic", "target": "exact"}
-            or methods not in ({}, {"global": "direct"})
-            or document["shave_kick_full_board"].get("forms") != {"qftComparator": "b2r"}):
+            or document.get(hc.SCALED_ROUTE_KEY, "A") != "A" or methods not in ({}, {"global": "direct"})
+            or (not kick and set(design) != {"work"})
+            or (kick and (set(design) != {"work", "comparator"}
+                          or design["comparator"] != {"backend": "catalytic", "target": "exact"}
+                          or kick.get("forms") != {"qftComparator": "b2r"}))):
         raise ValueError("R:shave-design: unsupported folded work-band configuration")
     resolved = hc.Cutoffs.from_json(effective)
     if not resolved.t1 or resolved.t1[0] != "truncated" or resolved != replace(original, t1=resolved.t1, t5=resolved.t1):
         raise ValueError("R:shave-ir: effective slots must add exactly the two work cuts")
     return original
+
+
+def work_charge(pp, total, rounds, width):
+    """The effective ledger already contains both work calls. Reserve only the remaining ceiling slack."""
+    from . import comparator_overlay as co
+    record = pp.cut_band_record
+    work = pp.cut_selection[0]["work"]
+    limit = qft_overlay.allowance_of("work", work["max_error"])
+    cut = pp.hybrid_cuts.t1[1]
+    bound = 2 * rounds * co.ct_bound(width, cut)
+    claimed = total - bound + limit
+    try:
+        row, = record["families"]
+        charge = record["charge"]
+        if (row["family"] != "work" or row["max_error"] != work["max_error"] or row["cut"] != cut
+                or row["sites"] != [{"w": width, "calls": 2 * rounds}] or cut < 1 or bound > limit
+                or (cut > 1 and 2 * rounds * co.ct_bound(width, cut - 1) <= limit)
+                or Fraction(row["bound"]) != bound or Fraction(charge["declared_ledger"]) != total - bound
+                or Fraction(charge["effective_ledger"]) != total or Fraction(charge["claimed"]) != claimed):
+            raise ValueError("R:shave-ir: the hybrid work band does not match its cutoff or single charge")
+    except (TypeError, KeyError, ZeroDivisionError) as error:
+        raise ValueError("R:shave-ir: malformed hybrid work-band ledger") from error
+    return claimed
 
 
 def resolve(pp, design, methods, measured):

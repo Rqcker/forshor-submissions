@@ -606,6 +606,8 @@ def check_leaf_beside(document: Any) -> None:
     if isinstance(selection, dict):
         body = selection.get("design")
         profile = selection.get("profile")
+        if leaf.form == "cma" and measured_shave_profile(document) is not None:
+            return  # The checked quotient form overrides only its own steps and families.
         modmul = body.get("modmul", "reference") if isinstance(body, dict) else "reference"
         if (profile is not None and profile != "reference") or modmul != "reference":
             raise Refused("format", f"R:leaf-design: a {leaf.form} PhaseProduct leaf is priced on the reference multiplier "
@@ -703,6 +705,14 @@ def bind_full_board_primitive(printed: Dict[str, Any], lean_source: str) -> Dict
         primitive = fbp.primitive_of(printed[PRIMITIVE_KEY])
     except ValueError as error:
         raise Refused("forshor", str(error)) from error
+    if shave_readout(printed):
+        from export_v2.canon import sha256_hex
+        if not all(isinstance(printed.get(key), dict) for key in ("shave_kick_full_board", "shave_kick")):
+            raise Refused("forshor", "R:shave-binding: missing product or full-board kick evidence")
+        return {"primitive": primitive, "board": "full", "selection": dict(printed[PRIMITIVE_KEY]),
+                "kickSha256": sha256_hex(printed["shave_kick_full_board"]),
+                "productSha256": sha256_hex(printed["shave_kick"]),
+                "sourceSha256": hashlib.sha256(lean_source.encode("utf-8")).hexdigest()}
     return {"primitive": primitive, "board": "full", "selection": dict(printed[PRIMITIVE_KEY]),
             "pricingRule": fbp.RULE, "ruleSha256": fbp.rule_fingerprint(),
             "sourceSha256": hashlib.sha256(lean_source.encode("utf-8")).hexdigest()}
@@ -1079,15 +1089,18 @@ def shave_document(eng, doc: Any, kind: str, source: Optional[str] = None):
                     doc["shave_kick"], provider.tbands, provider.pbands, provider.n, form[0])}
         else:
             provider.ir_agreement = shave_ir.check(doc, provider, roots=roots, samples=SHAVE_V2_SAMPLES)
+            from export_v2.canon import sha256_hex
+            provider.full_ir_digest = sha256_hex(doc["shave_ir"])
             # lane Q's kick / banded quotient labels and K4's kick blocks (lane K, `KickDoc.attestKick`): the printed figures
             # are held to the price at pricing (`shave_view`; `shave_kick_scoped.check_pp_document` / `check_full_document`)
             provider.ir_agreement = {**provider.ir_agreement, **kick_documents(doc)}
             # the document's own design (`AFSym.qubitLabel`): the AF hybrid's prices `ShavedProvider.hybrid`
             label = doc.get("qubit_label") or {}
             theorem = label.get("theorem")
-            # A cut kick label keeps the underlying circuit in theorem_plain. This selects the comparator
+            # A kick label keeps the underlying circuit in theorem_plain. This selects the comparator
             # only; full_circuit_check validates the original label and certificate at pricing.
-            if provider.hybrid_cuts and theorem == shave_ir.LABEL_NONE and doc.get("shave_kick_full_board"):
+            if (doc.get("shave_kick_full_board") and
+                    (theorem in shave_ir.KICK_PEAK_PILOT_NAMES or theorem == shave_ir.LABEL_NONE)):
                 theorem = label.get("theorem_plain")
             if shave_ir.LABEL_CIRCUITS.get(theorem, ("scratch",))[0] == "hybrid":
                 provider.comparator = "hybrid"
@@ -1106,7 +1119,12 @@ def kick_documents(doc: Dict[str, Any]) -> Dict[str, Any]:
         label = doc.get("qubit_label")
         if label is None and isinstance(doc.get("full_board"), dict):
             label = doc["full_board"].get("qubit_label")         # a tree prints its label on `full_board` (lane Q, Q15)
-        return {"quotientKickDocument": {"qubit_label": label, "shave_kick_full_board": kick_full}}
+        documents = {"quotientKickDocument": {"qubit_label": label, "shave_kick_full_board": kick_full}}
+        # The standalone product retains its own controlled-product census and certificate;
+        # the quotient full-board block covers neither of them.
+        if isinstance(doc.get("shave_kick"), dict):
+            documents["kickDocument"] = {"shave_kick": doc["shave_kick"]}
+        return documents
     if isinstance(kick_full, dict) or isinstance(doc.get("shave_kick"), dict):
         return {"kickDocument": {k: doc[k] for k in ("shave_kick", "shave_kick_full_board") if isinstance(doc.get(k), dict)}}
     return {}
@@ -1122,7 +1140,7 @@ def bind_shave_route(provider, doc: Dict[str, Any], source: Optional[str]) -> No
         raise Refused("forshor", f"R:shave-hybrid: {SCALED_ROUTE_KEY} is {route!r}; ForShor prints one of "
                                  f"{list(SCALED_ROUTES[1:])} (route A prints no key)")
     provider.scaled_route = route
-    if getattr(provider, "hybrid_cuts", None) and doc.get("shave_kick_full_board"):
+    if getattr(provider, "hybrid_cuts", None) and (doc.get("shave_kick_full_board") or doc.get("qft_band")):
         from export_v2 import shave_cut_design
         provider.cut_selection = shave_cut_design.selection(doc)
         provider.cut_band_record = doc.get("qft_band", (doc.get("full_board") or {}).get("qft_band"))
@@ -1182,7 +1200,8 @@ def bind_shave_hybrid_options(provider, block: Dict[str, Any], source: Optional[
             provider.hybrid_driver = driver is not None
         except ValueError as error:
             raise Refused("forshor", f"R:shave-hybrid: {error}") from error
-        options = {"submittedHybridStep3": step3_key in block, "submittedHybridApproxCT": cuts_key in block,
+        declared_ct = provider.original_work_cuts.any if provider.original_work_cuts is not None else cuts_key in block
+        options = {"submittedHybridStep3": step3_key in block, "submittedHybridApproxCT": declared_ct,
                    "submittedAqftDriver": AQFT_KEY in block}
     if isinstance(source, str):
         sys.path.insert(0, str(HERE.parent))
@@ -1226,6 +1245,10 @@ def shave_tree_document(doc: Any, raw: Any):
                     raise ValueError("the tree's declarations disagree with its effective cut hybrid")
         bind_shave_route(provider, doc, None)
         provider.ir_agreement = shave_ir.tree_agreement(doc, provider, samples=SHAVE_V2_SAMPLES)
+        from export_v2.canon import sha256_hex
+        from tree_route.verify import shave_palette_binding
+        provider.tree_ir_digest = shave_palette_binding(doc)
+        provider.full_ir_digest = sha256_hex((doc.get("full_board") or {}).get("shave_ir"))
         if (provider.ir_agreement.get("fullBoard") or {}).get("comparator") == "hybrid":
             provider.comparator = "hybrid"
         provider.ir_agreement = {**provider.ir_agreement, **kick_documents(doc)}
@@ -1442,9 +1465,20 @@ def compiled_comparator(printed: Any) -> Optional[Dict[str, Any]]:
     if readout not in ("coherent", "semiclassical"):
         raise _comparator_binding_refused(f"the hybrid is exported with `--readout submitted`, and submitted_readout is {readout!r}")
     block = printed.get(HYBRID_BLOCK_KEY)
-    if not isinstance(block, dict) or block.get("schema") != HYBRID_BLOCK_SCHEMA:
+    if shave_readout(printed):
+        if HYBRID_BLOCK_KEY in printed:
+            raise _comparator_binding_refused("an ancilla-free comparator cannot carry a grow-mode hybrid block")
+    elif not isinstance(block, dict) or block.get("schema") != HYBRID_BLOCK_SCHEMA:
         raise _comparator_binding_refused(f"the export carries no {HYBRID_BLOCK_SCHEMA} `{HYBRID_BLOCK_KEY}` block")
     approx_ct = _approx_ct_of(printed[APPROX_CT_KEY]) if APPROX_CT_KEY in printed else None
+    if shave_readout(printed) and printed.get("qft_band") and approx_ct:
+        from export_v2 import shave_cut_design
+        try:
+            original = shave_cut_design.original_work_cuts(printed, printed["qft_band"].get("effective_cuts"))
+        except (ValueError, AttributeError) as error:
+            raise _comparator_binding_refused(str(error)) from error
+        if original is not None:
+            approx_ct = original.selection()
     route = printed.get(SCALED_ROUTE_KEY, DEFAULT_SCALED_ROUTE)
     if SCALED_ROUTE_KEY in printed and route not in SCALED_ROUTES[1:]:
         raise _comparator_binding_refused(f"{SCALED_ROUTE_KEY} is {route!r}; ForShor prints one of {list(SCALED_ROUTES[1:])} "
@@ -1493,6 +1527,26 @@ def bind_comparator(policy, printed: Dict[str, Any], lean_source: str, provider=
     selection = compiled_comparator(printed)
     if selection is None:
         return None
+    if shave_readout(printed):
+        from export_v2.canon import policy_digest, sha256_hex
+        from export_v2.readout_overlay import VERIFIER_PIN
+        from export_v2.shave_provider import BoundHybrid
+        check_overflow_binding(printed, overflow_declared(lean_source))
+        check_comparator_binding(printed, comparator_declared(lean_source))
+        ir = printed.get("full_board", printed).get("shave_ir")
+        if (getattr(provider, "route", None) != "shave" or provider.comparator != "hybrid" or not ir
+                or provider.full_ir_digest != sha256_hex(ir) or policy_digest(provider.policy.to_json()) != policy_digest(policy.to_json())):
+            raise _comparator_binding_refused("the submitted policy and checked AF hybrid circuit disagree")
+        source = lean_source.encode("utf-8")
+        evidence = {"selection": {k: v for k, v in selection.items() if k != "hybrid"},
+                    "policyDigest": policy_digest(policy.to_json()), "sourceSha256": hashlib.sha256(source).hexdigest(),
+                    "irSha256": provider.full_ir_digest, "verdict": "AF"}
+        if selection["readout"] == "semiclassical":
+            require_semiclassical_declared(lean_source)
+            evidence["readout"] = provider.readout_evidence(printed, VERIFIER_PIN, source)
+            return BoundHybrid("measured", evidence)
+        refuse_unqualified_design(lean_source)
+        return BoundHybrid("coherent", evidence)
     try:
         from export_v2 import comparator_overlay
         from export_v2 import hybrid_compose        # freeing:HC
@@ -1535,11 +1589,26 @@ def check_hybrid_pool(policy, bound, printed: Dict[str, Any], provider=None) -> 
     from export_v2 import mapping, pricing
     from export_v2.request import full_primitive_of
     try:
+        options = {}
         rotations = fallback_rotations(without_primitive(printed), hybrid=True)[1]
+        if getattr(provider, "route", None) == "shave" and FULL_RUN_KEY in printed:
+            from export_v2 import shave_cut_design
+            design, rotations = shave_cut_design.selection(printed)
+            # split_run restores RS for kick overrides. Match the publisher's
+            # ordinary split only for a lone, existing AF hybrid step.
+            body = (printed[FULL_RUN_KEY] or {}).get('design') or {}
+            if (not design and len(rotations) == 1 and set(rotations) <= {'step1', 'step2', 'step5'}
+                    and body.get('phase_product') == {next(iter(rotations)): {'backend': 'ross_selinger'}}
+                    and set(body) <= {'schema', 'phase_product'}
+                    and not getattr(provider, 'hybrid_cuts', None)
+                    and not {PRIMITIVE_KEY, LEAF_KEY, AQFT_KEY, 'shave_kick_full_board'} & printed.keys()):
+                rotations = {}
+            if design:
+                options["design"] = design
         selector = full_primitive_of(printed)
         pricing.price_views(policy if provider is None else provider, "verification", mapping.HYBRID_DELTA, ["full"],
                             measured=bound.readout == "measured",
-                            hybrid=bound, **({"fallback": rotations} if rotations else {}),
+                            hybrid=bound, **options, **({"fallback": rotations} if rotations else {}),
                             **({"full_primitive": selector} if selector is not None else {}))
     except ValueError as error:
         raise Refused("forshor", f"{HYBRID_POOL_REFUSAL}: {error}") from error
@@ -1561,6 +1630,10 @@ def check_leaf_prices(policy, printed: Dict[str, Any], comparator=None, provider
     from export_v2.fallback_overlay import split_rotations
     selection = printed.get(FULL_RUN_KEY)
     try:
+        if getattr(provider, "route", None) == "shave" and measured_shave_profile(printed):
+            pricing.price_views(provider, "verification", mapping.DESIGN_DELTA, ["pp", "full"], measured=True,
+                                design={"quotient": selection["profile"]}, leaf=leaf)
+            return
         # freeing:G3 begin
         coherent_leaf = comparator is None and selection is not None and printed.get("submitted_readout") == "coherent"
         if coherent_leaf:
@@ -1611,6 +1684,12 @@ def check_full_run_binding(source: str, document: Any) -> bool:
     except ValueError as error:
         raise Refused("format", str(error)) from error
     present = isinstance(document, dict) and FULL_RUN_KEY in document
+    if present and shave_readout(document):
+        from scripts.ci.policy_source import declared_shave_quotient
+        named = declared_shave_quotient(source)
+        selection = document[FULL_RUN_KEY]
+        if not isinstance(selection, dict) or selection.get("profile") != named:
+            raise Refused("format", f"{FULL_RUN_BINDING_REFUSAL}: the printed profile does not match the submitted design")
     if present != declared:
         raise Refused("format", f"{FULL_RUN_BINDING_REFUSAL}: the export "
                                 + ("names a full-run design the file does not declare" if present else
@@ -1745,7 +1824,7 @@ def coherent_full_run(document: Any) -> bool:
     """Whether a compiled export is a coherent one (`submitted_readout` "coherent", the coherent schema) that names a
     full-run selection."""
     return (isinstance(document, dict) and FULL_RUN_KEY in document and document.get("submitted_readout") == "coherent"
-            and document.get("schema") == "forshor.policy-submission/v1")
+            and (document.get("schema") == "forshor.policy-submission/v1" or shave_readout(document) == "coherent"))
 
 
 def check_coherent_full_run_export(document: Any, hybrid: Optional[bool] = None) -> None:
@@ -2462,6 +2541,36 @@ AWAITING_PROOFS_WHY = ("its error and peak theorems are not proved over this sub
                        "so a panel would cite a proof of another circuit")
 
 
+def shave_readout(printed: Any) -> Optional[str]:
+    """The selected readout on an AF full-board print. The PTP route has no readout."""
+    from export_v2 import shave_ir
+    if not isinstance(printed, dict) or printed.get("schema") not in (shave_ir.DOCUMENT_SCHEMA_V2, shave_ir.TREE_DOCUMENT_SCHEMA):
+        return None
+    if printed.get("policy_schema") == shave_ir.PTP_DOCUMENT_SCHEMA:
+        if "submitted_readout" in printed:
+            raise Refused("forshor", "a PhaseTripleProduct print cannot select an order-finding readout")
+        return None
+    check_overflow_binding(printed, "shave")
+    selected = printed.get("submitted_readout")
+    if selected not in ("coherent", "semiclassical"):
+        raise Refused("forshor", "missing or mismatched compiled readout selection")
+    return selected
+
+
+def measured_shave_profile(printed):
+    """An AF profile is not a grow QFT overlay: validate its complete selection before conversion."""
+    if shave_readout(printed) != "semiclassical" or FULL_RUN_KEY not in printed:
+        return None
+    from export_v2 import full_run_design, shave_quotient
+    selection = printed[FULL_RUN_KEY]
+    if not isinstance(selection, dict) or "profile" not in selection:
+        return None
+    if (set(selection) != {"profile", "schema"} or selection["schema"] != full_run_design.SELECTION_SCHEMA
+            or selection["profile"] not in shave_quotient.PRICED or COMPARATOR_KEY in printed or AQFT_KEY in printed):
+        raise Refused("format", f"{FULL_RUN_BINDING_REFUSAL}: invalid ancilla-free quotient profile")
+    return selection
+
+
 def bind_readout_route(P, printed: Dict[str, Any], lean_source: str, model: Dict[str, Any], *, provider=None) -> tuple:
     """The readout route's bindings of a compiled document, at verification and on every route a result enters by:
     `(selected, readout, full_primitive, comparator)` -- the readout it selects (`semiclassical` with its evidence, or
@@ -2470,6 +2579,24 @@ def bind_readout_route(P, printed: Dict[str, Any], lean_source: str, model: Dict
     the tree's export view (`provider.export_view`) with the provider's own readout evidence and census, and every other
     check, refusal and name is the same. Raises `Refused`, `Incomplete`."""
     from export_v2.readout_overlay import MEASURED_SCHEMA, VERIFIER_PIN, bind_compiled_readout
+    af_readout = shave_readout(printed)
+    if af_readout:
+        from export_v2 import engine
+        from export_v2.canon import policy_digest
+        check_overflow_binding(printed, overflow_declared(lean_source))
+        if af_readout == "semiclassical":
+            require_semiclassical_declared(lean_source)
+        else:
+            refuse_unqualified_design(lean_source)
+        check_leaf_binding(printed, leaf_declared(lean_source))
+        check_comparator_binding(printed, comparator_declared(lean_source))
+        check_aqft_binding(printed, aqft_declared(lean_source))
+        check_full_run_binding(lean_source, printed)
+        measured_shave_profile(printed)
+        if provider is None:
+            provider = shave_document(engine.load(), printed, "pp", lean_source)
+        if provider.route != "shave" or policy_digest(provider.policy.to_json()) != policy_digest(P.to_json()):
+            raise Refused("forshor", "R:shave-binding: the compiled readout names another PhaseProduct policy")
     refuse_awaiting_proofs(provider, printed)
     gated = printed if provider is None else provider.export_view(printed)
     # A printed PhaseProduct leaf is bound on its own (`gate_readout_selections`, `qualification_record`); the readout,
@@ -2478,7 +2605,7 @@ def bind_readout_route(P, printed: Dict[str, Any], lean_source: str, model: Dict
     gated = phase_leaf.without_leaf(gated)
     readout = None
     selected = gated.get("submitted_readout")
-    if selected == "semiclassical" and gated.get("schema") == MEASURED_SCHEMA:
+    if selected == "semiclassical" and (gated.get("schema") == MEASURED_SCHEMA or af_readout == selected):
         require_readout_epoch(model)                        # an operator-side epoch stop is not this policy's fault
         try:
             # Without the full-board primitive's key, as the publisher and the request bind it (bound below).
@@ -2487,23 +2614,34 @@ def bind_readout_route(P, printed: Dict[str, Any], lean_source: str, model: Dict
                        provider.readout_evidence(without_primitive(gated), VERIFIER_PIN, lean_source.encode("utf-8")))
         except ValueError as error:
             raise Refused("forshor", str(error)) from error
-    elif selected != "coherent" or gated.get("schema") != "forshor.policy-submission/v1":
+    elif selected != "coherent" or (gated.get("schema") != "forshor.policy-submission/v1" and af_readout != selected):
         raise Refused("forshor", "missing or mismatched compiled readout selection")
     else:
         # A coherent exponent design was gated and bound by `policy_from_lean`; the coherent gate rules on the rest
         # (without the full-board primitive's key, bound below).
         rest = without_comparator(without_primitive(gated))
+        if af_readout:
+            rest = without_aqft(rest)
         require_coherent_export(without_full_run(rest) if coherent_full_run(rest) else rest)
     full_primitive = None
     if PRIMITIVE_KEY in gated:
         # catalyticB2 on the full board, bound here; the readout and comparator bindings rule without its key.
         full_primitive = bind_full_board_primitive(gated, lean_source)
+        if af_readout:
+            check_full_board_primitive_binding(gated, full_board_primitive_declared(lean_source))
+            if measured_shave_profile(gated):
+                from export_v2 import mapping, pricing
+                pricing.price_views(provider, "verification", mapping.DESIGN_DELTA, ["pp", "full"], measured=True,
+                                    design={"quotient": gated[FULL_RUN_KEY]["profile"]}, primitive=gated[PRIMITIVE_KEY])
     comparator = None
     if COMPARATOR_KEY in gated:
         # The hybrid's census, design and route, bound to this source and this verifier by its overlay.
         extra = {} if provider is None else {"provider": provider}
         comparator = bind_comparator(P, fallback_rotations(without_primitive(gated), hybrid=True)[0], lean_source, **extra)
-        check_hybrid_pool(P, comparator, gated, **extra)
+        # The AF print binds the selected leaf's synthesis. Its pool must be checked
+        # at that synthesis by check_leaf_prices, never against an RS substitute.
+        if not (af_readout and LEAF_KEY in printed):
+            check_hybrid_pool(P, comparator, gated, **extra)
     # A printed leaf is priced here, on both boards at 1e-2, so the boards' refusals are the verifier's.
     check_leaf_prices(P, printed if provider is None else provider.export_view(printed), comparator, provider)
     return selected, readout, full_primitive, comparator
@@ -2518,7 +2656,7 @@ def qualification_record(P, printed: Dict[str, Any], selected: str, readout, ful
         out["localComparatorQualification"] = {"comparator": COMPARATOR_LABEL, "evidence": comparator.evidence}
     if full_primitive is not None:
         out["localFullBoardPrimitiveQualification"] = full_primitive
-        if full_primitive["primitive"] == "catalyticB2":
+        if full_primitive["primitive"] == "catalyticB2" and not shave_readout(printed):
             # The PhaseProduct row is repriced with B2, from catalyst preparation words made HERE by the local
             # synthesiser and bound again by the publisher (`b2_preparation.bind`).
             out["localFullBoardPrimitivePreparation"] = b2_preparation_result(P)
@@ -2859,7 +2997,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     # trusted GitHub run (the artifact) and this checkout (the fingerprint), and a receipt that is not that artifact is
     # refused by name. The comparison shows where the receipt came from, not that its content is right: the gates
     # below (the Lean file declares the readout the export carries, the export is the one the file declares) still rule.
-    measured = isinstance(printed, dict) and printed.get("schema") == MEASURED_SCHEMA
+    measured = isinstance(printed, dict) and (printed.get("schema") == MEASURED_SCHEMA or
+                                             (overflow == "shave" and shave_readout(printed) == "semiclassical"))
     trusted_origin = None
     # freeing:F3 begin
     from export_v2 import ptp_route as _ptp_origin
@@ -2919,7 +3058,7 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     # option it is; the full-board binding below is PhaseProduct's and never sees it.
     from export_v2 import ptp_leaf_overlay, ptp_route
     ptp_selection = ptp_preparation = None
-    if ptp_leaf_overlay.is_ptp_document(printed) and ptp_route.involved(v, printed):
+    if (ptp_leaf_overlay.is_ptp_document(printed) or ptp_route.is_af_document(printed)) and ptp_route.involved(v, printed):
         from export_v2 import engine as _ptp_engine
         try:
             ptp_policy = _ptp_engine.load().tables.Policy.from_json(normalise(v["policy"]))
@@ -2946,7 +3085,7 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         except ValueError as error:
             raise Refused("format", str(error)) from error
         pp_preparation = None
-        if full_primitive["backend"] == "catalytic-b2":
+        if full_primitive["backend"] == "catalytic-b2" and overflow != "shave":
             from export_v2 import b2_preparation
             try:
                 from export_v2 import engine as _engine
@@ -3000,6 +3139,9 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     sliced = sliced_binding(v["leanSource"]) if isinstance(v.get("leanSource"), str) else None
     if (SLICED_KEY in v) != (sliced is not None) or (sliced is not None and v[SLICED_KEY] != sliced):
         raise Refused("format", f"{SLICED_PUBLICATION_REFUSAL}: {SLICED_RECEIPT_MISMATCH}")
+    if overflow == "shave":
+        # The source still binds the receipt. AF replaces the adder rather than charging both implementations.
+        sliced = None
     if sliced is not None:
         for key, present, what in (("tree", provider is not None, "a tree"), ("leaf", leaf is not None, "a PhaseProduct leaf"),
                                    ("hybrid", hybrid, "the HRS-PP-hybrid comparator"),
@@ -3023,6 +3165,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
             v["leanSource"] if isinstance(v.get("leanSource"), str) else None)
     except ValueError as error:
         raise Refused("forshor", str(error)) from error
+    if overflow == "shave":
+        negation = None
     if negation is not None:
         try:
             negation_overlay.check_request(
@@ -3037,7 +3181,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     # `bind_comparator`; the design is the hybrid's, never converted as a reference design), as on the verifier route;
     # every other document is gated exactly as before.
     gated = request.hybrid_gated(printed) if hybrid and isinstance(printed, dict) else without_aqft(printed)
-    if measured:
+    profile = measured_shave_profile(gated) if measured else None
+    if measured and profile is None:
         # The measured route's own document gate, then the fail-closed conversion (by name).
         require_legacy_export(check_measured_full_run_export, gated)
     # A coherent reference export naming the exponent design (`check_coherent_full_run_export`), converted by the
@@ -3048,8 +3193,11 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
     if coherent_design:
         check_coherent_full_run_export(printed)
         gated = without_full_run(printed)
-    selection, design = compiled_full_run(gated, measured=True) if measured else (
-        compiled_full_run(printed) if coherent_design else (None, None))
+    if profile is not None:
+        selection, design = profile, {"quotient": {"profile": profile["profile"]}}
+    else:
+        selection, design = compiled_full_run(gated, measured=True) if measured else (
+            compiled_full_run(printed) if coherent_design else (None, None))
     if isinstance(printed, dict):
         # The route picks the checker, as `policy_from_lean` already does at the compile step: a measured export
         # carries the readout loop the coherent checker exists to refuse, and its full-run selection is ruled on by
@@ -3142,6 +3290,12 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
             (ev / f"{digest[:16]}.evidence.json").write_text(json.dumps(v["envelope"], indent=1, ensure_ascii=False))
     P = eng.tables.Policy.from_json(policy_json)
     printed = v.get("printed") if provider is None else provider.export_view(v["printed"])
+    # Rebuild from the original print, before stripping the leaf for the readout proof.
+    price_provider = provider
+    if overflow == "shave" and provider is None:
+        price_provider = shave_document(eng, printed, board, v["leanSource"])
+        if policy_digest(normalise(price_provider.policy.to_json())) != digest:
+            raise Refused("forshor", "R:shave-binding: the printed bands do not match the verified policy")
     compiled = printed                                          # what the pricer binds: the full-board primitive included
     # freeing:F3 begin
     if full_primitive is not None or ptp_selection is not None:
@@ -3151,7 +3305,7 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         printed = phase_leaf.without_leaf(printed)
     if measured:
         require_readout_epoch(model)                            # before the binding, for the same reason as in verify
-    readout = (bind_measured_readout(v, P, printed, stored=not qualified_in_run, provider=provider)
+    readout = (bind_measured_readout(v, P, printed, stored=not qualified_in_run, provider=price_provider)
                if measured else None)
     comparator = None
     if hybrid:
@@ -3162,7 +3316,7 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         if not isinstance(v.get("leanSource"), str):
             raise Refused("format", f"{COMPARATOR_PUBLICATION_REFUSAL}: a hybrid result needs the submitted Lean source")
         hybrid_document = fallback_rotations(printed, hybrid=True)[0]
-        bound = bind_comparator(P, hybrid_document, v["leanSource"], **({"provider": provider} if provider else {}))
+        bound = bind_comparator(P, hybrid_document, v["leanSource"], **({"provider": price_provider} if price_provider else {}))
         if bound is None or json.loads(json.dumps(bound.evidence)) != v["localComparatorQualification"]["evidence"]:
             raise Refused("forshor", f"{COMPARATOR_PUBLICATION_REFUSAL}: {COMPARATOR_RECEIPT_MISMATCH}")
         hybrid_readout = readout
@@ -3172,25 +3326,19 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
             # document; the receipt's own readout (re-derived above) is the compiled document's.
             from export_v2.readout_overlay import VERIFIER_PIN as READOUT_PIN, bind_compiled_readout
             hybrid_readout = (bind_compiled_readout(P, aqft_folded(hybrid_document), verifier_pin=READOUT_PIN,
-                                                    lean_source=v["leanSource"].encode("utf-8")) if provider is None else
-                              provider.readout_evidence(aqft_folded(hybrid_document), READOUT_PIN,
+                              lean_source=v["leanSource"].encode("utf-8")) if price_provider is None else
+                              price_provider.readout_evidence(aqft_folded(hybrid_document), READOUT_PIN,
                                                         v["leanSource"].encode("utf-8")))
         if readout is not None and (readout_pins.is_recorded(readout) or hybrid_readout != bound.evidence.get("readout")):
             raise Refused("forshor", f"{COMPARATOR_PUBLICATION_REFUSAL}: {request.HYBRID_NEEDS_CURRENT_READOUT}")
         comparator = json.loads(json.dumps(bound.evidence["selection"]))
     forshor = None
-    price_provider = provider
-    if overflow == "shave" and provider is None:
-        # Rebuild the band provider from this receipt, independently of the tree route.
-        price_provider = shave_document(eng, printed, board, v["leanSource"])
-        if policy_digest(normalise(price_provider.policy.to_json())) != digest:
-            raise Refused("forshor", "R:shave-binding: the printed bands do not match the verified policy")
-    elif readout is not None:
+    if readout is not None:
         # A measured proof claims no coherent IR agreement: `forshor_record` prices the document's own IR against the
         # coherent single-run cost, and a measured export's IR is the readout round. `_build_request` refuses a request
         # that carries both.
         log("  verified the compiled readout and checked its reference arithmetic census")
-    elif provider is not None:
+    elif price_provider is not None:
         # A tree has no IR for `forshor_record` to price: its Lean model's price is in the record
         # (`tree_route.verify`, `leanModel`), checked against the evaluated one by the verifier.
         pass
@@ -3251,7 +3399,7 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         # freeing:F3 begin
         if ptp_selection is not None:
             return ptp_route.build_primitive_request(
-                policy_json, selection=ptp_selection, preparation=ptp_preparation, model=model, store=store, head_sha=head_sha,
+                policy_json, selection=ptp_selection, preparation=ptp_preparation, model=model, store=store, head_sha=head_sha, **via,
                 pull_number=pull, github_login=login, run_id=run_id, submitted_at=submitted_at, evaluated_at=submitted_at,
                 archive_commit=archive, accepted_ids=accepted, number=0, evaluation_key=evaluation_key, base_generation="",
                 forshor=forshor, primitive_from=primitive_from, log=log)
@@ -3364,7 +3512,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         pp_entry = declared_pp_entry_of(v)
         archived = archive_write(v, readout="semiclassical" if measured else "coherent",
                                  # freeing:F3 begin
-                                 primitive="catalyticB2" if pp_preparation is not None or ptp_selection is not None else None, design=design,
+                                 primitive="catalyticB2" if pp_preparation is not None or ptp_selection is not None
+                                 or (overflow == "shave" and full_primitive is not None) else None, design=design,
                                  # freeing:F3 end
                                  **({"comparator": comparator} if comparator is not None else {}),
                                  **({"synthesis": synthesis_key} if synthesis_key is not None else {}),

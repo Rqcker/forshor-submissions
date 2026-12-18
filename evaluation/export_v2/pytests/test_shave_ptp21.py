@@ -131,11 +131,6 @@ def test_reserve_aliases_have_distinct_shapes():
 
 def _real(eng, cell, monkeypatch, qr):
     import intake_v2
-    from scripts.ci import policy_source  # noqa: F401  (loaded before it is patched)
-    for name, module in list(sys.modules.items()):
-        if name.endswith("policy_source") and hasattr(module, "shave_boards"):
-            monkeypatch.setattr(module, "shave_boards", lambda: frozenset({"pp", "full", "ptp"}))
-            monkeypatch.setattr(module, "plain_shave_only", lambda: False)  # exercise the wider research menu
     doc = json.loads(_raw(cell))
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(doc))
     tmp = Path(tempfile.mkdtemp())
@@ -146,12 +141,13 @@ def _real(eng, cell, monkeypatch, qr):
 @pytest.mark.parametrize("pinned", [False, True])
 @pytest.mark.parametrize("cell", sorted(CELLS) + ["Grow"])
 def test_the_production_prints_take_the_template_path(cell, pinned, monkeypatch):
-    # `pinned`: the pin carries AF21's production PTP main (shave_provider.PTP_TEMPLATE_PATH_PINNED); before it, the template
-    # path's names read derived (a DL19-era pilot print has the same board check over a substituted policy)
+    # The positive path runs against the real pin. The negative lacks the checked ladder.
     import intake_v2
     from export_v2 import engine, mapping, phase_leaf, point_rule, pricing
     from export_v2 import shave_provider as sp
-    monkeypatch.setattr(sp, "PTP_TEMPLATE_PATH_PINNED", pinned)
+    if not pinned:
+        incomplete = sp.pinned_theorems() - {point_rule.PTP_LADDER}
+        monkeypatch.setattr(sp, "pinned_theorems", lambda: incomplete)
     eng = engine.load()
     qr = CELLS.get(cell, (False,))[0]
     pj, printed = _real(eng, cell, monkeypatch, qr)
@@ -188,6 +184,16 @@ def test_the_production_prints_take_the_template_path(cell, pinned, monkeypatch)
         return
     if cell == "Kick":
         assert printed["certificate_instance"] == "PTPPolicySubmission.correct_kick"
+        assert printed["shave_kick"]["transient"] == {"host": "fresh", "qubit": 6218}
+        for transient in (None, {}, {"host": "dirty", "qubit": 6218}, {"host": "fresh", "qubit": 6217},
+                          {"host": "fresh", "qubit": 6218.0}, {"host": "fresh", "qubit": True}):
+            d = copy.deepcopy(printed)
+            if transient is None:
+                del d["shave_kick"]["transient"]
+            else:
+                d["shave_kick"]["transient"] = transient
+            with pytest.raises(intake_v2.Refused, match="R:shave-ir: .*fresh transient"):
+                intake_v2.shave_document(eng, d, "ptp")
         # a library policy's instance, or the pilot's board check, beside the production print: derived
         for edit in (lambda d: d.update(certificate_instance="PolicySubmission.Policies.NonDyadicPtp.correct_kick"),
                      lambda d: d["board_check"].update(theorem="PolicySubmission.Policies.NonDyadicPtp.check")):

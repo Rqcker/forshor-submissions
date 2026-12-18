@@ -178,6 +178,24 @@ def test_no_policy_theorem_is_substituted_on_the_tree_label(field, name):
 GUARDS = dict(leaf_uniform=True, negation_one_qubit=True, eligible=True, label_q=(Q, Q))
 
 
+def test_tree_peak_and_error_require_their_own_print_bridges(monkeypatch):
+    from export_v2 import shave_kick_scoped as S, shave_provider as sp
+    tp, kb, rows, scopes = _price_only(_doc("b20fit"))
+    names = {S.T20JK_COVERED_PEAK, S.TREE_DRIVER_KICK_MEASURED}
+    monkeypatch.setattr(sp, "pinned_theorems", lambda: frozenset(names))
+
+    def peak():
+        return S.t20jk_peak_coverage(tp, "semiclassical", scopes, rows, kb, theorem=S.T20JK_COVERED_PEAK, **GUARDS)
+
+    assert peak()["pinned"] is None
+    names.add(S.TREE_DRIVER_MEASURED_BRIDGE)
+    assert S.tree_driver_kick_eligibility("semiclassical", scopes)["pinned"] == S.TREE_DRIVER_MEASURED_BRIDGE
+    assert peak()["pinned"] is None
+    names.add(S.T20JK_PRINTED_PEAK)
+    assert peak()["pinned"] == S.T20JK_PRINTED_PEAK
+    assert S.t20jk_peak_coverage(tp, "semiclassical", scopes, rows, kb, **GUARDS)["pinned"] is None
+
+
 def test_the_pilot_citation_s_subject_is_the_shipped_tree_only():
     """`TreePilot.t20jk_peak` is stated for `TreePolicySubmission.policy` of the build checked (the shipped tree). The same
     priced run on another tree is not covered under that name, its subject first; every other guard is required too."""
@@ -309,7 +327,8 @@ def test_the_resolved_citation_covers_any_qualifying_tree(name):
                                 negation_one_qubit=S.one_qubit_negation(d["raw"], tp.raw), eligible=True,
                                 label_q=(lab["qubits"], lab["lean_qubits"]))
     assert cov["covered"] and cov["theorem"] == COVERED and cov["subject"].startswith("the resolved cell's own tree")
-    assert not any("shipped" in k for k in cov["hypotheses"]) and cov["W"] == w and cov["pinned"] is None
+    assert not any("shipped" in k for k in cov["hypotheses"]) and cov["W"] == w
+    assert cov["pinned"] == "Hybrid.J5Aqft.KickCert.TreeMenu.t20jk_printed_peak"
 
 
 def test_the_pilot_name_on_the_alternate_tree_is_refused_by_its_subject():

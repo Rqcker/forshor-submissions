@@ -158,7 +158,8 @@ def _tree_general_from_envelope(envelope: Dict[str, Any], policy_json: Dict[str,
     if ran is None:
         return None, why
     return {"harness": point_rule.TREE_HARNESS, "widths": "exact", "verdict": "accepted", "recordSha256": sha256_hex(rec),
-            "claim": point_rule.TREE_CLAIM, "ran": ran, "pointRule": point_rule.policy_rule(policy_json),
+            "claim": point_rule.SHAVE_TREE_CLAIM if "shaveIrSha256" in rec["kernel"] else point_rule.TREE_CLAIM,
+            "ran": ran, "pointRule": point_rule.policy_rule(policy_json),
             "kernel": rec["kernel"]}, None
 
 

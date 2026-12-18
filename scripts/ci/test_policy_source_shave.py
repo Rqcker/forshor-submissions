@@ -42,6 +42,20 @@ FORMER_PIN = 'ef6ae76d97062a3e91202e2aa4d1173ac68892d0'
 LIVE_PIN = '183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2'
 
 
+class CoherentMethods(unittest.TestCase):
+    def test_overrides(self):
+        for comparator in ('', 'def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid\n'):
+            for method in ps.LEAF_METHOD_LABELS:
+                field = f'exponentRotations := some .{method}'
+                source = src(SHAVE + comparator + design(field), HEAD + OVF + FULL + (CMP if comparator else ''))
+                ps.validate(source)
+                for bad in (source.replace(SHAVE, SHAVE + MEASURED), source.replace(field, field + ', ' + field)):
+                    with self.assertRaises(ValueError):
+                        ps.validate(bad)
+        mix = 'synthesis := some .mixedFallback, workRotations := some .direct, step2 := some .fallback, step4 := some .rossSelinger'
+        ps.validate(src(SHAVE + design(mix), HEAD + OVF + FULL))
+
+
 @mock.patch.object(ps, 'pinned_forshor_ref', lambda: FORMER_PIN)
 class Pending(unittest.TestCase):
     """At a pin with no `SHAVE_PINS` entry: refused by name, import included; nothing else moves."""
@@ -97,22 +111,29 @@ class PinnedLive(unittest.TestCase):
         theorems = ps.SHAVE_PINS[LIVE_PIN]['theorems']
         self.assertEqual(len(theorems), len(set(theorems)))
 
-    def test_only_plain_bands_are_on_offer(self):
+    def test_pin_does_not_override_compatible_selectors(self):
         for body in (MEASURED, SLICED, 'def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid\n',
                      'def submittedPhaseLeaf : Shor.PhaseLeaf := .rotations .mixedFallback\n'):
-            with self.subTest(body=body), self.assertRaises(ValueError):
-                ps.check_overflow_selector(src(body + SHAVE))
-        with self.assertRaises(ValueError):
-            ps.check_overflow_selector(src(SHAVE, namespace='TreePolicySubmission'))
+            with self.subTest(body=body):
+                self.assertEqual(ps.check_overflow_selector(src(body + SHAVE, HEAD + OVF + CMP + LEAF)), 'shave')
+        self.assertEqual(ps.check_overflow_selector(src(SHAVE, namespace='TreePolicySubmission')), 'shave')
+
+    def test_rotation_methods_are_offered_on_both_products_and_trees(self):
+        for namespace in ('PolicySubmission', 'TreePolicySubmission', 'PTPPolicySubmission'):
+            for method in ('direct', 'fallback', 'mixedFallback'):
+                with self.subTest(namespace=namespace, method=method):
+                    body = f'def submittedPhaseLeaf : Shor.PhaseLeaf := .rotations .{method}\n'
+                    text = src(body + SHAVE, HEAD + OVF + LEAF, namespace)
+                    if namespace == 'TreePolicySubmission':
+                        text = text.replace(POLICY, 'def policy : ShorTreeSubmission := Shor.ShorTreeSubmission.leaf\n')
+                    elif namespace == 'PTPPolicySubmission':
+                        text = text.replace('ShorPolicySubmission', 'PTP.PTPPolicy')
+                    ps.validate(text)
+                    self.assertEqual(ps.declared_overflow(text), 'shave')
 
 
-ALL_BOARDS = frozenset({'pp', 'full', 'ptp'})
-
-
-@mock.patch.object(ps, 'shave_boards', lambda: ALL_BOARDS)
-@mock.patch.object(ps, 'plain_shave_only', lambda: False)
 class Offered(unittest.TestCase):
-    """Once the pin ships the AF lowerer."""
+    """Exercise the actual verifier pin, including board-specific refusals."""
 
     def test_the_shipped_form_is_recognised(self):
         s = src(SHAVE)
@@ -314,8 +335,6 @@ if __name__ == '__main__':
     unittest.main()
 
 
-@mock.patch.object(ps, 'shave_boards', lambda: ALL_BOARDS)
-@mock.patch.object(ps, 'plain_shave_only', lambda: False)
 class KickBesideTheJ5Driver(unittest.TestCase):
     """M1 #18: a kick form beside J5's approximate-QFT driver is the mixed run (Lean DL19 `shaveDriverDoc` prints it in
     kick form; `shave_kick_scoped`'s `driver=` prices it); adaptiveB3 stays refused (Lean's `aqftExclusive`)."""
@@ -345,8 +364,6 @@ class KickBesideTheJ5Driver(unittest.TestCase):
         self.assertEqual(ps.SHAVE_AQFT_BESIDE_REFUSAL, BESIDE_REFUSAL)
 
 
-@mock.patch.object(ps, 'shave_boards', lambda: ALL_BOARDS)
-@mock.patch.object(ps, 'plain_shave_only', lambda: False)
 class TreeHybridKick(unittest.TestCase):
     """COMPLETION_STATUS #27k: a kick form on a tree's HRS-PP-hybrid is refused by name (no tree-hybrid kick statement);
     the tree's kick forms without the hybrid, the hybrid without a kick form and adaptiveB3 (its full run stays plain) are not."""

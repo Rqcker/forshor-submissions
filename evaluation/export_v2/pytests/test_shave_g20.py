@@ -34,10 +34,10 @@ def test_the_fixtures_are_lane_g_s_unedited_prints():
 
 
 #: cell: (Q, status, certificate, the pilot citation or None)
-TREE = {"T-4": (12980, "derived", "Shor.AF.j5_tree_coherent_kick", "Shor.AF.j5_tree_coherent_kick_peak"),
-        "T-17u": (8587, "derived", "Shor.AF.tree_hybrid_coherent_kick", "Shor.AF.tree_hybrid_coherent_kick_peak"),
-        "T-17b": (8587, "derived", "Shor.AF.tree_hybrid_coherent_kick", "Shor.AF.tree_hybrid_coherent_kick_peak"),
-        "T-17c": (8591, "derived", "Shor.AF.tree_hybrid_coherent_kick", "Shor.AF.tree_hybrid_coherent_kick_peak"),
+TREE = {"T-4": (12980, "lean-certified", "Shor.AF.j5_tree_coherent_kick", "Shor.AF.j5_tree_coherent_kick_peak"),
+        "T-17u": (8587, "lean-certified", "Shor.AF.tree_hybrid_coherent_kick", "Shor.AF.tree_hybrid_coherent_kick_peak"),
+        "T-17b": (8587, "lean-certified", "Shor.AF.tree_hybrid_coherent_kick", "Shor.AF.tree_hybrid_coherent_kick_peak"),
+        "T-17c": (8591, "lean-certified", "Shor.AF.tree_hybrid_coherent_kick", "Shor.AF.tree_hybrid_coherent_kick_peak"),
         "T-17s": (4486, "derived", "Shor.AF.tree_hybrid_measured_kick", None),
         "T-17f": (4493, "derived", "Shor.AF.tree_hybrid_measured_kick", None),
         "TQ-band": (4488, "derived", "derived", None)}
@@ -53,7 +53,7 @@ def _tree(doc):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("cell", sorted(TREE))
-def test_a_g20_tree_print_binds_derived_until_promotion(cell):
+def test_a_g20_tree_print_binds_at_the_verifier_pin(cell):
     q, status, cert, pilot = TREE[cell]
     doc = _doc(cell)
     assert doc["full_board"]["qubit_label"]["theorem"] == (pilot or "none (derived)")
@@ -64,7 +64,7 @@ def test_a_g20_tree_print_binds_derived_until_promotion(cell):
 @pytest.mark.slow
 def test_a_pilot_citation_binds_only_on_its_configuration_and_reads_certified_once_promoted(monkeypatch):
     import copy
-    from export_v2 import shave_ir as I
+    from export_v2 import shave_provider
     from tree_route import verify
     doc = _doc("T-4")
     # the bridge dropped from the printed status: refused
@@ -84,10 +84,11 @@ def test_a_pilot_citation_binds_only_on_its_configuration_and_reads_certified_on
     lab["lean_qubits_status"] = "Lean-certified upper bound: " + lab["lean_qubits_status"]
     with pytest.raises(verify.Stop):
         _tree(bad)
-    # promoted (the pin would ship the peak and its bridge): exact at this Q
-    monkeypatch.setattr(I, "KICK_PEAK_PROMOTED", frozenset({"Shor.AF.j5_tree_coherent_kick_peak"}))
     _p, pr = _tree(doc)
     assert (pr["qubits"], pr["qubitsStatus"]) == (12980, "lean-certified")
+    # A theorem without its printing bridge is not enough.
+    monkeypatch.setattr(shave_provider, "pinned_theorems", lambda: frozenset({"Shor.AF.j5_tree_coherent_kick_peak"}))
+    assert _tree(doc)[1]["qubitsStatus"] == "derived"
 
 
 def test_the_partial_tree_cells_are_staged_with_their_exact_scope_maps_and_readings():
@@ -95,18 +96,36 @@ def test_the_partial_tree_cells_are_staged_with_their_exact_scope_maps_and_readi
     lab = lambda thm, status, q: {"theorem": thm, "lean_qubits": q, "lean_qubits_status": status}
     s17 = {"step1": {"form": "b2r", "mstar": 13}}
     f17 = {"qftComparator": {"form": "b2r", "mstar": "auto"}}
-    kw = dict(tree=True, comparator="hybrid", readout="semiclassical")
+    kw = dict(tree=True, comparator="hybrid", readout="semiclassical",
+              lowerer="Shor.IR.HRSHybrid.ShaveKick.afTreeMeasuredHybridK / afTreeCoherentHybridK")
     # T-17s: Q = 4,486 exact (hyb_T17s_peak); T-17f: Q <= 4,493 only (hyb_T17f_peak's upper bound)
-    ok_s = I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17s_peak", "Lean-certified: =", 4486), scopes=s17, q=4486, **kw)
+    ok_s = I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17s_peak", "Lean-certified: =", 4486), scopes=s17, q=4486,
+                             params={"W": 44, "g": 3}, **kw)
     ok_f = I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17f_peak", "Lean-certified upper bound: Q <= 4,493", 4493),
-                             scopes=f17, q=4493, **kw)
-    assert all(x["matches"] and x["kindMatches"] and x["qMatches"] and not x["exact"] for x in (ok_s, ok_f))
+                             scopes=f17, q=4493, params={"W": 48, "g": 4}, **kw)
+    assert all(x["matches"] and x["kindMatches"] and x["qMatches"] and x["promoted"] for x in (ok_s, ok_f))
+    assert ok_s["exact"] and not ok_f["exact"] and ok_f["kind"] == "upper"
+    for params in ({"W": 44, "g": 4}, {"W": 45, "g": 3}, None):
+        assert not I.kick_peak_pilot(lab(ok_s["theorem"], "Lean-certified: =", 4486), scopes=s17, q=4486,
+                                     params=params, **kw)["matches"]
     # the swapped maps, the other reading, another Q: not matched
     assert not I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17s_peak", "Lean-certified: =", 4486), scopes=f17, **kw)["matches"]
     assert not I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17f_peak", "Lean-certified: =", 4493), scopes=f17, **kw)["kindMatches"]
     assert not I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17s_peak", "Lean-certified: =", 4487), scopes=s17, q=4486, **kw)["qMatches"]
     assert not I.kick_peak_pilot(lab("Shor.AF.SF17p.hyb_T17s_peak", "Lean-certified: =", 4486), scopes=s17,
                                  tree=False, comparator="hybrid", readout="semiclassical")["matches"]
+
+
+def test_ranking_cannot_read_a_pinned_upper_bound_as_an_equality():
+    from export_v2 import mapping
+    block = {"board": "full", "schema": "forshor.shave-kick-price/v1", "rankedTKind": "deterministic",
+             "rankedT": 1, "tDeterministic": 1, "qubits": 4493, "qubitsStatus": "lean-certified-upper-bound",
+             "printed": {"verified": True, "printsQ": True}, "certificate": {"peak": "Shor.AF.SF17p.hyb_T17f_peak"}}
+    assert mapping.check_af_kick_block(block)["qubits"] == 4493
+    for bad in ({"qubitsStatus": "lean-certified"}, {"board": "pp"}, {"printed": {"verified": True}},
+                {"certificate": {"peak": "Shor.AF.SF17p.hyb_T17s_peak"}}):
+        with pytest.raises(ValueError, match="pinned Q theorem"):
+            mapping.check_af_kick_block({**block, **bad})
 
 
 @pytest.mark.slow
@@ -158,9 +177,12 @@ def test_the_workband_comparator_cut_peak_is_an_upper_bound_on_its_exact_coverag
     cmp_ = {"qftComparator": {"form": "b2r", "mstar": "auto"}}
     for tree, thm in ((False, "Shor.AF.SF17h.cut_comparator_peak_le"), (True, "Shor.AF.SF17h.tree_cut_comparator_peak_le")):
         lab = {"theorem": thm, "lean_qubits": 4493, "lean_qubits_status": "Lean-certified upper bound: Q <= 4,493"}
-        kw = dict(tree=tree, comparator="hybrid", readout="semiclassical", scopes=cmp_, q=4493, variant="cut", lowerer=low)
+        lab["lean_qubits_status"] += " " + I.KICK_PEAK_STAGED[thm]["bridge"]
+        args = "P t (ofTreeShaved P t)" if tree else "P .bands (ofPolicyShaved P)"
+        kw = dict(tree=tree, comparator="hybrid", readout="semiclassical", scopes=cmp_, q=4493, variant="cut",
+                  lowerer=f"{low} ({args} sigma p a flag)")
         ok = I.kick_peak_pilot(lab, **kw)
-        assert ok["matches"] and ok["kindMatches"] and ok["qMatches"] and not ok["exact"]     # staged, not promoted
+        assert ok["matches"] and ok["kindMatches"] and ok["qMatches"] and ok["promoted"] and ok["bridged"] and not ok["exact"]
         for bad in ({"variant": "plain"}, {"variant": "flag"}, {"lowerer": "Shor.IR.HRSHybrid.ShaveKick.afMeasuredHybridK"},
                     {"tree": not tree}, {"scopes": {"step1": {"form": "b2r", "mstar": 13}}}, {"readout": "coherent"}):
             assert not I.kick_peak_pilot(lab, **{**kw, **bad})["matches"], bad

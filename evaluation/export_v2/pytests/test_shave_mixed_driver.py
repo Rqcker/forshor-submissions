@@ -261,7 +261,15 @@ def test_pp19b_the_driver_beside_a_band_it_leaves_exact(eng):
     view, ranked = _price_band(eng, _band_doc("PP-19b"), measured=True, design={"scratch": BAND})
     drv = view["full"]["afAqft"]
     assert ranked["qubits"] == 8799 and view["shave"]["qubitsStatus"] == "derived" and view["shave"]["certificate"] == "derived"
-    assert drv["bands"] == [{"family": "scratch", "maxError": "25e-5", "cut": 36, "allowance": "1/4000", "calls": 16380}]
+    band, = drv["bands"]
+    assert {k: v for k, v in band.items() if k != "transforms"} == {
+        "family": "scratch", "maxError": "25e-5", "cut": 36, "allowance": "1/4000", "calls": 16380}
+    tx, = band["transforms"]
+    assert (tx["width"], tx["calls"]) == (4398, 16380)
+    for field, key in (("TBase", "TBase"), ("rotations", "Rotations")):
+        delta = sum(r["calls"] * (r[field] - r["exact" + key]) for r in drv["roles"])
+        delta += tx["calls"] * (tx["banded" + key] - tx["exact" + key])
+        assert drv["readout" + key] + delta == drv[field]
     assert Fraction(drv["budget"]["claimed"]) == Fraction(drv["budget"]["allowance"]) + Fraction(1, 4000)
     assert "qft" not in view["full"]                              # the band's own price is not charged a second time
     assert ranked["T"] == drv["T"]

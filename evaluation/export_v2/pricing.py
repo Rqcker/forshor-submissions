@@ -118,13 +118,12 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
         if quotient:
             from . import shave_quotient
             shave_quotient.check_profile(quotient)
-            if primitive or (leaf is not None and getattr(leaf, "form", None) in ("uniform", "cma")):
-                # Lean's print paths refuse a kick leaf or primitive beside a quotient-stream profile (DL21's text); the
-                # controlled quotient (Steps 1, 2, 5 in kick form) is priced only once the pin admits and prints it
-                quotient_steps = shave_quotient.steps_request(primitive, leaf)
+            if primitive or full_primitive or (leaf is not None and getattr(leaf, "form", None) in ("uniform", "cma")):
+                default = primitive or full_primitive
+                quotient_steps = shave_quotient.steps_request(default, leaf)
                 # the PhaseProduct board keeps the declaration's own kick (`ppKick`, standalone: AF-B3 included)
                 from . import shave_kick_scoped as _sks_q
-                quotient_pp_kick = {"primitive": _sks_q.backend_of(primitive), "leaf": leaf}
+                quotient_pp_kick = {"primitive": _sks_q.backend_of(default), "leaf": leaf}
                 primitive = full_primitive = None
                 leaf = None
             design = None
@@ -134,6 +133,10 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
         declared = design or {}
         if "full" in boards and getattr(pp, "cut_selection", None) is not None and pp.cut_selection != (declared, fallback or {}):
             shave_provider.refuse("R:shave-design", "cut hybrid methods or families disagree with the print")
+        if getattr(pp, "original_work_cuts", None) is not None and set(declared) == {"work"}:
+            # The two work transforms have already been lowered as effective cuts. The hybrid ledger
+            # reserves their family ceiling, so the generic QFT overlay must not replace them again.
+            design = None
         kick_design, design = _sks.kick_design_of(design)
         kick_primitive = primitive or full_primitive
         kick_leaf = leaf if _sks.kick_leaf(leaf) else None
@@ -202,7 +205,7 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
         if (hybrid is not None or pp.comparator == "hybrid") and delta_key != HYBRID_DELTA and "full" in boards:
             raise ValueError(f"an HRS-PP-hybrid full-board row is priced at delta {HYBRID_DELTA} only, not {delta_key}")
         # the AF hybrid and its mixed fallback are the AF row's own (`shave_view.full_view`), not the grow-mode hooks below
-        shave_hooks = {**({"hybrid": True} if hybrid is not None else {}), **({"fallback": fallback} if fallback else {}),
+        shave_hooks = {**({"hybrid": hybrid} if hybrid is not None else {}), **({"fallback": fallback} if fallback else {}),
                        **({"shell_leaf": True} if signed_af else {}),
                        **({"qft": qft_design} if qft_design else {}),
                        **({"quotient": quotient} if quotient else {}),

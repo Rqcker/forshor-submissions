@@ -823,8 +823,11 @@ def plan_readout_variant(index: Dict[str, Any], *, digest: str, login: str, head
         # (`R:sliced-*`), so the pair is not archived.
         raise ArchiveRefused("a sliced-adder result is a PhaseProduct entry with no synthesis method "
                              "(refused by R:sliced-*); it cannot be archived beside one")
+    ptp_axes = PTP_OPTION_AXES
+    if board == "ptp" and overflow == OVERFLOW_SHAVE and primitive == "catalyticB2" and leaf is None:
+        ptp_axes = (*ptp_axes, "primitive")
     if board == "ptp" and any(asked.get(axis) is not None for axis in PTP_OPTION_AXES) \
-            and any(asked[axis] != KIND_DEFAULT[axis] for axis in KIND_DEFAULT if axis not in PTP_OPTION_AXES):
+            and any(asked[axis] != KIND_DEFAULT[axis] for axis in KIND_DEFAULT if axis not in ptp_axes):
         # A PhaseTripleProduct leaf, sliced adder or scratch negation re-prices that board's own rows; the readout design, QFT
         # design, comparator, synthesis method, primitives and aqft driver are the PhaseProduct board's and the full run's.
         raise ArchiveRefused(f"a {board!r} entry that declares a leaf, a sliced adder or a scratch negation carries no readout design, primitive, "

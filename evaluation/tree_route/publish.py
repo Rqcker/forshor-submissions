@@ -189,9 +189,9 @@ def check_shave_record(v: Dict[str, Any], *, model: Dict[str, Any], store, need_
         need("board_tables" in printed, "palette", SHAVE_PALETTE_REFUSAL)
         evidence, why = store.stomirror(policy, model, "pp")
         need(evidence is not None, "mirror", f"the bands carry no accepted policy-check evidence for this epoch: {why}")
-        # COMPAT A5: the kernel block of a shave tree's palette binds the printed circuit (no widths module is built)
-        kernel = (((v.get("envelope") or {}).get("record") or {}).get("kernel"))
-        need(kernel is None or kernel.get("widthsModuleSha256") == _verify.shave_palette_binding(printed), "palette",
+        # Bind the verified envelope to the very circuit used to reprice this tree.
+        kernel = evidence.get("kernel")
+        need(isinstance(kernel, dict) and kernel.get("shaveIrSha256") == _verify.shave_palette_binding(printed), "palette",
              "the palette's kernel record binds another circuit than the printed shave tree's")
     return {"raw": raw, "policy": policy, "mirror": evidence, "provider": provider, "prices": prices}
 # shave end

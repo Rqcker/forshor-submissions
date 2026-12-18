@@ -36,6 +36,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -502,36 +503,59 @@ def ancilla_free_provider(policy):
         raise StarterError(f"cannot lower this policy without overflow wires: {error}") from error
 
 
-def ancilla_free_price(path: Path, n: int, delta: float, full: bool) -> dict:
+def ancilla_free_price(path: Path, n: int, delta: float, full: bool, *, semiclassical: bool = False) -> dict:
     """The plain banded route. Local estimates do not carry hosted proof records."""
     if n != N or delta != DEFAULT_DELTA:
         raise StarterError("ancilla-free pricing requires n = 2048 and delta = 0.01")
     policy = submission_policy(path)
-    provider = ancilla_free_provider(policy)
     pair = policy.mode == tt.PAIR
+    if semiclassical and not pair:
+        raise StarterError("--semiclassical requires a PhaseProduct policy")
+    if semiclassical and not full:
+        raise StarterError("--semiclassical cannot be combined with --no-full")
+    provider = ancilla_free_provider(policy)
     single = provider.price_pp(n, delta) if pair else provider.price_ptp(n, delta)
 
-    def row(board, qubits, cost, strict):
-        return {"board": board, "qubits": qubits, "qubitsStrict": qubits + 1,
+    def row(board, qubits, cost, strict, strict_qubits):
+        return {"board": board, "qubits": qubits, "qubitsStrict": strict_qubits,
                 "upperBound": board == "ptp", "T": cost, "tStrict": strict, "score": qubits * cost}
 
-    rows = [row("pp" if pair else "ptp", single["qubits"], single[provider.currency]["T"], single["tStrict"])]
-    if pair and full:
+    rows = [row("pp" if pair else "ptp", single["qubits"], single[provider.currency]["T"], single["tStrict"], single["qubitsStrict"])]
+    if semiclassical:
+        from export_v2.shave_provider import SHAVE_DELTA
+        try:
+            view = provider.full_view(n, delta, SHAVE_DELTA, "Submission", measured=True)
+        except ValueError as error:
+            raise StarterError(f"cannot price semiclassical readout: {error}") from error
+        # The top-level full T is the coherent comparison. Strict counts also change with the readout.
+        measured, shave = view["full"]["readout"], view["shave"]
+        rows.append(row("full", measured["qubits"], measured["T"], shave["tStrict"], shave["qubitsStrict"]))
+    elif pair and full:
+        from export_v2.shave_provider import STRICT_EXTRA_QUBITS, STRICT_T_PER_TOFFOLI
         run = provider.coherent(delta)
-        rows.append(row("full", run["qubits_peak"], run["T"], run["T"] + 3 * run["inPlaceToffoli"]))
+        rows.append(row("full", run["qubits_peak"], run["T"], run["T"] + STRICT_T_PER_TOFFOLI * run["inPlaceToffoli"],
+                        run["qubits_peak"] + STRICT_EXTRA_QUBITS))
     return {"schema": "forshor-starter.ancilla-free/1", "overflow": "shave", "mode": policy.mode,
+            **({"readout": "semiclassical"} if semiclassical else {}),
             "n": n, "delta": delta, "canonicalDigest": provider.canonical_digest, "rows": rows,
             "trust": "Local Python estimate for the plain method. Not a Lean check, an accepted entry or a rank."}
 
 
 def template(path: Path, lib: Optional[str] = None, forshor: Optional[Path] = None, sliced_add: bool = False,
-             *, ancilla_free: bool = False) -> str:
+             *, ancilla_free: bool = False, semiclassical: bool = False, phase_product_entry: Optional[str] = None) -> str:
     """The submission file for a policy. `sliced_add` (opt-in; only the `template` command passes True) appends the
     bit-sliced adder declaration to a PhaseProduct file, so a NEW submission defaults to pricing every shifted add as one
     adder of width `w2 - sh`; delete the declaration to price them the legacy way. A programmatic call without it is
     unchanged."""
     import policy_to_template as ptt
     policy = submission_policy(path)
+    if semiclassical:
+        if not ancilla_free or policy.mode != tt.PAIR:
+            raise StarterError("--semiclassical requires --ancilla-free and a PhaseProduct policy")
+        if not re.fullmatch(r"[0-9a-f]{40}", phase_product_entry or ""):
+            raise StarterError("--semiclassical requires --phase-product-entry with 40 lowercase hex digits")
+    elif phase_product_entry is not None:
+        raise StarterError("--phase-product-entry requires --semiclassical")
     try:
         name = ptt.library_of(forshor) if forshor else (lib or ptt.DEFAULT_LIB)
         if not ancilla_free:
@@ -542,8 +566,12 @@ def template(path: Path, lib: Optional[str] = None, forshor: Optional[Path] = No
         end = f"end {namespace}"
         if not source.rstrip().endswith(end):
             raise StarterError("unexpected template namespace")
-        return (f"import {name}.ShorVerification.Framework.OverflowMode\n" + source.rstrip().removesuffix(end)
-                + "def submittedOverflow : Shor.OverflowMode := .shave\n\n" + end + "\n")
+        imports = f"import {name}.ShorVerification.Framework.OverflowMode\n"
+        selectors = "def submittedOverflow : Shor.OverflowMode := .shave\n\n"
+        if semiclassical:
+            from scripts.ci.policy_source import MEASURED_READOUT_FORM
+            selectors += f'{MEASURED_READOUT_FORM}\ndef phaseProductEntry : String := "{phase_product_entry}"\n'
+        return imports + source.rstrip().removesuffix(end) + selectors + end + "\n"
     except ptt.TemplateError as e:
         raise StarterError(f"cannot write a ForShor policy: {e}")
 
@@ -643,7 +671,8 @@ def show_measured(r: Dict[str, Any]) -> None:
 
 def show(r: Dict[str, Any]) -> None:
     if r.get("schema") == "forshor-starter.ancilla-free/1":
-        print(f"Ancilla-free {r['mode']} · n = {r['n']}, delta = {r['delta']}")
+        readout = f", {r['readout']} readout" if "readout" in r else ""
+        print(f"Ancilla-free {r['mode']}{readout} · n = {r['n']}, delta = {r['delta']}")
         for row in r["rows"]:
             relation = "<=" if row["upperBound"] else "="
             print(f"  {row['board']}: Q {relation} {_f(row['qubits'])}, T = {_t(row['T'])}, Q x T = {row['score']:.6e}")
@@ -787,6 +816,9 @@ def main(argv=None) -> int:
     for command in (a1, a3):
         command.add_argument("--ancilla-free", action="store_true",
                              help="use plain internal borrowing (.shave) for one banded PP or PTP policy")
+        command.add_argument("--semiclassical", action="store_true",
+                             help="select measured full order finding for --ancilla-free PhaseProduct")
+    a3.add_argument("--phase-product-entry", help="matching PhaseProduct board entry, required for --semiclassical")
     g3 = a3.add_mutually_exclusive_group()
     g3.add_argument("--lib", choices=("ForShor",), help="ForShor's Lean library name (ForShor; the only one at the pinned commit)")
     g3.add_argument("--forshor", type=Path, help="your ForShor checkout; the library name is read off it")
@@ -803,8 +835,12 @@ def main(argv=None) -> int:
         if a.cmd == "price":
             if not 16 <= a.n <= 1 << 15:
                 raise StarterError("n must be in [16, 32768]")
-            pricing = ancilla_free_price if a.ancilla_free else price
-            r = pricing(a.policy, a.n, a.delta, full=not a.no_full)
+            if a.semiclassical and not a.ancilla_free:
+                raise StarterError("--semiclassical requires --ancilla-free")
+            if a.ancilla_free:
+                r = ancilla_free_price(a.policy, a.n, a.delta, full=not a.no_full, semiclassical=a.semiclassical)
+            else:
+                r = price(a.policy, a.n, a.delta, full=not a.no_full)
             show(r)
             if a.json:
                 _emit(r, a.json)
@@ -820,7 +856,8 @@ def main(argv=None) -> int:
                 _emit(r, a.json)
             return 0 if r.get("conversion_agrees", True) else 1
         elif a.cmd == "template":
-            _emit(template(a.policy, a.lib, a.forshor, sliced_add=True, ancilla_free=a.ancilla_free), a.out)
+            _emit(template(a.policy, a.lib, a.forshor, sliced_add=True, ancilla_free=a.ancilla_free,
+                           semiclassical=a.semiclassical, phase_product_entry=a.phase_product_entry), a.out)
         elif a.cmd == "lean-input":
             _emit(lean_input(a.policy), a.out)
         elif a.cmd == "examples":

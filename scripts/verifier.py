@@ -654,7 +654,8 @@ def get_changed_files(repo: Path) -> tuple[bool, list[str], str]:
     if diff["returncode"] != 0:
         return False, [], diff["output"].strip()
 
-    files = [line.strip() for line in diff["output"].splitlines() if line.strip()]
+    # Spaces are legal in Git paths; never trim an extra path into the allowlist.
+    files = diff["output"].splitlines()
     return True, files, f"Compared {base}...{head}."
 
 

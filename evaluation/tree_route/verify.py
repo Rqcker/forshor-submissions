@@ -601,7 +601,8 @@ def bands_evidence(policy_json: Dict[str, Any], *, sto_tree: Optional[Path], wor
     except point_rule.PointRuleError as error:                  # a point the palette itself cannot be read from: the submission's
         raise Stop("refused", "points", str(error)) from None
     try:
-        kernel = point_rule.tree_kernel_block((document or {}).get("board_tables"), forshor_commit, widths_sha256, rule)
+        kernel = point_rule.tree_kernel_block((document or {}).get("board_tables"), forshor_commit, widths_sha256, rule,
+                                              shave=(document or {}).get("schema") == SHAVE_TREE_SCHEMA)
     except point_rule.PointRuleError as error:                  # the kernel's printed fields disagree with what the verifier computes: the platform's
         raise Stop("tool-failure", "points", str(error), deterministic=True) from None
     return tree_general_envelope(policy_json, Path(sto_tree), out, kernel)
@@ -640,7 +641,7 @@ def _stop_detail(stop: Stop, record: Dict[str, Any]) -> str:
     return detail
 
 
-def selection_record(raw: dict, document: dict, source: str) -> Dict[str, Any]:
+def selection_record(raw: dict, document: dict, source: str, *, provider=None) -> Dict[str, Any]:
     """The readout route's verification of the printed document's selections (the readout, the full-run design, the
     synthesis methods, the driver, the HRS-PP-hybrid, the full-board primitive), through the functions a band policy's
     verification runs (`intake_v2.gate_readout_selections`, `bind_readout_route`, `qualification_record`) with the tree's
@@ -658,11 +659,12 @@ def selection_record(raw: dict, document: dict, source: str) -> Dict[str, Any]:
     if document.get("submitted_readout") != "semiclassical" and not any(k in document for k in selectors) \
             and not declared:
         return {}                                   # the plain coherent tree: no selection to qualify
-    pp = pp_provider.TreeProvider(raw)
+    pp = provider if provider is not None else pp_provider.TreeProvider(raw)
     view = pp.export_view(document)
     try:
         intake_v2.refuse_awaiting_proofs(pp, document)
-        intake_v2.gate_readout_selections(source, view)
+        if provider is None:
+            intake_v2.gate_readout_selections(source, view)
         P = engine.load().tables.Policy.from_json(policy_json_of_raw(raw))
         selected, readout, full_primitive, comparator = intake_v2.bind_readout_route(P, document, source, epoch.model_of(),
                                                                                     provider=pp)
@@ -794,9 +796,11 @@ def verify(source_bytes: bytes, *, forshor_tree: Optional[Path], workdir: Path, 
             except boards.BoardRefused as refusal:
                 raise Stop("refused", "board", str(refusal)) from None
             policy_json = _py("policy", policy_json_of, document["raw"])
+            af_provider, af_record = _py("shave", shave_tree_priced, document, board, _policy_source.declared_leaf(source))
             record.update(printed=document, digest=digest_of(document["raw"]), route_variant="shave", policy=policy_json,
                           mode=policy_json["mode"], pointRules=point_rules,
-                          shave=_shave_tree(document, board, _policy_source.declared_leaf(source)))
+                          shave=af_record)
+            record.update(_py("selection", selection_record, document["raw"], document, source, provider=af_provider))
             # COMPAT A5 (DL18 prints `board_tables` on the shave tree): the palette's evidence, as a grow tree's, from the
             # kernel's printed check of the tables; a shave tree builds no widths module (its widths are native), so the
             # kernel block binds the printed full-board circuit instead (`shave_palette_binding`)
@@ -806,8 +810,8 @@ def verify(source_bytes: bytes, *, forshor_tree: Optional[Path], workdir: Path, 
                                forshor_commit=checkout_commit(forshor_tree))
                 if envelope is not None:
                     record["envelope"] = envelope
-            return finish("success", "shave", "ancilla-free tree submission: the printed document agrees with the price; "
-                                              "publication waits for the verifier pin (R:shave-pending)")
+            record["publishable"] = bool(record.get("envelope")) and board == "pp"
+            return finish("success", "shave", "ancilla-free tree submission: the printed document agrees with the price")
         raw = document["raw"]
         record.update(printed=document, digest=digest_of(raw))
 

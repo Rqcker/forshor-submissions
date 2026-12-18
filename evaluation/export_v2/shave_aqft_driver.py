@@ -273,9 +273,12 @@ def price(pp, view_full: Dict[str, Any], full: Dict[str, Any], body: Any, *, rea
                       **({"CP": int(site.get("CP", 0))} if r["choice"] != "arithmeticCT" else {})})
     bands = []
     for fam, b in sorted(band.items()):
+        transforms = []
         for x in b["entries"]:
             k = x["calls"]
             (e_base, e_rot, e_tof), (t_base, t_rot, t_tof) = x["exactCost"], x["truncCost"]
+            transforms.append({"width": x["width"], "calls": k, "exactTBase": e_base, "exactRotations": e_rot,
+                               "bandedTBase": t_base, "bandedRotations": t_rot})
             base += k * (t_base - e_base)
             rot += k * (t_rot - e_rot)
             tof += k * (t_tof - e_tof)
@@ -283,7 +286,7 @@ def price(pp, view_full: Dict[str, Any], full: Dict[str, Any], body: Any, *, rea
             d_other[0] += k * (o_t[0] - o_e[0])
             d_other[1] += k * (o_t[1] - o_e[1])
         bands.append({"family": fam, "maxError": b["maxError"], "cut": b["cut"], "allowance": str(b["allowance"]),
-                      "calls": b["calls"]})
+                      "calls": b["calls"], "transforms": transforms})
     if base < 0 or rot < 1:
         raise AssertionError("the driver's census is not a run")
     pool = pool_exact(pp, delta_key)

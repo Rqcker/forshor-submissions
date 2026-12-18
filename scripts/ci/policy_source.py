@@ -226,19 +226,17 @@ PP_ENTRY_SHIPPED_ONLY = (f'the PhaseProduct entry an order-finding submission ta
 # default and identical to omission. ADMISSION IS DECIDED BY THE VERIFIER PIN: the ForShor commit `evaluation/policy-trees.json`
 # pins is looked up in `SHAVE_PINS`, which says on which boards that commit ships the AF lowerer and prints `shave_ir`
 # (`shave_boards`). A board the pin does not offer is refused by name (`R:shave-pending`), because Lean would have no
-# `Shor.OverflowMode` (or no AF document) to elaborate the file against. `SHAVE_PINS` is empty until the owner moves the pin.
+# `Shor.OverflowMode` (or no AF document) to elaborate the file against.
 OVERFLOW_NAME = 'submittedOverflow'
 OVERFLOW_IMPORT = 'ForShor.ShorVerification.Framework.OverflowMode'
 OVERFLOW_SELECTOR = re.compile(r"(?<![\w'])submittedOverflow(?![\w'])")
 #: ForShor commit -> what it ships for `.shave`: the boards whose AF lowering it certifies AND prints a `forshor.shave/v1`
 #: document for (`pp`: the PhaseProduct board; `full`: its order-finding run; `ptp`: the PhaseTripleProduct board), and the
 #: theorems that label an AF row's Q (`evaluation/export_v2/shave_provider.PROOF_LABELS` names which). An entry is added in the
-#: pin move that ships them, never before: the workbench commits (forshor-af `de7f4444f`: `shave_ir` for `pp`/`full`;
-#: `02f8da29a`: the P-AF9 module) are not upstream yet.
+#: pin move that ships them. Design compatibility is checked by the selector rules below, including `_shave_beside`.
 SHAVE_PINS = {
-    "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2": {   # ForShor #102; only plain band policies have a matching site reader.
+    "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2": {   # ForShor #102
         "boards": ["pp", "full", "ptp"],
-        "plainOnly": True,
         "theorems": [
             "Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits",
             "Shor.PhaseProductLowerer.ofTreeShaved_signedPhaseProductQubits",
@@ -268,6 +266,62 @@ SHAVE_PINS = {
             "Shor.AF.j5_tree_coherent_kick",
             "Shor.AF.j5_tree_semiclassical_kick",
             "Shor.AF.tree_hybrid_coherent_kick",
+            "Shor.AF.j5_semiclassical_kick_peak",
+            "Shor.AF.j5_coherent_kick_peak",
+            "Shor.AF.j5_tree_semiclassical_kick_peak",
+            "Shor.AF.j5_tree_coherent_kick_peak",
+            "Shor.AF.tree_hybrid_measured_kick_peak",
+            "Shor.AF.tree_hybrid_coherent_kick_peak",
+            "Shor.AF.KickBoardQ.j5Semi_printed",
+            "Shor.AF.KickBoardQ.j5Coh_printed",
+            "Shor.AF.KickBoardQ.j5TreeSemi_printed",
+            "Shor.AF.KickBoardQ.j5TreeCoh_printed",
+            "Shor.AF.KickBoardQ.treeHybMeas_printed",
+            "Shor.AF.KickBoardQ.treeHybCoh_printed",
+            "Shor.AF.hybrid_measured_kick_peak",
+            "Shor.AF.hybrid_coherent_kick_peak",
+            "Shor.AF.KickBoardQ.hybMeas_printed",
+            "Shor.AF.KickBoardQ.hybCoh_printed",
+            "Shor.AF.SF17p.j5_semiclassical_partial",
+            "Shor.AF.SF17p.j5_F8_peak",
+            "Shor.AF.SF17p.hyb_T17s_peak",
+            "Shor.AF.SF17p.hyb_T17f_peak",
+            "Shor.AF.KickBoardQ.cutCmp_printed",
+            "Shor.AF.KickBoardQ.treeCutCmp_printed",
+            "Shor.AF.SF17h.cut_comparator_peak_le",
+            "Shor.AF.SF17h.tree_cut_comparator_peak_le",
+            "Shor.AF.SF17h.work_merge",
+            "Shor.AF.SF17h.work_printed_eq",
+            "Shor.AF.SF17h.work_provider_eq",
+            "Shor.AF.SF17h.work_charge",
+            "Shor.AF.SF17h.work_ledger",
+            "Shor.IR.HRSHybrid.ShaveCert.afCutHybrid_measured_peak2048",
+            "Shor.IR.HRSHybrid.ShaveCert.afTreeCutHybrid_measured_peak2048",
+            "Shor.AF.pp_kick_peak2048",
+            "Shor.AF.flag_measured_kick",
+            "Shor.AF.flag_measured_kick_peak",
+            "Shor.AF.flag_coherent_kick",
+            "Shor.AF.flag_coherent_kick_peak",
+            "Shor.AF.cut_measured_kick",
+            "Shor.AF.cut_measured_kick_peak",
+            "Shor.AF.cut_coherent_kick",
+            "Shor.AF.cut_coherent_kick_peak",
+            "Shor.AF.tree_flag_measured_kick",
+            "Shor.AF.tree_flag_measured_kick_peak",
+            "Shor.AF.tree_flag_coherent_kick",
+            "Shor.AF.tree_flag_coherent_kick_peak",
+            "Shor.AF.tree_cut_measured_kick",
+            "Shor.AF.tree_cut_measured_kick_peak",
+            "Shor.AF.tree_cut_coherent_kick",
+            "Shor.AF.tree_cut_coherent_kick_peak",
+            "Shor.AF.KickBoardQ.flagMeas_printed",
+            "Shor.AF.KickBoardQ.flagCoh_printed",
+            "Shor.AF.KickBoardQ.cutMeas_printed",
+            "Shor.AF.KickBoardQ.cutCoh_printed",
+            "Shor.AF.KickBoardQ.treeFlagMeas_printed",
+            "Shor.AF.KickBoardQ.treeFlagCoh_printed",
+            "Shor.AF.KickBoardQ.treeCutMeas_printed",
+            "Shor.AF.KickBoardQ.treeCutCoh_printed",
             "Shor.AF.tree_hybrid_measured_kick",
             "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_measured_correct",
             "Shor.IR.HRSHybrid.ShaveCert.afFlagHybrid_coherent_correct",
@@ -294,6 +348,14 @@ SHAVE_PINS = {
             "Shor.PhaseProductLowerer.ReferenceAF.j5Tree_semiclassical_correct",
             "Shor.IR.HRSHybrid.ShaveCert.afTreeHybrid_measured_correct",
             "Shor.PTP.AF.shaved_card",
+            "PTPPolicySubmission.check",
+            "PTPPolicySubmission.chain_exact",
+            "PTPPolicySubmission.board_ladder",
+            "PTPPolicySubmission.correct_shave",
+            "PTPPolicySubmission.correct_kick",
+            "PTPPolicySubmission.shave_qubits",
+            "Shor.PTP.AF.PTPKick.board_diag",
+            "Shor.PTP.AF.PTPKick.board_peak",
             "Shor.PTP.AF.PTPKick.ptpKick_peak",
             "Shor.PTP.AF.PTPKick.ptpKick_run",
             "Shor.PTP.AF.PTPKick.ptpKick_ket",
@@ -302,10 +364,18 @@ SHAVE_PINS = {
             "Hybrid.J5Aqft.j5AqftR_coherent",
             "Hybrid.J5Aqft.j5AqftR_runPeak2048",
             "Hybrid.J5Aqft.j5AqftR_runPeak2048_oneQubit",
+            "Hybrid.J5Aqft.KickCert.j5AqftTreeK_measured",
+            "Hybrid.J5Aqft.KickCert.TreeMenu.measured",
+            "Hybrid.J5Aqft.KickCert.TreeMenu.t20jk_covered_peak",
+            "Hybrid.J5Aqft.KickCert.TreeMenu.t20jk_printed_peak",
             "Shor.AF.Quotient.quotientSemiclassicalKickCorrect",
             "Shor.AF.Quotient.quotientTreeSemiclassicalKickCorrect",
             "Shor.AF.Quotient.quotientSemiclassicalKickPeak2048",
             "Shor.AF.Quotient.quotientTreeSemiclassicalKickPeak2048",
+            "Shor.AF.Quotient.quotientSemiclassicalKickCorrectAny",
+            "Shor.AF.Quotient.quotientTreeSemiclassicalKickCorrectAny",
+            "Shor.AF.Quotient.quotientSemiclassicalKickStepsPeak2048",
+            "Shor.AF.Quotient.quotientTreeSemiclassicalKickStepsPeak2048",
             "Shor.PhaseProductLowerer.ReferenceAF.j5Semiclassical_peak2048",
             "Shor.IR.HRSHybrid.ShaveCert.afHybrid_measured_peak2048",
             "Shor.IR.HRSHybrid.ShaveCert.afHybrid_coherent_peak2048_printed",
@@ -358,19 +428,6 @@ def shave_boards():
     return frozenset(entry.get('boards', ())) if isinstance(entry, dict) else frozenset()
 
 
-def plain_shave_only():
-    return SHAVE_PINS.get(pinned_forshor_ref(), {}).get('plainOnly', False)
-
-
-def check_shave_release(text):
-    """Apply the live release subset after the lowerer's compatibility checks."""
-    if not plain_shave_only():
-        return
-    other = re.search(r"(?<![\w'])(?:submitted(?!Overflow\b)\w+|slicedAdd|phaseProductEntry|TreePolicySubmission|negation)(?![\w'])", text)
-    if other:
-        raise ValueError(f'{SHAVE_REFUSAL}: the current verifier offers only plain banded PhaseProduct '
-                         f'and PhaseTripleProduct policies with internal borrowing; remove {other[0]} or '
-                         'submittedOverflow (R:shave-pending)')
 #: What an ancilla-free PhaseProduct is not priced beside, by name (`R:shave-<key>`). `selectiveKick` is refused for good (its
 #: shell re-implements the arithmetic the shaved lowering rewrites); the others are not offered yet.
 SHAVE_BESIDE = {
@@ -819,6 +876,13 @@ def _leaf_design_problem(text):
         return None
     number, _cause = selector_cause(residual, 'submittedFullRunDesign')
     value = _declared_value(residual.split('\n'), number - 1) or ''
+    # Shor.ShaveRule.leafAttestableOn recognizes CMA on these five profiles.
+    # Keep the independent checks for zero thresholds, rest, readout and step overrides.
+    if _shave_quotient_profile(text, value) in _QUOTIENT_PRICED:
+        _, line = _leaf_line(text)
+        leaf = _LEAF_PARSE.fullmatch(line.rstrip())
+        if leaf and leaf['form'] == 'cma':
+            return None
     if (hit := _LEAF_DESIGN_TOKENS.search(value)):
         return f'the full-run design names `{hit[0]}`'
     # `_declared_value` drops the `where` keyword, so the form is read off the declaration itself. A `where` design is the
@@ -1202,10 +1266,7 @@ def check_design_pairs(text, value, number):
 # freeing:audit-fix F-6 end
 
 
-#: COMPAT #12 (lane Q, W1): beside `.shave` in its shipped form and the semiclassical readout, a quotient-stream profile
-#: is the ancilla-free quotient-stream multiplier (Lean `Shor.ShaveRule.shaveQuotient`). `quotientExact` is priced
-#: (`export_v2/shave_quotient.py`); the other four name catalytic or banded families that are not priced beside `.shave` yet
-#: and are refused by name here (`R:shave-quotient-pending`), before anything is built.
+#: The five named profiles of `Shor.ShaveRule.shaveQuotient`, on the semiclassical readout only.
 _QUOTIENT_PROFILE = re.compile(r"(?:(?:Shor\.)?FullRunDesign)?\.(quotientExact|quotientCatalytic|quotientBandedDataCatalyticWork|"
                                r"quotientFallbackDataCatalyticWork|quotientStep2Fallback)")
 _QUOTIENT_PRICED = ("quotientExact", "quotientCatalytic", "quotientBandedDataCatalyticWork",      # lane Q hand-off:
@@ -1214,7 +1275,7 @@ _QUOTIENT_PRICED = ("quotientExact", "quotientCatalytic", "quotientBandedDataCat
 
 def _shave_quotient_profile(text, value):
     """The quotient-stream profile `value` names beside the shipped `.shave` declaration, or None."""
-    if not re.search(rf"^{re.escape(SHIPPED_SHAVE_FORM)}[ \t]*$", text, re.M):
+    if not _declares_shave(text):
         return None
     m = _QUOTIENT_PROFILE.fullmatch(value.strip())
     return m[1] if m else None
@@ -1483,6 +1544,17 @@ def declared_full_run(source):
     """Whether `source` declares a full-run design (True), declares none (False), or is refused (ValueError).
     The binding check compares this with the compiled export's `submitted_full_run` key."""
     return check_full_run_selector(strip_lean_comments(source))
+
+
+def declared_shave_quotient(source):
+    """Return the exact wire profile, not just the presence of a full-run declaration."""
+    text = strip_lean_comments(source)
+    found = FULL_RUN_SELECTOR.search(text)
+    if not found or not check_full_run_selector(text):
+        return None
+    value = _declared_value(text.split('\n'), text.count('\n', 0, found.start()))
+    profile = _shave_quotient_profile(text, value)
+    return re.sub(r'([A-Z])', r'-\1', profile).lower() if profile else None
 
 
 def hybrid_selectors(text):
@@ -1830,6 +1902,41 @@ def _shave_beside(text, number):
         # a design that differs from the reference only by synthesis methods is priced beside it (COMPAT A3), and so are
         # catalytic QFT families and catalytic phase steps (K4, a policy's boards); the rest is not
         kick_free, kicks = _without_kick_fields(value)
+        # Only a plain policy's single RS step is an omission alias. In a mix
+        # (including a leaf or primitive) RS can override the inherited method.
+        # Beside `.hrsPPHybrid`, a synthesis method on `step4` names the hybrid's
+        # own P4 sites (OptIn.comparatorStep4Method / HYBRID_STEP_SLOTS["step4"]);
+        # catalytic and selectiveKick `step4` remain refused by check_design_pairs / L1857.
+        is_hybrid = hybrid_declared(text)
+        if not (tree or ptp or leaf or re.search(
+                r'\bsubmitted(?:PhaseLeaf|Primitive|AqftDriver|HybridStep3|HybridApproxCT|ScaledCatalyticRoute)\b', text)):
+            body = value.strip()
+            if body.startswith('{') and body.endswith('}') and _coherent_readout_declared(text):
+                fields = [part.strip() for part in body[1:-1].split(',')]
+                if len(fields) == 1 and _fallback_rotation(('exponent',)).fullmatch(fields[0]):
+                    return
+                # J5 and HRS-PP-hybrid: a step may restore RS under a non-default global method.
+                rot_families = ('data', 'work', 'comparator', 'exponent') if is_hybrid else _FALLBACK_FAMILIES
+                methods = _synthesis_assignment(rot_families, False)
+                if (_RS_STEP.search(body)
+                        and (glob := _GLOBAL_SYNTHESIS.search(body)) and not glob[0].endswith('rossSelinger')
+                        and all(_RS_STEP.fullmatch(f) or (methods.fullmatch(f) and not f.endswith('rossSelinger'))
+                                for f in fields)
+                        and len({f.partition(':=')[0].strip() for f in fields}) == len(fields)):
+                    return
+            if body.startswith('{') and body.endswith('}') and _RS_STEP.fullmatch(body[1:-1].strip()):
+                return
+            # Plain measured J5 or HRS-PP-hybrid: preserve explicit step overrides of a global method.
+            bad_rot = 'scratchRotations' if is_hybrid else 'comparatorRotations'
+            if (_measured_readout_declared(text)
+                    and (glob := _GLOBAL_SYNTHESIS.search(body)) and not glob[0].endswith('rossSelinger')
+                    and _RS_STEP.search(body)
+                    and not _RS_EXACT_FAMILY.search(body) and bad_rot not in body
+                    and _synthesis_only(_RS_STEP.sub('', body))):
+                fields = re.findall(r'(\w+)\s*:=', body)
+                if len(fields) != len(set(fields)) or re.search(r'Rotations\s*:=\s*some\s*[.\w]*rossSelinger', body):
+                    refuse('design')
+                return
         if not (kicks and (not kick_free.strip('{} \n\t,') or _synthesis_only(kick_free))) \
                 and not _synthesis_only(value) and _shave_quotient_profile(text, value) is None:
             refuse('design')
@@ -1869,7 +1976,6 @@ def check_overflow_selector(text):
     if OVERFLOW_NAME in consumed_grow:
         return None
     _shave_beside(text, number)
-    check_shave_release(text)
     return 'shave'
 
 

@@ -519,10 +519,16 @@ def price_ptp(tbands, pbands, n: int, form: str, *, delta_key: str = SHAVE_DELTA
 
 def check_ptp_document(block: Dict[str, Any], tbands, pbands, n: int, form: str) -> Dict[str, Any]:
     """A PTP `.shave` document's `shave_kick` block (lane B, `KickCensus.kickJsonPTP`) against this port: the form, the census
-    (sites, ANDs, Toffolis), the gradient width and Q. Returns the agreement record; raises ValueError on any difference."""
+    (sites, ANDs, Toffolis), gradient width, Q and transient placement. Returns the agreement record; raises ValueError on any difference."""
     if not isinstance(block, dict) or block.get("schema") != "forshor.shave-kick/v1" or block.get("board") != "ptp":
         raise ValueError("the PhaseTripleProduct document's shave_kick block is not a forshor.shave-kick/v1 ptp block")
     want = price_ptp(tbands, pbands, n, form)
+    # PTPKick.layout uses KLayout.above (3*n) catW carW none. The last
+    # board wire is fresh even for adaptive B3 with no gradient registers.
+    transient = block.get("transient")
+    if (not isinstance(transient, dict) or transient.get("host") != "fresh"
+            or type(transient.get("qubit")) is not int or transient["qubit"] != want["qubits"] - 1):
+        raise ValueError("the printed kick-form PTP disagrees with the port: expected a fresh transient at Q - 1")
     got_form = (block.get("forms") or {}).get("product")
     census_ = block.get("census") or {}
     # Lean prints the form by its wire name (`AFKickDoc.formLabel`: "b2u" / "b2r" / "b3", as every kick block's `forms`),
@@ -534,7 +540,7 @@ def check_ptp_document(block: Dict[str, Any], tbands, pbands, n: int, form: str)
     if bad:
         raise ValueError(f"the printed kick-form PTP disagrees with the port: {bad}")
     cert = block.get("certificate") if isinstance(block.get("certificate"), dict) else {}
-    return {"verified": True, "checked": sorted(checks), "form": FORM_LABEL[form], "Q": want["qubits"],
+    return {"verified": True, "checked": sorted([*checks, "transient"]), "form": FORM_LABEL[form], "Q": want["qubits"],
             "certificateStatus": cert.get("status")}
 
 

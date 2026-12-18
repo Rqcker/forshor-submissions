@@ -187,7 +187,7 @@ def terms(detail) -> list:
         c = sites[site]
         if c["method"] == fo.DEFAULT or not int(c["rotations"]):
             continue
-        q = 1 if c["method"] in fo.CHANNELS and not charged else 0
+        q = int(c["method"] in fo.CHANNELS and not charged and site == detail.get("afPeakScope", site))
         charged |= bool(q)
         scope = EXPONENT_SCOPE if site == EXPONENT else fo.SCOPE[site]
         out.append(expected_t.term(method=fo.TERM_METHOD[c["method"]], scope=scope, sites=int(c["rotations"]),
@@ -195,11 +195,31 @@ def terms(detail) -> list:
                                    ruleSha256=detail["ruleSha256"], basis=fo.BASIS[c["method"]]))
     prep = detail.get("catalystPrep")
     if prep:
-        q = 1 if prep["method"] in fo.CHANNELS and not charged else 0
+        q = int(prep["method"] in fo.CHANNELS and not charged and "afPeakScope" not in detail)
         out.append(expected_t.term(method=fo.TERM_METHOD[prep["method"]], scope="catalyst:preparation",
                                    sites=int(prep["rotations"]), T=prep["deltaT"], qubits=q, rule=fo.RULE,
                                    ruleSha256=detail["ruleSha256"], basis=fo.BASIS[prep["method"]]))
     return out
+
+
+def _af_peak_scope(windows, rotations):
+    # AF J5 normally peaks at Step 3, which has no rotations. The measured
+    # ancilla is live only in a rotating window using a channel method.
+    scopes = {"qftData": "data", "qftWork": "work", "qftScratch": "scratch",
+              "exponentQft": EXPONENT}
+    default = rotations.get(fo.GLOBAL, fo.DEFAULT)
+    peak = max(width for _, width, _ in windows)
+    # HRS can instead peak during the exponent IQFT. Charge the winning scope
+    # (or the global remainder), even if an earlier window also used fallback.
+    for name, width, rotating in windows:
+        site = scopes.get(name, name)
+        if width == peak and rotating and rotations.get(site, default) in fo.CHANNELS:
+            return site if site in rotations else fo.REST
+    return None
+
+
+def _af_channel_extra(windows, rotations):
+    return int(_af_peak_scope(windows, rotations) is not None)
 
 
 def priced_of(policy, coherent, view_full, rotations) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -210,6 +230,13 @@ def priced_of(policy, coherent, view_full, rotations) -> Tuple[Dict[str, Any], D
     fo.need(not (steps and any(v != fo.DEFAULT for v in rotations.values())), "R:fallback-catalytic-step",
             f"a synthesis method with the catalytic phase-product step(s) {steps}: the two are not priced together")
     detail = fo.project(base, sites_of(coherent, base, rotations, route=route), route=route)
+    from .shave_provider import ShavedProvider
+    if isinstance(policy, ShavedProvider):
+        windows = (base["windows"] if route == "hybrid-coherent" else
+                   policy.peak_windows("coherent", coherent["delta"]))
+        peak_scope = _af_peak_scope(windows, rotations)
+        extra = int(peak_scope is not None)
+        detail.update(qubits=int(base["qubits"]) + extra, measuredAncillaQubits=extra, afPeakScope=peak_scope)
     block = expected_t.compose({"T": base["T"], "qubits": base["qubits"]}, terms(detail))
     fo.need(abs(block["T"] - detail["tExpected"]) <= 1e-9 * detail["tExpected"] and block["qubits"] == detail["qubits"],
             "R:fallback-census", "the published terms do not reproduce the priced expected T")

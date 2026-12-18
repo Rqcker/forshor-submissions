@@ -104,7 +104,9 @@ def check_measured_full_run_export(document):
     present, selected = _full_run_selection(document)
     if not present:
         return
-    if not (isinstance(document, dict) and document.get("schema") == MEASURED_EXPORT_SCHEMA
+    af = (isinstance(document, dict) and document.get("schema") in ("forshor.shave/v2", "forshor.shave-tree/v1")
+          and document.get("submitted_overflow") == "shave" and "policy_schema" not in document)
+    if not (isinstance(document, dict) and (document.get("schema") == MEASURED_EXPORT_SCHEMA or af)
             and document.get("submitted_readout") == "semiclassical"):
         raise ValueError(f"{MEASURED_FULL_RUN_REFUSAL}: a full-run design is accepted only on an export compiled with "
                          "the semiclassical readout, and this export is not one")

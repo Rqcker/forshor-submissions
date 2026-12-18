@@ -107,6 +107,39 @@ def _primitive_record(policy, printed: Dict[str, Any], lean_source: str) -> Dict
             "sourceSha256": _source_sha(lean_source)}
 
 
+def is_af_document(document: Any) -> bool:
+    from . import shave_ir
+    return (isinstance(document, dict) and document.get("schema") == shave_ir.DOCUMENT_SCHEMA_V2
+            and document.get("policy_schema") == shave_ir.PTP_DOCUMENT_SCHEMA)
+
+
+def _af_qualification(policy, printed, lean_source):
+    """Price the printed grid and controlled slices, not a grow-mode catalyst schedule."""
+    iv = _iv()
+    from . import engine, mapping, pricing, canon
+    iv.check_overflow_binding(printed, iv.overflow_declared(lean_source))
+    gate_selections(lean_source, printed)
+    provider = iv.shave_document(engine.load(), printed, "ptp", lean_source)
+    if canon.policy_digest(policy.to_json()) != canon.policy_digest(provider.policy.to_json()):
+        raise iv.Refused("forshor", "R:shave-binding: the triple product uses different bands")
+    receipt = {"localReadoutQualification": {"mode": "coherent", "evidence": None}}
+    options = {}
+    if iv.PRIMITIVE_KEY in printed:
+        options["primitive"] = dict(printed[iv.PRIMITIVE_KEY])
+        receipt[PRIMITIVE_RECORD_KEY] = {"selection": options["primitive"], "sourceSha256": _source_sha(lean_source),
+                                         "irSha256": canon.sha256_hex(printed["shave_ptp_ir"]),
+                                         "kickSha256": canon.sha256_hex(printed["shave_kick"]),
+                                         "kick": provider.ir_agreement["kick"]}
+    elif iv.LEAF_KEY in printed:
+        options["leaf"] = iv.compiled_leaf(printed)
+        receipt["localPhaseLeafQualification"] = iv.leaf_qualification(printed)
+    try:
+        pricing.price_views(provider, "verification", mapping.DESIGN_DELTA, ["ptp"], **options)
+    except ValueError as error:
+        raise iv.Refused("forshor", str(error)) from error
+    return receipt
+
+
 def qualification_record(policy, printed: Dict[str, Any], lean_source: str) -> Dict[str, Any]:
     """The `local*Qualification` keys of a PhaseTripleProduct option verification. The option is priced here once (a dry
     run, nothing published) so a price the board refuses is refused by its own class at verification, never at publication.
@@ -115,6 +148,8 @@ def qualification_record(policy, printed: Dict[str, Any], lean_source: str) -> D
     Raises `Refused`, `Incomplete`."""
     iv = _iv()
     from . import mapping, pricing
+    if is_af_document(printed):
+        return _af_qualification(policy, printed, lean_source)
     out: Dict[str, Any] = {"localReadoutQualification": {"mode": "coherent", "evidence": None}}
     what = "this PhaseTripleProduct option is not priced"
     try:
@@ -150,7 +185,7 @@ def needs_origin(v: Dict[str, Any], printed: Any) -> bool:
     """Whether a receipt for a PhaseTripleProduct document carries an option (a leaf or the B2 selector) in any of its parts,
     so that it is held to the trusted-origin rule whether or not the qualified-route marker is still on it."""
     iv = _iv()
-    if not ptp_leaf_overlay.is_ptp_document(printed):
+    if not (ptp_leaf_overlay.is_ptp_document(printed) or is_af_document(printed)):
         return False
     return (involved(v, printed) or iv.phase_leaf.LEAF_KEY in printed or "localPhaseLeafQualification" in v
             or "localReadoutQualification" in v)
@@ -166,6 +201,11 @@ def bind_publication(v: Dict[str, Any], printed: Dict[str, Any], policy) -> tupl
     source = v.get("leanSource")
     if not isinstance(v.get(PRIMITIVE_RECORD_KEY), dict) or not isinstance(source, str) or iv.full_board_primitive_declared(source) is None:
         raise iv.Refused("format", STANDING_REFUSAL)
+    if is_af_document(printed):
+        checked = _af_qualification(policy, printed, source)
+        if checked[PRIMITIVE_RECORD_KEY] != v[PRIMITIVE_RECORD_KEY] or PREPARATION_KEY in v:
+            raise iv.Refused("forshor", "the AF triple-product catalyst receipt disagrees with the compiled circuit")
+        return dict(printed[iv.PRIMITIVE_KEY]), None
     try:
         record = _primitive_record(policy, printed, source)
     except (ValueError, TypeError, KeyError, AttributeError) as error:

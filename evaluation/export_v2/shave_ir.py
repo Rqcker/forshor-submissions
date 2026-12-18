@@ -353,18 +353,13 @@ KICK_STATEMENTS = {"Shor.AF.j5_coherent_kick": "KickCert.J5CoherentKickCorrectSt
                    "Shor.AF.j5_tree_semiclassical_kick": "KickCert.J5TreeSemiclassicalKickCorrectStmt P t",
                    "Shor.AF.tree_hybrid_coherent_kick": "KickCert.TreeHybridCoherentKickCorrectStmt P t",
                    "Shor.AF.tree_hybrid_measured_kick": "KickCert.TreeHybridMeasuredKickCorrectStmt P t",
-                   # #17h on the tree (lane D1tree, HKclean-backed; staged until promoted: TREE_VARIANT_KICK_PROMOTED)
+                   # Flag-carry and cut variants on the tree lowerer.
                    "Shor.AF.tree_cut_measured_kick": "CutHybridMeasuredKickCorrectStmtL P t (ofTreeShaved P t) a flag",
                    "Shor.AF.tree_cut_coherent_kick": "CutHybridCoherentKickCorrectStmtL P t (ofTreeShaved P t) a flag",
                    "Shor.AF.tree_flag_measured_kick": "FlagHybridMeasuredKickCorrectStmtL P t (ofTreeShaved P t)",
                    "Shor.AF.tree_flag_coherent_kick": "FlagHybridCoherentKickCorrectStmtL P t (ofTreeShaved P t)"}
-#: #17h (lanes/D1tree/Tree17h.md, Tree17hPeak.md, DriverMerge.md; HKclean-backed, checked on wb-frozen-DL19, not promoted):
-#: the tree hybrid's kick-form correctness and peak with lane B's variants, per (variant, readout). `variant` is read off
-#: the EFFECTIVE cut record (`cut_ledger.declaration`: declared cuts and a driver's merge alike, DriverMerge's
-#: `merged_cut_kick_eq`): `cut` = a non-empty record (either Step 3), `flag` = the flag-carry Step 3 with none; a merge
-#: leaving none is the ordinary branch. The policy board has no final #17h theorem (derived). STAGED (not a `*CERTIFICATES`
-#: table, so SHAVE_PINS does not harvest it): taken only once `TREE_VARIANT_KICK_PROMOTED`, and then only beside the printed
-#: cut lowerer (`TREE_VARIANT_KICK_LOWERER`). The peak (`tree_variant_kick_peak`) is independent of the certificate.
+#: Use the effective cuts, including merged driver choices. Any nonempty cut set selects `cut`;
+#: `flag` is the flag-carry Step 3 with no cuts. Correctness and peak have separate proof obligations.
 TREE_VARIANT_KICK_STAGED = {
     ("flag", "semiclassical"): "Shor.AF.tree_flag_measured_kick",
     ("flag", "coherent"): "Shor.AF.tree_flag_coherent_kick",
@@ -381,13 +376,10 @@ TREE_VARIANT_KICK_LOWERER = {
     ("cut", "coherent"): "Shor.IR.HRSHybrid.ShaveKick.afCutCoherentHybridLK",
     ("flag", "semiclassical"): "Shor.IR.HRSHybrid.ShaveKick.afFlagMeasuredHybridLK",
     ("flag", "coherent"): "Shor.IR.HRSHybrid.ShaveKick.afFlagCoherentHybridLK"}
-TREE_VARIANT_KICK_PROMOTED = False
 #: Staged kick-form peak labels (pilot coverage), each cited only on its exact configuration: board, comparator, readout,
 #: the scope map (None: one leaf form on every scope, the statements' `LeafForm`), the bridge from the printed choice to
-#: the statement where the printer names one, and the kind (`exact` / `upper`: the label must read the same). PILOT: printed
-#: over overlays (G20 on DL19; D1tree's partial cells); DL20 (a04a5f3d6, wave 1) ships the six plain peaks and the policy
-#: bridges, not the tree bridges nor the partial cells, and is not the pin. A theorem enters `KICK_PEAK_PROMOTED` only when
-#: the pinned build ships it (and its bridge) and prints it; until then the row reads derived, the citation recorded.
+#: the statement where the printer names one, and the kind (`exact` / `upper`: the label must read the same).
+#: A price needs the theorem and its printing bridge at the active verifier pin.
 def _peak(board, comparator, readout, bridge=None, scopes=None, kind="exact", variant="plain", lowerer=None):
     return {"board": board, "comparator": comparator, "readout": readout, "bridge": bridge, "scopes": scopes, "kind": kind,
             "variant": variant, "lowerer": lowerer}
@@ -401,6 +393,9 @@ KICK_PEAK_STAGED = {
     "Shor.AF.j5_tree_coherent_kick_peak": _peak("tree", "scratch", "coherent", "Shor.AF.KickBoardQ.j5TreeCoh_printed"),
     "Shor.AF.tree_hybrid_measured_kick_peak": _peak("tree", "hybrid", "semiclassical", "Shor.AF.KickBoardQ.treeHybMeas_printed"),
     "Shor.AF.tree_hybrid_coherent_kick_peak": _peak("tree", "hybrid", "coherent", "Shor.AF.KickBoardQ.treeHybCoh_printed"),
+    "Shor.AF.hybrid_measured_kick_peak": _peak("policy", "hybrid", "semiclassical", "Shor.AF.KickBoardQ.hybMeas_printed"),
+    "Shor.AF.hybrid_coherent_kick_peak": _peak("policy", "hybrid", "coherent", "Shor.AF.KickBoardQ.hybCoh_printed"),
+    "Shor.AF.SF17p.j5_semiclassical_partial": _peak("policy", "scratch", "semiclassical", scopes={"qftData": ("b2r", "auto")}),
     # D1tree HANDOVER_TreePartial: the measured tree hybrid's partial cells, exact scope maps (T-17s exact; T-17f upper)
     "Shor.AF.SF17p.hyb_T17s_peak": _peak("tree", "hybrid", "semiclassical", scopes={"step1": ("b2r", 13)}),
     "Shor.AF.SF17p.hyb_T17f_peak": _peak("tree", "hybrid", "semiclassical", scopes={"qftComparator": ("b2r", "auto")},
@@ -409,17 +404,32 @@ KICK_PEAK_STAGED = {
     # 4,493 at W 48, g 4), at the EFFECTIVE cut record (e.g. t1 / t5 truncated 35 with t2 leadingBit 45 under the work band);
     # outside LeafForm, so neither the #17h all-scope equality nor T-17f's uncut bound is inherited
     "Shor.AF.SF17h.cut_comparator_peak_le": _peak(
-        "policy", "hybrid", "semiclassical", scopes={"qftComparator": ("b2r", "auto")}, kind="upper", variant="cut",
+        "policy", "hybrid", "semiclassical", "Shor.AF.KickBoardQ.cutCmp_printed", scopes={"qftComparator": ("b2r", "auto")}, kind="upper", variant="cut",
         lowerer="Shor.IR.HRSHybrid.ShaveKick.afCutMeasuredHybridLK"),
     "Shor.AF.SF17h.tree_cut_comparator_peak_le": _peak(
-        "tree", "hybrid", "semiclassical", scopes={"qftComparator": ("b2r", "auto")}, kind="upper", variant="cut",
+        "tree", "hybrid", "semiclassical", "Shor.AF.KickBoardQ.treeCutCmp_printed", scopes={"qftComparator": ("b2r", "auto")}, kind="upper", variant="cut",
         lowerer="Shor.IR.HRSHybrid.ShaveKick.afCutMeasuredHybridLK"),
 }
-KICK_PEAK_PROMOTED: frozenset = frozenset()
+# Both templates use the same constructor name, at different lowerer arguments.
+for (_variant, _readout), _tree_name in TREE_VARIANT_KICK_STAGED.items():
+    _suffix = "Meas" if _readout == "semiclassical" else "Coh"
+    for _board in ("policy", "tree"):
+        _is_tree = _board == "tree"
+        _name = _tree_name if _is_tree else _tree_name.replace(".tree_", ".")
+        _stem = "tree" + _variant.capitalize() if _is_tree else _variant
+        _constructor = TREE_VARIANT_KICK_LOWERER[_variant, _readout]
+        KICK_PEAK_STAGED[_name + "_peak"] = _peak(
+            _board, "hybrid", _readout, f"Shor.AF.KickBoardQ.{_stem}{_suffix}_printed",
+            variant=_variant, lowerer=_constructor)
+
 #: (compat) the plain-board entries, per (board, comparator, readout)
 KICK_PEAK_PILOT = {(v["board"], v["comparator"], v["readout"]): (t, v["bridge"]) for t, v in KICK_PEAK_STAGED.items()
-                   if v["scopes"] is None}
+                   if v["scopes"] is None and v["variant"] == "plain"}
 KICK_PEAK_PILOT_NAMES = set(KICK_PEAK_STAGED)
+
+# These two tree lemmas quantify over the tree, but specialize the kick parameters.
+TREE_PARTIAL_LAYOUTS = {"Shor.AF.SF17p.hyb_T17s_peak": (44, 3, 4486),
+                        "Shor.AF.SF17p.hyb_T17f_peak": (48, 4, 4493)}
 
 
 def _scope_sig(scopes) -> Optional[Dict[str, tuple]]:
@@ -430,7 +440,7 @@ def _scope_sig(scopes) -> Optional[Dict[str, tuple]]:
 
 def kick_peak_pilot(label, *, tree: bool, comparator: str, readout: str, scopes=None, leaf_only: Optional[bool] = None,
                     q: Optional[int] = None, board_scopes=None, variant: Optional[str] = None,
-                    lowerer: Optional[str] = None) -> Optional[Dict[str, Any]]:
+                    lowerer: Optional[str] = None, params=None) -> Optional[Dict[str, Any]]:
     """The staged peak a kick-form label cites ({theorem, bridge, kind, matches, bridged, promoted, exact}), or None when it
     cites none. `matches`: the board, comparator, readout and (with `scopes`) the scope map are the entry's; `kind`: the
     label's reading (an upper bound or an equality) is the entry's; with `q`, the label states this Q."""
@@ -444,7 +454,12 @@ def kick_peak_pilot(label, *, tree: bool, comparator: str, readout: str, scopes=
         (variant or "plain") == e["variant"]
     if e["lowerer"] is not None:
         cfg = cfg and isinstance(lowerer, str) and (lowerer == e["lowerer"] or lowerer.startswith(e["lowerer"] + " "))
+        if e["variant"] in ("flag", "cut"):
+            cfg = cfg and _cut_lowerer_printed(e["variant"], readout, lowerer, tree=tree)
     if scopes is not None:
+        if thm in TREE_PARTIAL_LAYOUTS:
+            cfg = (cfg and lowerer == "Shor.IR.HRSHybrid.ShaveKick.afTreeMeasuredHybridK / afTreeCoherentHybridK"
+                   and isinstance(params, dict) and (params.get("W"), params.get("g"), q) == TREE_PARTIAL_LAYOUTS[thm])
         sig = _scope_sig(scopes)
         if e["scopes"] is not None:
             cfg = cfg and sig == e["scopes"]
@@ -454,34 +469,45 @@ def kick_peak_pilot(label, *, tree: bool, comparator: str, readout: str, scopes=
     bridged = e["bridge"] is None or e["bridge"] in status
     kind_ok = upper == (e["kind"] == "upper")
     q_ok = q is None or label.get("lean_qubits", label.get("qubits")) == q
+    from .shave_provider import pinned_theorems
+    shipped = pinned_theorems()
+    promoted = thm in shipped and (e["bridge"] is None or e["bridge"] in shipped)
     return {"theorem": thm, "bridge": e["bridge"], "kind": e["kind"], "key": [e["board"], e["comparator"], e["readout"]],
             "matches": cfg, "bridged": bridged, "kindMatches": kind_ok, "qMatches": q_ok,
-            "promoted": thm in KICK_PEAK_PROMOTED,
-            "exact": thm in KICK_PEAK_PROMOTED and cfg and bridged and kind_ok and q_ok}
+            "promoted": promoted, "exact": promoted and cfg and bridged and kind_ok and q_ok and e["kind"] == "exact"}
 
 
-def _cut_lowerer_printed(variant: str, readout: str, lowerer: Optional[str]) -> bool:
+def _cut_lowerer_printed(variant: str, readout: str, lowerer: Optional[str], *, tree: bool = True) -> bool:
     tok = TREE_VARIANT_KICK_LOWERER[(variant, readout)]
-    return isinstance(lowerer, str) and (lowerer == tok or lowerer.startswith(tok + " "))
+    arguments = "P t (ofTreeShaved P t)" if tree else "P .bands (ofPolicyShaved P)"
+    suffix = " a flag" if variant == "cut" else ""
+    return lowerer == f"{tok} ({arguments} sigma p{suffix})"
 
 
-def tree_variant_kick_certificate(variant: Optional[str], readout: str, *, lowerer: Optional[str] = None) -> str:
-    """The certificate a tree hybrid's kick-form row with lane B's `variant` carries: the #17h theorem once promoted, for a
-    variant it states, beside the printed cut lowerer; else derived."""
-    if not TREE_VARIANT_KICK_PROMOTED or variant not in ("flag", "cut") or not _cut_lowerer_printed(variant, readout, lowerer):
+def variant_kick_certificate(variant: Optional[str], readout: str, *, tree: bool, lowerer: Optional[str]) -> str:
+    """Cite a pinned cut/flag theorem only for the printed policy or tree constructor."""
+    from .shave_provider import pinned_theorems
+    if variant not in ("flag", "cut") or not _cut_lowerer_printed(variant, readout, lowerer, tree=tree):
         return DERIVED
-    return TREE_VARIANT_KICK_STAGED[(variant, readout)]
+    name = TREE_VARIANT_KICK_STAGED[(variant, readout)]
+    if not tree:
+        name = name.replace(".tree_", ".")
+    return name if name in pinned_theorems() else DERIVED
 
 
 def tree_variant_kick_peak(variant: Optional[str], readout: str, label: Optional[Dict[str, Any]], q: int, *,
                            leaf_only: bool, W: int, lowerer: Optional[str]) -> Optional[str]:
     """The #17h tree peak theorem that makes this kick-form Q exact, or None: promoted, a variant it states, a leaf kick
     form only (LeafForm), 4 <= W <= 64, the printed cut lowerer, and the label naming the theorem at this Q."""
-    if not TREE_VARIANT_KICK_PROMOTED or variant not in ("flag", "cut") or not leaf_only or not 4 <= int(W) <= 64:
+    if variant not in ("flag", "cut") or not leaf_only or not 4 <= int(W) <= 64:
         return None
     name = TREE_VARIANT_KICK_PEAK_STAGED[(variant, readout)]
     if not _cut_lowerer_printed(variant, readout, lowerer) or not isinstance(label, dict) or label.get("theorem") != name \
             or label.get("lean_qubits", label.get("qubits")) != q:
+        return None
+    from .shave_provider import pinned_theorems
+    bridge = KICK_PEAK_STAGED[name]["bridge"]
+    if not {name, bridge} <= pinned_theorems() or bridge not in str(label.get("lean_qubits_status", "")):
         return None
     return name
 
@@ -510,6 +536,8 @@ LABEL_CIRCUITS = {
     "Shor.AF.Quotient.quotientSemiclassicalKickPeak2048": ("quotient", "semiclassical", None),
     # DL19: the tree twin of the kick peak (P-Q5)
     "Shor.AF.Quotient.quotientTreeSemiclassicalKickPeak2048": ("quotient", "semiclassical", None),
+    "Shor.AF.Quotient.quotientSemiclassicalKickStepsPeak2048": ("quotient", "semiclassical", None),
+    "Shor.AF.Quotient.quotientTreeSemiclassicalKickStepsPeak2048": ("quotient", "semiclassical", None),
     # DL7 (a1a4746fa)
     "Shor.PhaseProductLowerer.ReferenceAF.coherentTarget2048": ("scratch", "coherent", 12893),
     "Shor.PhaseProductLowerer.ReferenceAF.semiclassical2048": ("scratch", "semiclassical", 8799),
@@ -626,7 +654,7 @@ CIRCUIT_NAMES = {"scratch": "J5 square+strip AF reference circuit (scratch compa
 
 #: T-20jk (lane B's B20fit on G20, `lanes/Bpy/b20fit/`; lane D4tree `T20JK_PEAK.md`): the label theorem of the tree's J5 +
 #: driver in kick form where `TreePilot.t20jk_peak`'s conditions hold. It is stated for the shipped tree only; its coverage
-#: is the price's to check (`shave_kick_scoped.t20jk_peak_coverage`), and no pinned build proves it yet
+#: is the price's to check (`shave_kick_scoped.t20jk_peak_coverage`). Only the resolved name has a print bridge.
 TREE_DRIVER_KICK_PEAKS = frozenset({"Hybrid.J5Aqft.KickCert.TreePilot.t20jk_peak",
                                     # D4tree `HANDOVER_RESOLVED_GUARD.md`: the resolved TreeCell's citation (any tree)
                                     "Hybrid.J5Aqft.KickCert.TreeMenu.t20jk_covered_peak"})
@@ -655,7 +683,7 @@ def full_circuit_check(label: Optional[Dict[str, Any]], readout: str, comparator
                        measured: Optional[bool] = None, variant: Optional[str] = None,
                        signed_charge: Optional[int] = None, kick: bool = False, band: bool = False,
                        tree_driver: bool = False, quotient_certificate: Optional[str] = None,
-                       kick_lowerer: Optional[str] = None, driver: bool = False,
+                       kick_lowerer: Optional[str] = None, driver: bool = False, scaled_route: str = "A",
                        driver_certificate: Optional[str] = None) -> Optional[str]:
     """The refusal of a full-board row whose printed document's qubit label is not the circuit and Q priced here, or None.
     No label (no document: an offline price) is not checked. ForShor prints one label per design (`AFSym.qubitLabel`); its
@@ -681,23 +709,12 @@ def full_circuit_check(label: Optional[Dict[str, Any]], readout: str, comparator
         pil = kick_peak_pilot(label, tree=tree, comparator=comparator, readout=readout, variant=variant,
                               lowerer=kick_lowerer)
         if not (kick and not driver and not tree_driver and pil["matches"] and pil["bridged"] and pil["kindMatches"]
+                and (label["theorem"] not in TREE_VARIANT_KICK_PEAK_STAGED.values() or pil["promoted"])
                 and (not band or KICK_PEAK_STAGED[label["theorem"]]["variant"] == "cut")):
             return (f"R:shave-full-circuit: the document's label cites {label['theorem']!r}"
                     + ("" if pil["bridged"] else " without its bridge") + ", and this row is not the configuration it "
                     "states (board, comparator, readout, one form on every scope)")
         label = {**label, "theorem": LABEL_NONE}
-    if isinstance(label, dict) and label.get("theorem") in TREE_VARIANT_KICK_PEAK_STAGED.values():
-        # #17h (staged): a promoted tree print may name the kick-form peak; never before promotion, never off its own
-        # configuration. Its figure is the kick block's, held to the price by `shave_view` (`tree_variant_kick_peak`).
-        want_peak = (TREE_VARIANT_KICK_PEAK_STAGED.get((variant, readout)) if TREE_VARIANT_KICK_PROMOTED and tree and kick
-                     and not band and comparator == "hybrid" else None)
-        if label["theorem"] != want_peak:
-            return (f"R:shave-full-circuit: the document's label is {label['theorem']!r}, and this row is not the promoted "
-                    "#17h tree configuration it states")
-        want = tree_variant_kick_certificate(variant, readout, lowerer=kick_lowerer)
-        if certificate is not None and certificate != want and certificate != DERIVED:
-            return f"R:shave-full-circuit: the document's certificate is {certificate!r}, and this row's is {want!r}"
-        return None
     named_tree_peak = bool(tree_driver and kick and isinstance(label, dict)
                            and label.get("theorem") in TREE_DRIVER_KICK_PEAKS)
     if isinstance(label, dict) and (label.get("theorem") == LABEL_NONE or named_tree_peak):
@@ -732,7 +749,8 @@ def full_circuit_check(label: Optional[Dict[str, Any]], readout: str, comparator
         # core with K5 or the band)
         # T-20jk (B20fit): the tree's mixed run may name D4tree's measured estimate where `TreeMenu.Eligible` holds (the
         # caller's `driver_certificate`, `shave_kick_scoped.tree_driver_kick_eligibility`)
-        want = ((driver_certificate or DERIVED) if driver else
+        want = (DERIVED if comparator == "hybrid" and scaled_route != "A" else
+                (driver_certificate or DERIVED) if driver else
                 KICK_CERTIFICATES.get((comparator, readout)) if kick and not band and not tree and comparator != "quotient"
                 and variant in (None, "plain") else
                 TREE_KICK_CERTIFICATES.get((comparator, readout), DERIVED) if kick and not band and tree
@@ -740,12 +758,11 @@ def full_circuit_check(label: Optional[Dict[str, Any]], readout: str, comparator
                 # cross19: the quotient board's kick correctness is the price's own reading of its profile
                 # (`shave_quotient.KICK_CORRECT_PROFILES`; a banded profile never inherits it)
                 (quotient_certificate or DERIVED) if comparator == "quotient" and kick and not band else
-                # #17h on the tree (staged): lane B's flag-carry / cut variants of the tree hybrid in kick form
-                tree_variant_kick_certificate(variant, readout, lowerer=kick_lowerer)
-                if kick and not band and tree and not tree_driver and comparator == "hybrid" else DERIVED)
+                variant_kick_certificate(variant, readout, tree=tree, lowerer=kick_lowerer)
+                if kick and not tree_driver and comparator == "hybrid" and (not band or variant == "cut") else DERIVED)
         # an older print names `derived` where the pin names a theorem (DL19's K2 tree twins, the quotient kick's P-Q5 C1): an
         # under-claim, priced as printed (derived)
-        if certificate != want and not (kick and certificate == DERIVED and (tree or comparator == "quotient")):
+        if certificate != want and not (kick and certificate == DERIVED and (tree or comparator == "quotient" or variant in ("flag", "cut"))):
             return (f"R:shave-full-circuit: the document's certificate is {certificate!r}, and this row's "
                     f"{'kick form' if kick else 'banded run' if band else 'tree driver run'} is certified by {want!r}")
         certificate = None                                       # held here; the plain circuit's name is not asked below
@@ -1511,6 +1528,10 @@ def tree_agreement(document: Dict[str, Any], provider, *, n: Optional[int] = Non
         rec.update(qubitLabel=fb.get("qubit_label"), certificate=fb.get("certificate"),
                    certificateStatus=fb.get("certificate_status"))
         if isinstance(document.get("aqft_driver"), dict):
+            if (fb.get("qubit_label") or {}).get("theorem") in TREE_DRIVER_KICK_PEAKS and any(
+                    row.get(key) is not None for row in (document, fb)
+                    for key in ("submitted_hybrid_approx_ct", "cut_ledger", "submitted_full_run")):
+                _refuse("the tree driver kick peak requires the reference design without hybrid cuts")
             # T-20jk: the tree's J5 driver record (`treeShaveDriverDoc`), held to the price as the policy board's is
             # (`shave_aqft_driver.check_record`)
             rec["aqftDriver"] = document["aqft_driver"]

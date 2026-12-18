@@ -578,13 +578,34 @@ def repeated_policy(result):
     return f'Not published: this exact policy is already published as {earlier}. Nothing is wrong with the policy itself. Submit a different policy.'
 
 
-def publication_result(run_record, source, result, submission, verification):
+def publication_refused(result):
+    """Non-duplicate publisher refusal receipt (None for malformed receipts or duplicates)."""
+    if not (isinstance(result, dict) and result.get('refused') is True) or result.get('stage') == 'duplicate':
+        return None
+    reason = result.get('reason')
+    if not isinstance(reason, str) or not reason.strip():
+        return None
+    stage = result.get('stage')
+    label = f' (stage: {stage})' if isinstance(stage, str) and stage.strip() else ''
+    return (f'Publication refused{label}: {reason.strip()}. This is not a verdict on your proofs. '
+            'If the reason names something in your policy, fix it and push or open a new submission PR. Published results are unchanged.')
+
+
+def publication_result(run_record, source, result, submission, verification, stale=None):
     if not publication_matches(source, submission, verification):
         return None
     repeat = repeated_policy(result)
     if repeat:
         raise UserError(repeat)
     if run_record.get('conclusion') != 'success':
+        if isinstance(stale, dict) and stale.get('schema') == 'forshor.publication-stale/v1':
+            raise UserError(
+                f'Verification out of date. {NOT_A_VERDICT} Details: {run_record["html_url"]}. '
+                'The verification rules changed on main while this submission was verified, so this result cannot be published as it stands. '
+                'Open a new submission pull request from the current main.')
+        refused = publication_refused(result)
+        if refused:
+            raise UserError(f'{refused} Details: {run_record["html_url"]}.')
         raise UserError(f'Publication could not complete. {NOT_A_VERDICT} Details: {run_record["html_url"]}. '
                         'The accepted verification is reused: a maintainer re-runs the Publish Verified Results run; Lean does not run again. '
                         'There is nothing for you to change. Follow recovery with ./forshor status --watch.')
@@ -788,7 +809,8 @@ def inspect_status(submission, inspected):
             # The publisher serves many PRs. Only consume a receipt for our exact attempt.
             if publication_matches(source, submission, verification):
                 result = read_check_result(Path(directory) / 'publication-result.json')
-                return publication_result(candidate, source, result, submission, verification)
+                stale = read_check_result(Path(directory) / 'publication-stale.json')
+                return publication_result(candidate, source, result, submission, verification, stale=stale)
         inspected.add(key)
     return {'stage': 'Lean passed; waiting for resource estimation and publication',
             'verification': verification['html_url'], 'pr': submission['url']}

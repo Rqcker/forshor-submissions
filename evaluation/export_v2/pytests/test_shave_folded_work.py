@@ -15,10 +15,16 @@ def inputs(board, case="band"):
 
 def folded(doc):
     # Reader unit control only. This does not fabricate a new IR or a verified submission.
+    from export_v2 import comparator_overlay as co
     fb = doc.get("full_board", doc)
     fb["cut_ledger"]["declaration"].update(t1={"cut": "truncated", "t": 35}, t5={"cut": "truncated", "t": 35})
-    doc["qft_band"] = {"families": [{"family": "work", "cut": 35, "max_error": "25e-5",
-                                    "sites": [{"w": 2347, "calls": 8190}]}]}
+    work = 8190 * co.ct_bound(2347, 35)
+    data = 8190 * co.ct_bound(2049, 45)
+    doc["qft_band"] = {"declared_cuts": doc["submitted_hybrid_approx_ct"], "effective_cuts": fb["cut_ledger"]["declaration"],
+                       "charge": {"declared_ledger": str(data), "effective_ledger": str(data + work),
+                                  "claimed": str(data + Fraction(1, 4000))},
+                       "families": [{"family": "work", "cut": 35, "max_error": "25e-5", "bound": str(work),
+                                     "sites": [{"w": 2347, "calls": 8190}]}]}
     return doc
 
 
@@ -85,3 +91,12 @@ def test_original_overlap_and_bad_effective_slots_refused():
     pp = bind(doc)
     with pytest.raises(ValueError, match="least fitting"):
         cut.resolve(pp, *pp.cut_selection, True)
+
+
+@pytest.mark.parametrize("key", ["claimed", "effective_ledger", "declared_ledger"])
+def test_work_band_debit_must_equal_the_checked_charge(key):
+    doc = folded(inputs("P"))
+    doc["qft_band"]["charge"][key] = "1/4000"
+    pp = bind(doc)
+    with pytest.raises(ValueError, match="single charge"):
+        pp.hybrid(0.01)

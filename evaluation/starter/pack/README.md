@@ -6,6 +6,15 @@ Your deliverable is a circuit specification. For the main leaderboard, minimize 
 
 **First experiment:** Price `templates/pp_policy.json`, change one width threshold in a copy, and price it again. Compare the **full order finding** rows. A smaller T count can cost more qubits, and a cheaper standalone PhaseProduct may not make the whole circuit cheaper.
 
+For **semiclassical readout** on one ancilla-free PhaseProduct policy (n = 2,048, δ = 0.01), use:
+
+```sh
+python starter.py price my_policy.json --ancilla-free --semiclassical
+python starter.py template my_policy.json --ancilla-free --semiclassical --phase-product-entry "$ENTRY" --out Policy.lean
+```
+
+Only the full order-finding row changes; omit `--semiclassical` for coherent readout. Set `ENTRY` to the matching PhaseProduct board entry's 40 lowercase hex digits. The template checks the ID's format; the verifier checks membership and policy agreement. These are CLI choices, not table JSON fields.
+
 Use this pack to write a policy, price it locally with the challenge site's own engine, and get it ready for the Lean
 checks before you submit. The challenge runs from November 17 to 11:59 PM Eastern on December 31, 2026 (the challenge page has the current dates).
 

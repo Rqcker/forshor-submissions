@@ -392,9 +392,8 @@ def test_mf_peak_extra_is_the_window_maximum():
 @pytest.mark.parametrize("kw, why", [
     ({"hybrid": object(), "measured": True}, "grow-mode hybrid census"),
     ({"hybrid": True, "measured": True, "fallback": {"scratch": "fallback"}}, "R:shave-synthesis: .*'scratch' beside"),
-    ({"hybrid": True, "measured": True, "fallback": {"step4": "direct"}}, "R:shave-synthesis: .*'step4' beside"),
     ({"measured": True, "fallback": {"comparator": "fallback"}}, "R:shave-synthesis: .*'comparator' names"),
-    ({"fallback": {"global": "mixed_fallback"}}, "R:shave-synthesis: .*a synthesis method on the J5 run"),
+    ({"fallback": {"step3": "mixed_fallback"}}, "R:shave-synthesis"),
     ({"measured": True, "fallback": {"exponent": "fallback"}}, "R:shave-synthesis: .*'exponent'"),
     ({"measured": True, "fallback": {"global": "kitaev"}}, "R:shave-synthesis: .*'global': 'kitaev'"),
 ])
@@ -452,7 +451,7 @@ def test_scratch_negation_and_the_sliced_adder_are_canonicalised(eng):
     # ... and a method on a family a driver role builds names rotations the run no longer has (Lean `aqftSynthesis`)
     ({"aqft": {"schema": "forshor.aqft-driver/v1", "scratch": {"choice": "directCT", "t": 40}},
       "fallback": {"scratch": "fallback"}, "measured": True}, "R:aqft-synthesis"),
-    ({"fallback": {"global": "fallback"}}, "R:shave-synthesis"),          # the coherent J5 run takes no method
+    ({"fallback": {"step4": "ross_selinger"}}, "R:shave-synthesis"),
     ({"primitive": {"backend": "catalytic-b2"}, "fallback": {"global": "fallback"}}, "R:shave-design"),   # K4: an open cell
     ({"leaf": {"form": "rotations"}}, "R:shave-leaf-rotations"),
     ({"leaf": {"form": "cma"}}, "R:shave-leaf"),
@@ -554,7 +553,7 @@ def test_proof_labels_name_the_lean_theorems_and_apply_only_at_a_pin_that_ships_
     assert sp.proof_record("hybrid", 4400, N, readout="semiclassical")["label"] is None   # the MF ancilla is not in P-AF9
     assert {v["package"] for v in sp.PROOF_LABELS.values()} == {"P-AF3", "P-AF4", "P-AF6", "P-AF7b", "P-AF9", "P-AF14",
                                                                 "P-AF12 (tree)", "P-AF14 (tree)", "P-AF9 (tree)",
-                                                                "lane B1", "lane B1 (tree)", "lane B2", "lane B2 (tree)",
+                                                                "B1", "B1 (tree)", "B2", "B2 (tree)",
                                                                 "P-Q4", "P-Q4 (tree)"}
     # lane B's variants label only their own circuit (the plain hybrid's proof never labels a flag-carry or cut row)
     assert sp.proof_record("hybrid", 4399, N, readout="semiclassical", variant="cut")["theorems"] == [
@@ -859,7 +858,8 @@ def test_an_af_request_prices_its_qft_families_on_the_delta_1e2_full_panel(provi
     sel = {"schema": frd.SELECTION_SCHEMA, frd.DESIGN_KEY: {"qft": {"data": RSA, "exponent": RSA}}}
     req = request._build_request(AF_PP, provider=providers["AfPp2048"], full_run=sel, **_request_args(AF_PP))
     assert [(p["board"], p["delta"]) for p in req["priced"]] == [("pp", "1e-2"), ("full", "1e-2")]
-    assert sorted(req["priced"][1]["panel"]["fullRun"]["qft"]["families"]) == ["data", "exponent"]
+    run = req["priced"][1]["panel"]["fullRun"]
+    assert "qft" not in run and sorted(run["afBand"]["families"]) == ["data", "exponent"]
     with pytest.raises(ValueError, match="R:shave-design"):
         request._build_request(AF_PP, provider=providers["AfPp2048"],
                                full_run={"schema": frd.SELECTION_SCHEMA, frd.DESIGN_KEY: {"modmul": "quotientStream"}},
@@ -1012,6 +1012,7 @@ def test_the_kick_form_ptp_census_is_lane_b_s(eng):
     assert (k["b"], k["qubits"]) == (38, 6215) and float(Fraction_(k["rounding"])) == pytest.approx(1.811e-3, rel=1e-3)
     # the printed block: agrees; any field off by one refuses
     block = {"schema": "forshor.shave-kick/v1", "board": "ptp", "forms": {"product": "b2u"}, "W": 38,      # Lean's wire name
+             "transient": {"host": "fresh", "qubit": 6214},
              "census": {"sites": 158468338, "and": 4388157, "toffoli": c["TOF"]}, "qubits": {"Q": 6215}}
     assert shave_kick.check_ptp_document(block, pt.tbands, pt.pbands, N, "b2u")["verified"]
     # the display label (cross19: never printed) and another form are refused, as is any field off by one
@@ -1124,13 +1125,16 @@ def test_the_quotient_kick_labels_price_at_lean_s_printed_figures(providers, lab
                                                                      "qubits": {"Q": q}}}, qb)
 
 
-def test_a_kick_leaf_or_primitive_beside_a_quotient_profile_is_refused(providers):
+def test_a_kick_leaf_or_primitive_beside_a_quotient_profile_charges_controlled_sites(providers):
     from export_v2 import phase_leaf
     pp = providers["AfPp2048"]
-    with pytest.raises(ValueError, match="R:shave-quotient-kick"):
-        _views(pp, ["full"], measured=True, design={"quotient": "quotient-catalytic"}, primitive={"backend": "catalytic-b2"})
-    with pytest.raises(ValueError, match="R:shave-quotient-kick"):
-        _views(pp, ["full"], measured=True, design={"quotient": "quotient-exact"}, leaf=phase_leaf.Leaf("uniform"))
+    for profile in ("quotient-catalytic", "quotient-exact"):
+        by_primitive = _views(pp, ["full"], measured=True, design={"quotient": profile}, primitive={"backend": "catalytic-b2"})
+        by_leaf = _views(pp, ["full"], measured=True, design={"quotient": profile}, leaf=phase_leaf.Leaf("uniform"))
+        q = by_leaf["full"]["full"]["quotient"]
+        assert by_primitive["full"]["full"]["quotient"] == q
+        assert q["kick"]["steps"] and q["kick"]["AND"] > 0
+        assert q["qubits"] == 4399 + q["kick"]["catalyst"] + max(14, 2 + q["kick"]["carries"])
 
 
 @pytest.mark.parametrize("cuts, flag, ledger", [

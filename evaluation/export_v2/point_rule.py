@@ -644,6 +644,7 @@ def priced_widths_agree(policy_json: Dict[str, Any], ladder: Sequence[Dict[str, 
 #: (`TreePolicyWidths.widths`, `Shor.Tree.widthCode`), both decided by ForShor's kernel in the submission's build.
 TREE_HARNESS = "forshor_tree_check"
 TREE_CLAIM = "tree-palette-and-widths-by-forshor-kernel"
+SHAVE_TREE_CLAIM = "tree-palette-by-forshor-kernel-and-printed-af-ir"
 BOARD_TABLES = "TreePolicySubmission.board_tables"
 TREE_WIDTHS = "TreePolicyWidths.widths"
 TREE_THEOREMS = (BOARD_TABLES, TREE_WIDTHS)
@@ -652,7 +653,7 @@ BOARD_TABLES_STATEMENT = ("Shor.Board.tableObligation (Shor.ShorTreeSubmission.p
 
 
 def tree_kernel_block(board_tables: Any, forshor_commit: str, widths_module_sha256: str,
-                      point_rule: Optional[str] = None) -> Dict[str, Any]:
+                      point_rule: Optional[str] = None, *, shave: bool = False) -> Dict[str, Any]:
     """ForShor's kernel record of a tree's palette (dyadic or not), from the `board_tables` field its document carries
     (`TreePolicyMain.boardTables`) and the sha256 of the widths module the kernel built. `point_rule` is the palette's
     own (`policy_rule`), which the document must name. Raises `PointRuleError` when the field is absent or is not
@@ -672,6 +673,10 @@ def tree_kernel_block(board_tables: Any, forshor_commit: str, widths_module_sha2
         raise PointRuleError("the ForShor commit the kernel ran at is not a full commit id")
     if not (isinstance(widths_module_sha256, str) and len(widths_module_sha256) == 64):
         raise PointRuleError("the widths module's sha256 is not a sha256")
+    if shave:
+        # Shaved trees check the palette and print the circuit. There is no generated widths module.
+        return {"forshorCommit": forshor_commit, "theorems": [BOARD_TABLES], "statement": BOARD_TABLES_STATEMENT,
+                "width": BOARD_WIDTH, "shaveIrSha256": widths_module_sha256}
     return {"forshorCommit": forshor_commit, "theorems": list(TREE_THEOREMS), "statement": BOARD_TABLES_STATEMENT,
             "width": BOARD_WIDTH, "widthsModuleSha256": widths_module_sha256}
 
@@ -706,10 +711,14 @@ def check_tree_kernel_record(rec: Any, policy_json: Dict[str, Any], forshor_comm
     if rec.get("pointRule") != policy_rule(policy_json):
         return "the record's point rule is not this palette's"
     kernel = rec.get("kernel")
-    if not isinstance(kernel, dict) or set(kernel) != {"forshorCommit", "theorems", "statement", "width",
-                                                       "widthsModuleSha256"}:
-        return "the record carries no complete kernel proof (board_tables and the tree's widths)"
-    if kernel["theorems"] != list(TREE_THEOREMS) or kernel["statement"] != BOARD_TABLES_STATEMENT \
+    shave = isinstance(kernel, dict) and "shaveIrSha256" in kernel
+    binding = "shaveIrSha256" if shave else "widthsModuleSha256"
+    if not isinstance(kernel, dict) or set(kernel) != {"forshorCommit", "theorems", "statement", "width", binding}:
+        return "the record carries no complete kernel proof (board_tables and the tree's binding)"
+    if shave and (widths_module_sha256 is not None or not isinstance(kernel[binding], str) or len(kernel[binding]) != 64
+                  or any(c not in '0123456789abcdef' for c in kernel[binding])):
+        return "invalid AF tree binding: the printed circuit digest cannot replace a widths proof"
+    if kernel["theorems"] != ([BOARD_TABLES] if shave else list(TREE_THEOREMS)) or kernel["statement"] != BOARD_TABLES_STATEMENT \
             or kernel["width"] != BOARD_WIDTH:
         return "the kernel record does not name board_tables and the tree's widths at the board width"
     if not _kernel_pin_ok(kernel["forshorCommit"], forshor_commit):
