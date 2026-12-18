@@ -145,6 +145,7 @@ def test_the_production_prints_take_the_template_path(cell, pinned, monkeypatch)
     import intake_v2
     from export_v2 import engine, mapping, phase_leaf, point_rule, pricing
     from export_v2 import shave_provider as sp
+    monkeypatch.setattr(sp, "PTP_TEMPLATE_PATH_PINNED", pinned)        # owner ruling A': off on live main
     if not pinned:
         incomplete = sp.pinned_theorems() - {point_rule.PTP_LADDER}
         monkeypatch.setattr(sp, "pinned_theorems", lambda: incomplete)

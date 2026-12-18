@@ -135,6 +135,12 @@ def test_declared_and_driver_merged_cut_runs(board, readout, step):
 @pytest.mark.slow
 @pytest.mark.parametrize("cell", ["P4096", "T4096", "Pclassic", "Tpartial", "PH-pp-cut"])
 def test_cut_specific_cases(cell):
+    if cell == "PH-pp-cut":
+        # COMPAT #24 (ForShor@183ae1ce `KickDoc.attestRoute`): this B-pp print carries route A's kick lowerer, so it is
+        # refused before pricing; a B route is declaration-only and derived.
+        with pytest.raises(ValueError, match="a scaled B route must be declaration-only and derived"):
+            bind(cell)
+        return
     pp, row = bind(cell)
     no_regs = cell.endswith("4096")
     partial = cell in ("Tpartial", "PH-pp-cut")
@@ -144,8 +150,6 @@ def test_cut_specific_cases(cell):
         assert not kb["regKicks"] and kb["carries"] == kb["params"]["W"] - 2
         assert kb["qubits"] == 4399 + kb["params"]["W"] + kb["carries"] + 1
         assert pp.kick_price("full", "b2r", mstar=4096)["T"] == kb["T"]
-    if cell == "PH-pp-cut":
-        assert kb["scaledRoute"]["route"] == "B-pp"
     if cell == "Tpartial":
         assert kb["regKicks"] and set(kb["scopes"]) == {"qftComparator"}
     if cell == "Pclassic":

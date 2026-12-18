@@ -79,6 +79,12 @@ def test_a_dl18_policy_document_binds_and_prices(cell):
     if kw.get("leaf"):
         from export_v2 import phase_leaf
         kw = {**kw, "leaf": phase_leaf.Leaf("rotations", method=kw["leaf"])}
+    if route:
+        # COMPAT #24 (ForShor@183ae1ce `KickDoc.attestRoute`): a B route is declaration-only and derived. These DL18 prints
+        # predate it and name the route-A kick certificate for the B route, so they are refused by name before pricing.
+        with pytest.raises(ValueError, match="R:shave-full-circuit"):
+            pricing.price_views(pp, "x", "1e-2", ["full"], **kw)
+        return
     v = pricing.price_views(pp, "x", "1e-2", ["full"], **kw)["full"]
     assert (v["shave"]["qubits"], v["shave"]["qubitsStatus"]) == (q, status), cell
     assert v["shave"]["certificate"] == doc["certificate"]

@@ -137,10 +137,13 @@ def test_g20_s_route_figures_are_not_this_route_s_and_are_refused_as_printed(cel
     from export_v2 import engine, fallback_overlay, phase_leaf, pricing, request
     from tree_route import verify
     doc = _doc(cell)
+    # COMPAT #24 (ForShor@183ae1ce `KickDoc.attestRoute`): every cell here is a B route, which is declaration-only and
+    # derived, so the print's route-A kick certificate is refused first (R:shave-full-circuit), before the figure check
+    compat24 = "R:shave-full-circuit"
     if "full_board" in doc:
         with pytest.raises(verify.Stop) as e:
             _tree(doc)
-        assert "R:shave-ir" in str(e.value.args[-1]) and why in str(e.value.args[-1])
+        assert compat24 in str(e.value.args[-1]) and "certified by 'derived'" in str(e.value.args[-1])
         return
     eng = engine.load()
     p = intake_v2.shave_document(eng, copy.deepcopy(doc), "pp")
@@ -150,9 +153,9 @@ def test_g20_s_route_figures_are_not_this_route_s_and_are_refused_as_printed(cel
     kw = {"measured": True, "hybrid": True, "design": request._shave_design_of(base)}
     if doc.get("submitted_phase_leaf"):
         kw["leaf"] = phase_leaf.parse_leaf(doc)
-    with pytest.raises(ValueError, match="R:shave-ir") as e:
+    with pytest.raises(ValueError, match=compat24) as e:
         pricing.price_views(p, "x", "1e-2", ["full"], **kw)
-    assert why in str(e.value)
+    assert "certified by 'derived'" in str(e.value)
 
 
 @pytest.mark.slow

@@ -579,6 +579,9 @@ PTP_KICK_CERTIFICATE = "Shor.PTP.AF.PTPKick.ptpKick_run"
 PTP_KICK_THEOREMS = ("Shor.PTP.AF.PTPKick.ptpKick_run", "Shor.PTP.AF.PTPKick.ptpKick_ket", "Shor.PTP.AF.PTPKick.ptpKick_diag")
 #: the shipped template's namespace: its theorems' subject is the dyadic template policy (cross19 / PTPscope20 #36)
 PTP_TEMPLATE_NAMESPACE = "PTPPolicySubmission"
+#: Owner ruling A' (2026-12-18): live main's behaviour is kept. The template path's board-check certificates read derived
+#: (a DL19-era pilot print carries the same board check over a substituted policy: cross19 #2) until the owner moves this.
+PTP_TEMPLATE_PATH_PINNED = False
 
 
 def ptp_dyadic(tbands) -> bool:
@@ -608,7 +611,8 @@ def ptp_policy_certificate(name, board_check, tbands, suffix: str) -> str:
         required = {*PTP_KERNEL_THEOREMS, name}
         if suffix == "correct_kick":
             required.update(("Shor.PTP.AF.PTPKick.board_diag", "Shor.PTP.AF.PTPKick.ptpKick_diag"))
-        return name if (board_check == PTP_CHECK and ns == PTP_TEMPLATE_NAMESPACE and not ptp_dyadic(tbands)
+        return name if (PTP_TEMPLATE_PATH_PINNED and board_check == PTP_CHECK and ns == PTP_TEMPLATE_NAMESPACE
+                        and not ptp_dyadic(tbands)
                         and required <= pinned_theorems()) else "derived"
     return name if ns == PTP_TEMPLATE_NAMESPACE and ptp_dyadic(tbands) else "derived"
 PTP_KICK_BOUND_THEOREM = "Shor.PTP.AF.PTPKick.ptpKick_peak"
