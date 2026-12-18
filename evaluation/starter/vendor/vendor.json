@@ -42,7 +42,6 @@
   {"source": "evaluation/export_v2/ptp_primitive_overlay.py", "dest": "export_v2/ptp_primitive_overlay.py"},
   {"source": "evaluation/export_v2/signed_product_overlay.py", "dest": "export_v2/signed_product_overlay.py"},
   {"source": "evaluation/export_v2/synthesis_note.py", "dest": "export_v2/synthesis_note.py"},
-  {"source": "evaluation/export_v2/tree_view.py", "dest": "export_v2/tree_view.py"},
   {"source": "docs/references/windowed-reference.json", "dest": "references/windowed-reference.json"},
   {"source": "evaluation/export_v2/readout_overlay.py", "dest": "export_v2/readout_overlay.py"},
   {"source": "evaluation/export_v2/readout_qft_overlay.py", "dest": "export_v2/readout_qft_overlay.py"},
