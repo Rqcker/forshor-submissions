@@ -2648,6 +2648,221 @@
    "removedIds": [],
    "siteChanges": [],
    "flipsNote": "opt-in selectiveKick on Step 2/4 (kick_overlay.py; Lean PhaseBackend.selectiveKick): the step-route design body (`step4 := some .selectiveKick` beside the explicit default `step2`) moves from refused (not priced) to accepted beside the semiclassical readout; the kick-parameter body (a QFT family beside a kick) moves to the kick's own refusal text; no other source changes verdict"
+  },
+  {
+   "row": "OR1",
+   "rule": "owner rulings D1/D4 2026-12-18: route refusal wording (message only)",
+   "callShapes": [],
+   "corpusShapes": [],
+   "dependsOn": [],
+   "flips": [],
+   "textChanges": [
+    {
+     "source": "PTPPolicySubmission|empty-import|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|empty-import|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|fullrun-only|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|fullrun-only|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|misplaced|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|misplaced|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|no-header|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|no-header|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|no-import|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|no-import|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|policy+comparator|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|policy+comparator|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|policy+fullrun|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|policy+fullrun|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|policy|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|policy|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|two-on-a-line|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|two-on-a-line|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PTPPolicySubmission|unapproved|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PTPPolicySubmission|unapproved|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|empty-import|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|empty-import|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|fullrun-only|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|fullrun-only|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|misplaced|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|misplaced|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|no-header|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|no-header|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|no-import|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|no-import|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|policy+comparator|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|policy+comparator|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|policy+fullrun|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|policy+fullrun|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|policy|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|policy|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|two-on-a-line|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|two-on-a-line|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    },
+    {
+     "source": "PolicySubmission|unapproved|comparator/lifted-hybrid-route-design",
+     "entry": "*",
+     "expect": 1
+    },
+    {
+     "source": "PolicySubmission|unapproved|comparator/route/non-default",
+     "entry": "*",
+     "expect": 5
+    }
+   ],
+   "newIds": [],
+   "newSources": [],
+   "removedIds": [],
+   "siteChanges": [],
+   "flipsNote": "owner rulings D1 (COMPAT-02-A) and D4 (MSG), 2026-12-18: message text only, no verdict moves. ROUTE_SHIPPED_ONLY no longer says \"Lean requires a catalytic `comparator` QFT family\" and cites `Shor.OptIn.scaledRouteOn` instead (ForShor@183ae1ce OptIn.lean:308-316); the `.shave` route beside the HRS-PP-hybrid without a catalytic `comparator` family keeps R:shave-hybrid under its own message SHAVE_ROUTE_WITHOUT_CATALYTIC. Moves the refusal text of the comparator route bodies (`comparator/route/non-default`: validate, validate_qfr, selector_cause, check_comparator_selector, comparator_declared) and the selector causes of `comparator/lifted-hybrid-route-design` on both boards and every header, and the selector causes of freeing row D1's `hybrid-route-design-sliced` shape (D1's text-change count 8 -> 18)"
   }
  ],
  "schema": "freeing.pre-free-flips/v1",

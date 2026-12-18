@@ -325,6 +325,13 @@ def declared_pair(name, ep):
                for r in fpf.load_flips()["rows"] for k in ("flips", "textChanges") for d in r.get(k, []))
 
 
+def declared_text_pair(name, ep):
+    """OR1 (owner rulings D1/D4, 2026-12-18) -- the pair's text change is declared in the live flip list (`freeing_pre_free check`
+    proves it exact): an accepted pair whose text moved and stays accepted, such as `selector_cause` quoting a reworded refusal."""
+    return any(fpf._matches(d["source"], name) and fpf._entry_matches(d.get("entry", "*"), ep)
+               for r in fpf.load_flips()["rows"] for d in r.get("textChanges", []))
+
+
 def after_problems(shape, base_surface, now_obs, twin_obs, exempt_declared=True) -> list:
     """The documented after-state of a landed text shape. free: every pair that differs from the base is the twin's verdict, at
     least one pair moved, and no pair moved that the base accepted; moving keep: a changed pair was and stays refused."""
@@ -343,7 +350,7 @@ def after_problems(shape, base_surface, now_obs, twin_obs, exempt_declared=True)
                 out.append(f"{shape.id}: {name} {ep} moved to something other than the twin's verdict")
             if shape.role == "keep" and (base[0] or row[0]):
                 out.append(f"{shape.id}: {name} {ep} a keep changed its verdict, not only its text")
-            if base[0]:
+            if base[0] and not (exempt_declared and row[0] and declared_text_pair(name, ep)):      # OR1: an accepted pair's text only
                 out.append(f"{shape.id}: {name} {ep} was accepted at base and moved")
     if shape.role == "free" and not moved and shape.id not in STAYS_REFUSED:
         out.append(f"{shape.id}: nothing moved, the row has not freed it")

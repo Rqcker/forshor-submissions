@@ -14,16 +14,17 @@ import source_gate_surface as sgs
 # the base commit's digests are kept as the FROZEN baselines (`sgs.SURFACE_DIGEST` is the pre-free digest the flip guard compares),
 # and these are the integrated tree's, each the digest the CURRENT gate computes over the same sources. They are re-pinned once,
 # when every gate row has landed; a later gate edit moves them and names itself in the flip list.
+# Re-pinned for row OR1 (owner rulings D1/D4, 2026-12-18): the route refusal's wording moved, no verdict did.
 import freeing_pre_free as _fpf
 LANDED = bool(_fpf.load_flips()["rows"])
 INTEGRATED_DIGESTS = {
-    'SURFACE_DIGEST': '132764bd49c4fe7fc1214c72f84ef5d7679cd1daec20d2b78e8b1faca2fab045',
+    'SURFACE_DIGEST': '6e3a7eab37b1f4b736dd703340c97a57fa454b36225b779f4a2a93780067398e',
     'PRE_COMPARATOR_DIGEST': 'b8864af1d583cd5c6427eee8eab8ef1add4dec15940727fccd326beeee63b430',
     'PRE_HYBRID_LIFT_DIGEST': 'b93591d8e44c1ad7c058649f747ab72e22ffd2c848a576998146cd3f8ad6a09b',
-    'PRE_EXPONENT_DIGEST': '626aaa829e5d68e9a767e43d6e6eb686a114850b2e10405aea860dc1529bcdf6',
-    'PRE_CMA_DIGEST': 'c7da6583fb44d9ed8a55432d2917d2925901cfacf583dce5e54bdeebd858a071',
-    'PRE_SYNTHESIS_DIGEST': '23fc410252eb248d5f56d9260b7333a2eb45324cbfd65c92abb8d07009222fc5',
-    'PRE_CLASSIC_DIGEST': 'bc78c8cce94868d1f3e5927bcd81a240d7b3d1f860f853d48f822793ac9732c4',
+    'PRE_EXPONENT_DIGEST': '67f2c6d0b6e3a9d60b4160c880d94b21d153ce89ddbdefa620bb926ba5ace041',
+    'PRE_CMA_DIGEST': 'cbb67c8769922fa36d5fc2ac628b823673635062336c98d22eca845d0028c0e4',
+    'PRE_SYNTHESIS_DIGEST': '2cda2384c4b46e4a9a65fc2addddec9b9d51f75dd7babe131e29c70e043c9a44',
+    'PRE_CLASSIC_DIGEST': 'cfe7b5dfb2754122132dfd1f228561b8ca263334fd8698fe37dec2a3fd41e9c2',
 }
 
 
