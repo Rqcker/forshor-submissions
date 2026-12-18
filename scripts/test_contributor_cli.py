@@ -1346,5 +1346,22 @@ class ToolchainSetup(unittest.TestCase):
             self.assertEqual(logged.call_count, 2)
 
 
+class DashboardUrl(unittest.TestCase):
+    def test_cli_dashboard_and_policy_results_link_to_forshor_ai(self):
+        self.assertEqual(cli.DASHBOARD, 'https://forshor.ai')
+        submission = {'pr': 12, 'head': 'a' * 40, 'url': 'https://github.com/example/pull/12'}
+        verifier = {'id': 123, 'run_attempt': 1, 'head_sha': 'a' * 40, 'html_url': 'https://github.com/example/actions/runs/123'}
+        source = {'run': dict(verifier), 'pr': {'number': 12, 'headSha': 'a' * 40}}
+        publisher = {'id': 456, 'run_attempt': 1, 'conclusion': 'success', 'html_url': 'https://github.com/example/actions/runs/456'}
+        policy_receipt = {'schema': cli.PUBLICATION_V2, 'kind': 'policy', 'snapshotId': 'd' * 64,
+                          'name': 'tester_sub1', 'boards': ['full', 'pp'],
+                          'policy': {'headSha': submission['head'], 'pull': submission['pr']}}
+        policy_outcome = cli.publication_result(publisher, source, policy_receipt, submission, verifier)
+        self.assertEqual(policy_outcome['dashboard'], 'https://forshor.ai')
+        self.assertEqual(policy_outcome['submission'], 'https://forshor.ai/#results')
+        legacy_outcome = cli.publication_result(publisher, source, {'snapshotId': 'c' * 64}, submission, verifier)
+        self.assertEqual(legacy_outcome['dashboard'], 'https://forshor.ai')
+
+
 if __name__ == '__main__':
     unittest.main()

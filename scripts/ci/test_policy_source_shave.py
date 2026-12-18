@@ -260,8 +260,15 @@ class Offered(unittest.TestCase):
         for route in ('.leafY', '.extendedHalf', '.partialProductKicks'):
             decl = f'def submittedScaledCatalyticRoute : Shor.ScaledCatalyticRoute := {route}\n'
             option = src(MEASURED + hybrid + decl + SHAVE, head=HEAD + OVF + CMP)
-            with self.subTest(route=route), self.assertRaisesRegex(ValueError, r'\(R:shave-hybrid\)'):
+            with self.subTest(route=route), self.assertRaisesRegex(ValueError, r'\(R:shave-hybrid\)') as refused:
                 ps.declared_overflow(option)
+            # COMPAT-02-A: the refusal names the price's requirement, not a Lean source rule (Lean's `scaledRouteOn`
+            # names every route beside the hybrid)
+            self.assertIn(ps.SHAVE_ROUTE_WITHOUT_CATALYTIC, str(refused.exception))
+            self.assertNotIn('Lean requires', str(refused.exception))
+            for coherent in (src(hybrid + decl + SHAVE, head=HEAD + OVF + CMP),):
+                with self.subTest(route=route, readout='coherent'), self.assertRaisesRegex(ValueError, r'\(R:shave-hybrid\)'):
+                    ps.validate(coherent)
             beside = src(MEASURED + hybrid + decl + design('comparator := some ⟨.catalytic, .exact⟩') + SHAVE,
                          head=HEAD + OVF + CMP + FULL)
             with self.subTest(route=route, beside='catalytic comparator'):
@@ -326,7 +333,8 @@ class Offered(unittest.TestCase):
             MEASURED + mf + 'def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid\n' + SHAVE, head=head + CMP)), 'shave')
 
     def test_no_refusal_text_names_a_known_issue(self):
-        for text in list(ps.SHAVE_BESIDE.values()) + list(ps.SHAVE_BOARD_ONLY.values()) + [ps.SHAVE_PENDING]:
+        for text in list(ps.SHAVE_BESIDE.values()) + list(ps.SHAVE_BOARD_ONLY.values()) + [ps.SHAVE_PENDING,
+                                                                                     ps.SHAVE_ROUTE_WITHOUT_CATALYTIC]:
             for word in ('bug', 'broken', 'wrong', 'incorrect', 'unsound', 'known issue'):
                 self.assertNotIn(word, text.lower())
 

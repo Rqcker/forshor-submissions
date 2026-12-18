@@ -486,3 +486,19 @@ test('a second API error while recovering from a reporting failure does not leav
   assert.deepEqual(f.errors, ['Transient GitHub API failure']);
   assert.match(warnings.join('\n'), /Could not finish the check: GitHub is still down/);
 }));
+
+test('accepted comment and check summary link to https://forshor.ai', () => fixture(async f => {
+  f.write('evaluation-metadata.json', { kind: 'policy', repository: REPO, headSha: HEAD, runId: '123', evaluationKey: KEY,
+    pullRequestUrl: `https://github.com/${REPO}/pull/12`, githubLogin: 'contributor', policyDigest: KEY, epoch: 'ab1f8887b1b50e56' });
+  f.write('publication-result.json', { schema: 'forshor.publication/v2', kind: 'policy', snapshotId: 'd'.repeat(64),
+    updatedAt: '2026-12-18T00:00:00Z', name: 'contributor_sub1',
+    policy: { headSha: HEAD, login: 'contributor', pull: 12, digest: KEY } });
+  await f.begin();
+  await f.finish();
+  assert.deepEqual(f.errors, []);
+  assert.ok(f.comments[0].body.includes('[Published dashboard](https://forshor.ai)'));
+  assert.ok(f.comments[0].body.includes(`(https://forshor.ai/results/v2/e/ab1f8887b1b50e56/s/${'d'.repeat(64)}/dashboard.json)`));
+  assert.ok(f.checks[0].output.summary.includes('[View published results](https://forshor.ai)'));
+  assert.ok(!f.comments[0].body.includes('forshor-services.web.app'));
+  assert.ok(!f.checks[0].output.summary.includes('forshor-services.web.app'));
+}));

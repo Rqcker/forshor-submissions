@@ -441,6 +441,15 @@ SHAVE_BESIDE = {
     'synthesis': 'a synthesis-only design together with a rotations leaf (one method per rotation)',
     'phase-step': 'a catalytic phase-product step (`stepN := some (.catalytic ..)`)',
 }
+#: Why `.shave` beside the hybrid and a non-default a = -M route is refused without a catalytic `comparator` family. Lean's
+#: source rules name the route there (`Shor.OptIn.scaledRouteOn`, `Shor.ShaveRule.shaveHybridOption_shave`); the
+#: route's member is built, and priced, only under a catalytic `comparator` family (ForShor@183ae1ce
+#: Extensions/HRSHybrid/AFKickRouteDoc.lean `attest`), so the source is refused before pricing.
+SHAVE_ROUTE_WITHOUT_CATALYTIC = ('the ancilla-free lowering prices a non-default a = -M route (`submittedScaledCatalyticRoute`) '
+                                 'beside the HRS-PP-hybrid only with a catalytic `comparator` QFT family: the route builds '
+                                 'the a = -M member under that family, and without one there is no route to price '
+                                 '(R:shave-hybrid); add `comparator := some ⟨.catalytic, .exact⟩` to '
+                                 '`submittedFullRunDesign`, or remove submittedScaledCatalyticRoute')
 _COMMAND_START = re.compile(r'(?:end|def|abbrev|theorem|lemma|example|namespace|open|section|variable|universe|structure|inductive)\b')
 _MODIFIER_LINE = re.compile(r'(?:@\[|private\b|protected\b|noncomputable\b|unsafe\b|partial\b|nonrec\b|scoped\b|local\b)')
 _NAMESPACE = re.compile(r'namespace[ \t]+([A-Za-z_][\w.]*)[ \t]*$')
@@ -529,9 +538,12 @@ _HYBRID_FORM_RULE = ('one public `def` at column 0 directly inside `namespace Po
 COMPARATOR_SHIPPED_ONLY = (f'the HRS-PP-hybrid comparator is accepted only in its shipped form `{SHIPPED_HYBRID_FORM}` '
                            f'({_HYBRID_FORM_RULE}), on the PhaseProduct board')
 SHIPPED_ROUTE_FORM = 'def submittedScaledCatalyticRoute : Shor.ScaledCatalyticRoute := .inPlaceMultiply'
-#: Why a non-default catalytic a = -M route is refused: it is offered only with the hybrid, in its shipped form.
+#: Why a non-default catalytic a = -M route is refused: it is offered only with the hybrid, in its shipped form. Lean's
+#: source rule `Shor.OptIn.scaledRouteOn` names every route beside the hybrid with or without a catalytic `comparator`
+#: family; beside the scratch comparator a non-default route names nothing (ForShor@183ae1ce OptIn.lean:308-316).
 ROUTE_SHIPPED_ONLY = ('a non-default route (`.leafY`, `.extendedHalf`, `.partialProductKicks`) is accepted only beside '
-                      f'`{SHIPPED_HYBRID_FORM}` (and Lean requires a catalytic `comparator` QFT family), as '
+                      f'`{SHIPPED_HYBRID_FORM}` (Lean\'s `Shor.OptIn.scaledRouteOn`: beside the scratch comparator the '
+                      'a = -M transform is the `scratch` family\'s, so the route names nothing), as '
                       f'{_HYBRID_FORM_RULE}')
 SHIPPED_STEP3_FORM = 'def submittedHybridStep3 : Shor.HybridStep3 := .borrowedHelper'
 #: Why the flag-carry Step 3 is refused when it is not in its shipped form, or not beside the hybrid.
@@ -1879,8 +1891,13 @@ def _shave_beside(text, number):
         # `comparator` family (COMPAT #24, `.grow`'s bar: Lean `shaveHybridOption`, lanes/lean/Bpy16_routes.patch;
         # `shave_route`), as `.grow` prices one
         rest = set(hybrid_selectors(text)[1]) - {'submittedComparator', 'submittedHybridStep3', 'submittedHybridApproxCT'}
-        if rest - {'submittedScaledCatalyticRoute'} or (rest and not _catalytic_comparator_declared(text, residual)):
+        if rest - {'submittedScaledCatalyticRoute'}:
             refuse('hybrid')
+        if rest and not _catalytic_comparator_declared(text, residual):
+            # Lean's source rules admit the route here (`OptIn.scaledRouteOn`, `ShaveRule.shaveHybridOption_shave`); the
+            # refusal is the price's: the route's a = -M member is built only under a catalytic `comparator` family
+            # (`AFKickRouteDoc.attest`), so without one there is no route to price, and the source is refused up front
+            raise ValueError(f'{SHAVE_REFUSAL}: line {number}, {SHAVE_ROUTE_WITHOUT_CATALYTIC}')
     # the approximate-QFT driver beside the AF hybrid is the hybrid's cuts (lane B3, Lean `shaveAqft`); beside J5 every role
     # choice is the repaired core (COMPAT #18, Lean build 16 `shaveAqftJ5`, P-AF21 / P-AF21p; arithmeticCT on the scratch
     # P-AF21q), priced by `export_v2.shave_aqft_driver`; B20 (M1 group 2): the tree's J5 takes it too (Lean's tree rules use

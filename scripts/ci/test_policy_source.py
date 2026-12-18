@@ -1096,7 +1096,8 @@ class ComparatorRulingsD21ToD36(unittest.TestCase):
              'declared exactly once')
     HYBRID = 'def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid'
     ROUTE_ONLY = ('a non-default route (`.leafY`, `.extendedHalf`, `.partialProductKicks`) is accepted only beside '
-                  f'`{HYBRID}` (and Lean requires a catalytic `comparator` QFT family), as {SHAPE}')
+                  f'`{HYBRID}` (Lean\'s `Shor.OptIn.scaledRouteOn`: beside the scratch comparator the a = -M transform is the '
+                  f'`scratch` family\'s, so the route names nothing), as {SHAPE}')
     APPROX_ONLY = ComparatorSelector.APPROX_ONLY
 
     def src(self, body, head=None, board='PolicySubmission'):
