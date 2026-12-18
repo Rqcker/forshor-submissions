@@ -358,6 +358,32 @@ test('recovery upgrades a pending check created before publisher ownership was e
   assert.equal(f.checks[0].external_id, `forshor-publication:123:1:456:${Number(process.env.GITHUB_RUN_ATTEMPT || 1)}`);
 }));
 
+test('workflow_dispatch recovery reuses a failed run check, mentions the PR author, and leaves a closed PR closed', () => fixture(async f => {
+  f.pr.user = { login: 'ssenge' };
+  await f.begin();
+  await f.finish('failure');
+  assert.equal(f.checks.length, 1);
+  assert.equal(f.checks[0].conclusion, 'failure');
+  assert.equal(f.comments.length, 1);
+  assert.match(f.comments[0].body, /Publication could not complete/);
+  // Simulate PR closed without merging before a different maintainer runs workflow_dispatch recovery.
+  f.pr.state = 'closed';
+  f.context.eventName = 'workflow_dispatch';
+  f.context.actor = 'maintainer-b';
+  f.context.runId = 789;
+  await f.begin();
+  await f.finish('success');
+  assert.equal(f.checks.length, 1, 'recovery updates the existing check rather than creating a second one');
+  assert.equal(f.checks[0].conclusion, 'success');
+  assert.equal(f.checks[0].external_id, `forshor-publication:123:1:789:${Number(process.env.GITHUB_RUN_ATTEMPT || 1)}`);
+  assert.equal(f.calls.filter(c => c[0] === 'update-pr').length, 0, 'already-closed PR is neither reopened nor re-closed');
+  const accepted = f.comments.find(c => c.body.includes('Submission accepted and published'));
+  assert.ok(accepted);
+  assert.match(accepted.body, /@ssenge, /);
+  assert.doesNotMatch(accepted.body, /maintainer-b/);
+  assert.deepEqual(f.errors, []);
+}));
+
 test('mismatched trusted source or metadata cannot close the PR', () => fixture(async f => {
   await f.begin(); f.source.pr.number = 99; f.write('publication-source.json', f.source);
   await f.finish();

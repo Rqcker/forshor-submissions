@@ -50,34 +50,58 @@ JSON (`readout`, `qft`, `modmul`, `synthesis`, `phase_product`, or a
 select circuit design options (…); use the supported Lean policy interface*.
 
 The default design is coherent readout, the exact logical QFT, Ross-Selinger
-synthesis and one-qubit negation. Leaving `submittedDesign`,
-`submittedPrimitive` and `submittedFullRunDesign` out of the file gives exactly
-that, and an explicit default declaration is identical to omission. On the
-PhaseProduct board a submission may instead declare the semiclassical readout,
-`def submittedDesign : Shor.SubmissionDesign := { readout := .semiclassical }`,
-and beside it one per-family QFT design for the full order-finding run,
-`def submittedFullRunDesign : Shor.FullRunDesign := …`, setting the `data`,
-`work` and `scratch` QFT families. Both are submitted for a score. For such a
-file `check` builds ForShor with the readout (`--balanced --readout submitted`)
-and checks that the compiled design is the one the file declares; it does not
+synthesis, growing overflow arithmetic (`.grow`), and one-qubit negation. Leaving
+design selectors out of the file gives that default, and an explicit default
+declaration is identical to omission. Submissions use one of three namespaces:
+`PolicySubmission` (PhaseProduct band policy), `TreePolicySubmission` (recursion
+tree policy, checked under PhaseProduct rules; see
+[TREE_SUBMISSIONS.md](TREE_SUBMISSIONS.md)), or `PTPPolicySubmission`
+(PhaseTripleProduct).
+
+On `PolicySubmission` and `TreePolicySubmission` a submission may declare an
+order-finding design: the semiclassical readout
+(`def submittedDesign : Shor.SubmissionDesign := { readout := .semiclassical }`),
+a per-family full-run design (`def submittedFullRunDesign : Shor.FullRunDesign := …`
+setting QFT families, catalytic phase-product steps, or synthesis methods `.fallback`,
+`.mixedFallback`, `.direct`, `.rossSelinger`), the HRS-PP-hybrid comparator
+(`def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid`, with optional
+`submittedHybridStep3`, `submittedHybridApproxCT`, and `submittedScaledCatalyticRoute`),
+or an approximate-QFT driver (`def submittedAqftDriver : Shor.AqftDriver := …`).
+Any file that declares an order-finding design must take an existing published
+PhaseProduct-board entry as its input and name it with
+`def phaseProductEntry : String := "<40-hex submission id>"` (same policy, leaf,
+`slicedAdd`, and primitive); it publishes on the full order-finding board only,
+and missing, unused, malformed, or mismatched declarations are refused with
+`R:pp-input-*` (`R:pp-input-missing`, `R:pp-input-unused`, `R:pp-input-form`,
+`R:pp-input-kind`, and related IDs). A PhaseProduct or tree file without an
+order-finding design omits `phaseProductEntry` and publishes on `pp` with its
+plain `full` row.
+
+All three namespaces also accept ancilla-free PhaseProduct lowering,
+`def submittedOverflow : Shor.OverflowMode := .shave` (with
+`import ForShor.ShorVerification.Framework.OverflowMode`; explicit default `.grow`),
+as well as `def slicedAdd : Bool := true` where supported. Malformed `.shave`
+declarations or unsupported pairings are refused before compilation with
+`R:shave-*` (for example `R:shave-form`, `R:shave-design`, `R:shave-hybrid`,
+`R:shave-selective-kick`). PhaseProduct and tree files also accept
+`def submittedPhaseLeaf : Shor.PhaseLeaf := …` (`.rotations .m`, `.uniform`,
+`.cma …`, or `.signedProduct`), while `PTPPolicySubmission` accepts `.rotations .m`
+and `.catalyticB2`. For files declaring readout, comparator, leaf, driver, or
+primitive selectors, `check` builds ForShor with `--balanced --readout submitted`
+and verifies that the compiled design matches the declared selectors; it does not
 print a price. The starter pack's `starter.py forshor-doc` prices the measured
-document ForShor prints for the file, with the boards' own rules. A design may set only
-the QFT families above and the synthesis methods (`synthesis`, the families'
-rotation backends and the steps' methods: `.fallback`, `.mixedFallback`,
-`.direct`, `.rossSelinger`); a synthesis design is published and ranked as an
-expected T (fallback and mixed fallback by the KLMPP mean-T laws, direct by its
-measured mean, upper 95%). Any other field, the `exponent` family, or a design
-without the readout declaration is refused before anything is built, with a
-message that starts *submittedFullRunDesign is not accepted as written* and names
-the line and the cause. The standalone synthesis primitives are attested and
-priced locally only: hosted intake refuses them, naming the selector, and they
-get no score. The one exception is the full-board primitive,
-`def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2` in exactly that
-shape on the PhaseProduct board: `check` builds such a file with the readout
-(`--balanced --readout submitted`) whatever its readout, and it is priced on the full
-order-finding board and on its PhaseProduct row. The full option matrix, the QFT design rules and three checked
-examples are in the participant starter pack:
-`evaluation/starter/pack/SUBMISSION_FORMAT.md`, section 2.
+document ForShor prints for the file, with the boards' own rules. A synthesis
+design is published and ranked as an expected T (fallback and mixed fallback by
+the KLMPP mean-T laws, direct by its measured mean, upper 95%). Any unsupported
+field or selector form is refused before anything is built, naming the selector,
+line, and cause. Standalone synthesis primitives such as `.adaptiveB3` are
+attested and priced locally only: hosted intake refuses them, naming the selector,
+and they get no score. The full-board primitive
+`def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2` is accepted in
+that exact shape and priced on the full order-finding board and its standalone
+board. The full option matrix, selector rules, and refusal IDs are in the
+participant starter pack: `evaluation/starter/pack/SUBMISSION_FORMAT.md` (section 2)
+and `evaluation/starter/pack/AGENT_RULES.md`.
 
 A local snapshot commit is made only inside the generated checker so the trusted
 changed-file check has concrete base/head identities. `check` leaves your original
@@ -170,16 +194,17 @@ the policy digest, submission commit, snapshot, ready citation and BibTeX entry.
 are deposited after the challenge closes. Publication failures after Lean passes are reported separately.
 
 If Lean rejects a submission, open the printed verification URL, fix the source,
-and run `./forshor submit` again. If publication fails after Lean passes, the PR comment
-says **Publication could not complete** and **This is not a verdict on your policy**; open
-the matching publisher URL. A maintainer re-runs the **Publish Verified Results** run (the
-failed publishing job); the accepted verification is reused, so Lean does not run again, and
-you have nothing to change. Participants do not need or receive upstream Write access.
-Follow recovery with `./forshor status --watch`. Do not repeat Lean just to retry publication.
+and run `./forshor submit` again. When Lean passes and the matching publisher run
+does not succeed, both the PR comment and `./forshor status` inspect the
+publication receipts (`publication-result.json` and `publication-stale.json`) and
+distinguish four outcomes (published results remain unchanged in all four):
+
+* **Repeated policy** (`publication-result.json` with `refused: true`, `stage: "duplicate"`): reports **Not published: you already submitted this exact policy** (or **Not published: this exact policy is already published**), naming the earlier PR. Nothing is wrong with the policy itself; submit a different policy.
+* **Stale verification** (`publication-stale.json`, schema `forshor.publication-stale/v1`): reports **Verification out of date** (**This is not a verdict on your policy.**) when verification rules on `main` changed while the submission was being verified. Open a new submission pull request from the current `main` (neither a re-run nor a new commit on the old pull request clears it, because both keep its original base).
+* **Publication refused** (`publication-result.json` with `refused: true`, non-duplicate `stage`): reports **Publication refused** with the stage and reason (**This is not a verdict on your proofs.**). If the reason names something in your policy (such as its error budget or format), fix it and push a new commit (or open a new submission pull request from the current `main` if the base moved); if it names the platform, nothing in your policy needs to change.
+* **Publication could not complete** (no refusal or stale receipt): reports **Publication could not complete** and **This is not a verdict on your policy.** Open the matching publisher URL; a maintainer recovers **Publish Verified Results** (the accepted verification is reused, so Lean does not run again, and you have nothing to change). Participants do not need or receive upstream Write access. Follow recovery with `./forshor status --watch`. Do not repeat Lean just to retry publication.
+
 Already published replay receipts are treated as success without inventing a new snapshot.
-If the verification rules on `main` changed while your submission was being verified, the comment
-**Verification out of date** says so: open a new submission pull request from the current `main`
-(neither a re-run nor a new commit on the old pull request clears it, because both keep its original base).
 
 If a queue is slow or the watcher times out, jobs continue. Resume with `status
 --watch`. GitHub API/authentication failures return an error, not an empty success.

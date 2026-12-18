@@ -1,11 +1,17 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { readFileSync } = require('node:fs');
-const { admit, wait, decision, limitsOf, recordOf, REPOSITORY_ID, VERIFY, ADMISSION } = require('./ci/submission_admission.js');
+const { readFileSync, mkdtempSync, writeFileSync, rmSync } = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { admit, wait, decision, limitsOf, intakeStateOf, readIntakeState, recordOf, REPOSITORY_ID, VERIFY, ADMISSION } = require('./ci/submission_admission.js');
 const NOW = Date.parse('2026-11-15T18:00:00Z');
 const HOUR = 3600_000, DAY = HOUR * 24;
 const LIMITS = { active: 1, perHour: 6, perDay: 20 };
+const OPEN = { state: 'open', reason: '', updatedAt: null };
+const PAUSED = { state: 'paused', reason: 'Hosted intake is paused for release readback.', updatedAt: '2026-12-18T12:00:00Z' };
+const CLOSED = { state: 'closed', reason: 'Challenge intake window has closed.', updatedAt: '2027-01-01T04:59:00Z' };
 const account = { id: 111, login: 'participant' };
 const stamp = (n) => new Date(n).toISOString();
 
@@ -35,7 +41,7 @@ function rig() {
     listWorkflowRuns: async () => ({ data: { total_count: runs.length, workflow_runs: runs } }),
     listJobsForWorkflowRun: async () => ({ data: { jobs: [{ conclusion: 'failure', check_run_url: 'https://api.github.com/repos/zapatacomputing/forshor-submissions/check-runs/123' }] } }),
   }, checks: { listAnnotations: async () => ({ data: [{ annotation_level: 'failure', message: 'Six attempts/hour: retry after 19:00 UTC.' }] }) } } };
-  const call = (limits = LIMITS) => admit({ github, context, core, limits, now: NOW });
+  const call = (limits = LIMITS, intake = OPEN) => admit({ github, context, core, limits, intake, now: NOW });
   return { source, current, runs, byId, core, context, github, failed, messages, call };
 }
 
@@ -70,7 +76,7 @@ test('only trusted main and the exact current source attempt can admit work', as
   assert.equal((await r.call()).allowed, true);
   assert.equal(r.failed.length, 0);
   for (const change of [{ eventName: 'pull_request' }, { ref: 'refs/pull/1/merge' }]) {
-    await assert.rejects(admit({ github: r.github, core: r.core, context: { ...r.context, ...change }, limits: LIMITS, now: NOW }), /trusted main/);
+    await assert.rejects(admit({ github: r.github, core: r.core, context: { ...r.context, ...change }, limits: LIMITS, intake: OPEN, now: NOW }), /trusted main/);
   }
   for (const change of [{ run_attempt: 2 }, { status: 'completed' }, { head_sha: 'b'.repeat(40) }, { workflow_id: 999 }]) {
     const x = rig(); Object.assign(x.source, change);
@@ -295,4 +301,104 @@ test('the step and job names the notifier and the refund read are the names in t
   assert.ok(notify.includes(`const QUOTA_STEP = '${GATE_STEP}';`));
   assert.ok(notify.includes(`'${VERIFY_JOB}'`));
   for (const code of CODES) assert.ok(notify.includes(`'${code}'`), `the notifier knows ${code}`);
+});
+
+// ---- Trusted-main intake-state switch (scripts/ci/intake-state.json)
+test('intakeStateOf accepts open/paused/closed and fails closed on missing, unknown or malformed states', () => {
+  assert.deepEqual(intakeStateOf(OPEN), { state: 'open', reason: '', updatedAt: null });
+  assert.deepEqual(intakeStateOf({ state: 'open', reason: '  normal  ' }), { state: 'open', reason: 'normal', updatedAt: null });
+  assert.deepEqual(intakeStateOf(PAUSED), PAUSED);
+  assert.deepEqual(intakeStateOf(CLOSED), CLOSED);
+  for (const bad of [
+    undefined, null, 'open', [], {}, { state: 'open' }, { reason: '' },
+    { state: 'OPEN', reason: '' }, { state: 'hold', reason: 'x' },
+    { state: 'paused', reason: '' }, { state: 'paused', reason: '   ' }, { state: 'closed', reason: '' },
+    { state: 'paused', reason: 'x'.repeat(501) }, { state: 'paused', reason: 123 },
+    { state: 'open', reason: '', extra: true }, { state: 'open', reason: '', updatedAt: 'not-a-date' },
+    { state: 'open', reason: '', updatedAt: 12345 },
+  ]) {
+    assert.throws(() => intakeStateOf(bad), /Invalid submission intake state/, JSON.stringify(bad));
+  }
+});
+
+test('readIntakeState accepts the shipped intake-state.json and fails closed on missing, corrupt or invalid files', () => {
+  const shipped = readIntakeState('scripts/ci/intake-state.json');
+  assert.ok(['open', 'paused', 'closed'].includes(shipped.state));
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'forshor-intake-'));
+  try {
+    assert.throws(() => readIntakeState(path.join(dir, 'missing.json')), (error) => {
+      assert.match(error.message, /^\[admission:refused\]/);
+      assert.equal(error.code, 'refused');
+      return true;
+    });
+    const corrupt = path.join(dir, 'corrupt.json');
+    writeFileSync(corrupt, '{not json');
+    assert.throws(() => readIntakeState(corrupt), /^Error: \[admission:refused\]|\[admission:refused\]/);
+    const invalid = path.join(dir, 'invalid.json');
+    writeFileSync(invalid, JSON.stringify({ state: 'paused', reason: '' }));
+    assert.throws(() => readIntakeState(invalid), (error) => {
+      assert.match(error.message, /^\[admission:refused\]/);
+      assert.equal(error.code, 'refused');
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('admit refuses paused or closed intake with its own code, consumes zero quota and fails closed when intake is omitted', async () => {
+  for (const [intake, expectedCode] of [[PAUSED, 'intake_paused'], [CLOSED, 'intake_closed']]) {
+    const r = rig();
+    let historyCalls = 0;
+    r.github.rest.actions.listWorkflowRuns = async () => { historyCalls++; return { data: { total_count: 0, workflow_runs: [] } }; };
+    const result = await r.call(LIMITS, intake);
+    assert.equal(result.allowed, false, expectedCode);
+    assert.equal(result.code, expectedCode);
+    assert.equal(historyCalls, 0, 'paused/closed intake never queries quota history');
+    assert.equal(r.failed.length, 1);
+    assert.match(r.failed[0], new RegExp(`^\\[admission:${expectedCode}\\] Hosted submission intake is ${intake.state}:`));
+    assert.match(r.failed[0], /not a verdict on your policy/);
+    assert.match(r.failed[0], /does not consume submission quota/);
+  }
+  const omitted = rig();
+  await rejectsWith(admit({ github: omitted.github, context: omitted.context, core: omitted.core, limits: LIMITS, now: NOW }), /^\[admission:refused\] Invalid submission intake state/);
+});
+
+test('wait stops immediately on paused/closed or invalid intake without polling, and passes through paused annotations from main', async () => {
+  for (const [intake, expectedCode] of [[PAUSED, 'intake_paused'], [CLOSED, 'intake_closed']]) {
+    const r = rig();
+    let apiCalls = 0;
+    r.github.rest.actions.getWorkflow = async () => { apiCalls++; return { data: { id: 200 } }; };
+    r.github.rest.actions.listWorkflowRuns = async () => { apiCalls++; return { data: { total_count: 0, workflow_runs: [] } }; };
+    await assert.rejects(prWait(r, { intake, sleep: async () => {} }), (error) => {
+      assert.match(error.message, new RegExp(`^\\[admission:${expectedCode}\\]`));
+      assert.equal(error.code, expectedCode);
+      return true;
+    });
+    assert.equal(apiCalls, 0, 'fast-fail paused/closed intake makes zero polling requests');
+  }
+  for (const bad of [undefined, null, { state: 'unknown', reason: 'x' }, { state: 'paused', reason: '' }]) {
+    const r = rig();
+    await rejectsWith(prWait(r, { intake: bad, sleep: async () => {} }), /^\[admission:refused\] Invalid submission intake state/);
+  }
+  // Open intake proceeds normally through admission approval.
+  const openRig = rig(), openLag = lagging(openRig, 0);
+  await prWait(openRig, { intake: OPEN, sleep: openLag.sleep });
+  // Frozen pre-patch workflow (no `intake` key passed to wait) still receives main's paused/closed refusal annotation.
+  const frozen = rig(), frozenLag = lagging(frozen, 0, { conclusion: 'failure' });
+  frozen.github.rest.checks.listAnnotations = async () => ({
+    data: [{ annotation_level: 'failure', message: '[admission:intake_paused] Hosted submission intake is paused: maintenance.' }],
+  });
+  await rejectsWith(prWait(frozen, { sleep: frozenLag.sleep }), /^\[admission:intake_paused\] .* Admission details/);
+});
+
+test('both trusted workflows sparse-checkout intake-state.json from main, and intake-state.json is outside verification_identity INPUTS', () => {
+  const verify = readFileSync('.github/workflows/table-generation-submission.yml', 'utf8');
+  const gate = readFileSync('.github/workflows/submission-admission.yml', 'utf8');
+  for (const [name, text] of [['table-generation-submission.yml', verify], ['submission-admission.yml', gate]]) {
+    assert.ok(text.includes('scripts/ci/intake-state.json'), `${name} sparse-checkouts intake-state.json`);
+    assert.ok(text.includes('readIntakeState('), `${name} reads intake-state.json fail-closed`);
+  }
+  const inputs = JSON.parse(execFileSync('python3', ['scripts/ci/verification_identity.py', '--inputs'], { encoding: 'utf8' }));
+  assert.ok(!inputs.some((i) => 'scripts/ci/intake-state.json' === i || 'scripts/ci/intake-state.json'.startsWith(`${i}/`)));
 });

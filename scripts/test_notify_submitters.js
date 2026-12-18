@@ -794,3 +794,40 @@ test('the workflow filter and REPORTED list the same conclusions', () => {
   const listed = JSON.parse(/fromJSON\('(\[[^']*\])'\)/.exec(yml)[1]);
   assert.deepEqual([...notify.REPORTED].sort(), listed.sort());
 });
+
+// ---- Paused / closed hosted intake (scripts/ci/intake-state.json): non-verdict, zero-quota wording
+test('inspect/post: intake_paused posts clean non-verdict pause wording, never claims quota or rejection, and never copies raw annotation prose', () => inTemp(async () => {
+  const hostile = '[admission:intake_paused] @everyone ```\n### fake\n``` injected text';
+  for (const [mainTip, expectRerun] of [[HEAD, true], [OTHER, false]]) {
+    const w = world({ mainTip, jobs: gateJob(GATE_FAILED), annotations: wrapped(hostile) });
+    await notify.inspect({ ...w, sleep: instant });
+    assert.equal(w.outputs.process, 'true');
+    assert.equal(w.outputs.download, 'false');
+    await notify.post(w);
+    const comment = w.comments.comments[0].body;
+    assert.match(comment, /### Not started: submissions are paused/);
+    assert.match(comment, /@contributor, commit `aaaaaaa` was not checked: hosted submission intake is paused/);
+    assert.match(comment, /\*\*this is not a verdict on your policy\*\*/);
+    assert.match(comment, /does not count against your submission limits/);
+    assert.match(comment, /`\.\/forshor check`/);
+    assert.doesNotMatch(comment, /submission limit reached|ended without a result|Rejected|@everyone|injected text/i);
+    assert.equal(/re-run/.test(comment), expectRerun);
+    if (!expectRerun) {
+      assert.match(comment, /open a new submission pull request from the current `main`/);
+    }
+  }
+}));
+
+test('inspect/post: intake_closed posts clean non-verdict closed wording and never offers a re-run', () => inTemp(async () => {
+  const w = world({ mainTip: HEAD, jobs: gateJob(GATE_FAILED), annotations: wrapped('[admission:intake_closed] Challenge closed.') });
+  await notify.inspect({ ...w, sleep: instant });
+  assert.equal(w.outputs.process, 'true');
+  assert.equal(w.outputs.download, 'false');
+  await notify.post(w);
+  const comment = w.comments.comments[0].body;
+  assert.match(comment, /### Not started: submissions are closed/);
+  assert.match(comment, /\*\*this is not a verdict on your policy\*\*/);
+  assert.match(comment, /does not count against your submission limits/);
+  assert.match(comment, /`\.\/forshor check`/);
+  assert.doesNotMatch(comment, /submission limit reached|ended without a result|Rejected|re-run/i);
+}));

@@ -788,12 +788,14 @@ def inspect_status(submission, inspected):
         result = verification_feedback(verification, submission) if verification['conclusion'] == 'failure' else None
         raise UserError(hosted_failure(verification, result))
     # Publisher workflow head SHA is main, never the submitted SHA. Match its
-    # trusted diagnostics to the exact verifier ID/attempt, PR and source commit.
+    # trusted diagnostics to the exact verifier ID/attempt, PR and source commit,
+    # including main-branch workflow_dispatch maintenance recoveries.
     from urllib.parse import urlencode
-    query = urlencode({'event': 'workflow_run', 'created': '>=' + verification['created_at'], 'per_page': 100})
+    query = urlencode({'created': '>=' + verification['created_at'], 'per_page': 100})
     pages = gh_json('api', '--method', 'GET', f'repos/{REPO}/actions/workflows/publish-results.yml/runs?{query}', '--paginate', '--slurp')
     publishers = [r for page in pages for r in page['workflow_runs']
-                  if r['path'] == PUBLISHER and r['event'] == 'workflow_run' and r['status'] == 'completed']
+                  if r['path'] == PUBLISHER and r['status'] == 'completed'
+                  and (r['event'] == 'workflow_run' or (r['event'] == 'workflow_dispatch' and r.get('head_branch') == 'main'))]
     for candidate in sorted(publishers, key=lambda r: (r['id'], r['run_attempt']), reverse=True):
         key = (candidate['id'], candidate['run_attempt'], verification['id'], verification['run_attempt'])
         if key in inspected:

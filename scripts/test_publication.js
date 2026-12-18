@@ -182,6 +182,113 @@ test('maintenance recovery fetches the exact completed run from GitHub and refus
   }
 });
 
+test('maintenance recovery rejects failed, cancelled, or foreign-repo attempts before planning or touching a PR', async () => {
+  const run = { id: 123, run_attempt: 2, status: 'completed', event: 'pull_request',
+    path: '.github/workflows/table-generation-submission.yml', head_sha: HEAD, conclusion: 'success',
+    repository: { full_name: 'zapatacomputing/forshor-submissions' } };
+  const selected = { ...context, eventName: 'workflow_dispatch', ref: 'refs/heads/main', actor: 'maintainer-b',
+    payload: { inputs: { source_run_id: '123', source_run_attempt: '2' } } };
+  const github = { rest: { actions: { getWorkflowRunAttempt: async () => ({ data: run }) } } };
+  assert.equal(await publication.validateRecoverySource({ github, context: selected, core: {} }), run);
+  for (const bad of [{ conclusion: 'failure' }, { conclusion: 'cancelled' }, { conclusion: 'timed_out' },
+    { repository: { full_name: 'other/forshor-submissions' } }]) {
+    github.rest.actions.getWorkflowRunAttempt = async () => ({ data: { ...run, ...bad } });
+    await assert.rejects(publication.sourceEvent({ github, context: selected }), /exact completed successful/);
+    await assert.rejects(publication.validateRecoverySource({ github, context: selected, core: {} }), /exact completed successful/);
+  }
+  for (const bad of [{ event: 'push' }, { path: '.github/workflows/contributor-cli.yml' }, { head_sha: 'not-a-sha' }]) {
+    github.rest.actions.getWorkflowRunAttempt = async () => ({ data: { ...run, ...bad } });
+    await assert.rejects(publication.validateRecoverySource({ github, context: selected, core: {} }), /Unexpected source verification/);
+  }
+});
+
+test('workflow_dispatch recovery prepares a closed policy PR for a non-author maintainer and preserves exact large integers', async t => {
+  const { createHash } = require('node:crypto');
+  const { parseExact, stringifyExact } = require('./ci/exact_json.js');
+  const root = process.cwd(), directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forshor-dispatch-recovery-'));
+  const oldAttempt = process.env.SOURCE_RUN_ATTEMPT;
+  const identity = publication.verificationIdentity(HEAD);
+  const exactFixture = parseExact(fs.readFileSync(path.join(root, 'scripts/tests/large_integer_tree_verification.json'), 'utf8'));
+  const rawText = stringifyExact(exactFixture.printed.raw);
+  const BIG = '1725436586697640946858688965569256363112777243042596638790631055949824';
+  assert.ok(rawText.includes(BIG));
+  const leanText = 'namespace PolicySubmission\nend PolicySubmission\n';
+  const leanSha256 = createHash('sha256').update(leanText).digest('hex');
+  const run = { id: 47276340083, run_attempt: 1, status: 'completed', event: 'pull_request',
+    path: '.github/workflows/table-generation-submission.yml', head_sha: HEAD, conclusion: 'success',
+    head_branch: 'submission/q0/tree-243', head_repository: { owner: { login: 'ssenge' } },
+    repository: { full_name: 'zapatacomputing/forshor-submissions' } };
+  const selected = { ...context, eventName: 'workflow_dispatch', ref: 'refs/heads/main', actor: 'maintainer-b',
+    payload: { inputs: { source_run_id: '47276340083', source_run_attempt: '1' } } };
+  const outputs = {}, beginCalls = [];
+  const summary = { addHeading() { return this; }, addLink() { return this; }, addRaw() { return this; }, async write() {} };
+  const core = { setOutput(k, v) { outputs[k] = v; }, summary };
+  t.mock.method(lifecycle, 'begin', async args => { beginCalls.push(args); });
+  const github = { paginate: async (method, params) => method(params), rest: {
+    actions: { getWorkflowRunAttempt: async () => ({ data: run }) },
+    repos: {
+      listPullRequestsAssociatedWithCommit: async () => [],
+      getContent: async ({ path: name, ref }) => {
+        if (ref === 'submission-results') throw Object.assign(new Error('Not Found'), { status: 404 });
+        if (name === 'TableGeneration/Submission/Policy.lean')
+          return { data: { type: 'file', encoding: 'base64', content: Buffer.from(leanText).toString('base64') } };
+        throw Object.assign(new Error('Not Found'), { status: 404 });
+      },
+    },
+    pulls: {
+      list: async params => {
+        assert.equal(params.state, 'all');
+        assert.equal(params.head, 'ssenge:submission/q0/tree-243');
+        return [{ number: 243, state: 'closed', merged: false, base: { ref: 'main' }, head: { sha: HEAD } }];
+      },
+      get: async () => ({ data: { number: 243, user: { login: 'ssenge', id: 999 }, title: 'Tree submission',
+        html_url: 'https://github.com/zapatacomputing/forshor-submissions/pull/243', created_at: '2026-12-04T00:00:00Z' } }),
+      listFiles: async () => [{ filename: 'TableGeneration/Submission/Policy.lean' }],
+    },
+  } };
+  try {
+    process.chdir(directory);
+    await publication.inspect({ github, context: selected, core, identitiesOf: () => [identity] });
+    assert.equal(outputs.process, 'true');
+    assert.equal(outputs.download, 'true');
+    assert.equal(outputs.report, 'true');
+    assert.equal(outputs.artifact, 'table-generation-submission-47276340083-1');
+    assert.equal(beginCalls.length, 1);
+    assert.deepEqual(beginCalls[0].pr, { number: 243, headSha: HEAD });
+    fs.mkdirSync('artifacts', { recursive: true });
+    fs.writeFileSync('artifacts/verification-identity.json', JSON.stringify(identity));
+    fs.writeFileSync('artifacts/table-generation-submission-result.json', JSON.stringify({
+      phase: 'full', status: 'success', kind: 'policy', challenge: 'forshor-policy',
+      policy: { digest: 'd'.repeat(64) },
+      metadata: { head_sha: HEAD, run_id: '47276340083', run_attempt: '1',
+        repository: 'zapatacomputing/forshor-submissions', pr_number: '243' },
+    }));
+    const verification = { schema: 'forshor.tree-policy-verification/v1', route: 'tree', board: 'pp', publishable: true,
+      digest: 'd'.repeat(64), leanSource: leanText, leanSha256, printed: { raw: '__RAW243__' }, envelope: {} };
+    fs.writeFileSync('artifacts/verification.json', JSON.stringify(verification).replace('"__RAW243__"', rawText));
+    process.env.SOURCE_RUN_ATTEMPT = '1';
+    await publication.archive({ github, context: selected, core, identitiesOf: () => [identity] });
+    const metadata = JSON.parse(fs.readFileSync('evaluation-metadata.json', 'utf8'));
+    assert.equal(metadata.kind, 'policy');
+    assert.equal(metadata.githubLogin, 'ssenge', 'attribution stays with the PR author, not the dispatching maintainer');
+    assert.equal(metadata.runId, '47276340083');
+    assert.equal(metadata.pullRequest, 243);
+    assert.equal(outputs.kind, 'policy');
+    const written = fs.readFileSync('artifacts/verification.json', 'utf8');
+    assert.ok(written.includes(BIG), '70-digit integer survives manual recovery verbatim');
+    assert.ok(!/e\+\d/.test(written), 'no large integer rewritten in exponent form');
+    const parsed = parseExact(written);
+    assert.equal(parsed.login, 'ssenge');
+    assert.equal(parsed.ciVerification.runId, '47276340083');
+    assert.equal(parsed.ciVerification.runAttempt, 1);
+    assert.equal(parsed.ciVerification.pullRequest, 243);
+  } finally {
+    process.chdir(root);
+    fs.rmSync(directory, { recursive: true, force: true });
+    if (oldAttempt === undefined) delete process.env.SOURCE_RUN_ATTEMPT; else process.env.SOURCE_RUN_ATTEMPT = oldAttempt;
+  }
+});
+
 test('verification failure produces a visible outcome without archiving or publishing', async t => {
   const output = {}, messages = [];
   const summary = { addHeading(x) { messages.push(x); return this; }, addRaw(x) { messages.push(x); return this; },

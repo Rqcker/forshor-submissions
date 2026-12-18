@@ -226,7 +226,12 @@ class ArchiveKeysDiffer(unittest.TestCase):
              "leanSource": self.SOURCE, "leanSha256": archive_policy.sha256(self.SOURCE)}
         tmp, path = self.checkout()
         self.addCleanup(tmp.cleanup)
-        self.assertTrue(archive_policy.write_policy(path, v, login="participant", pull=1, head_sha="a1" * 20, run_id="9", source=self.SOURCE, **axes))
+        pp_entry = None
+        if hasattr(archive_policy, "order_finding_axes") and archive_policy.order_finding_axes(axes):
+            pp_entry = "a0" * 20
+            self.assertTrue(archive_policy.write_policy(path, v, login="participant", pull=1, head_sha=pp_entry, run_id="8", source=self.SOURCE))
+        self.assertTrue(archive_policy.write_policy(path, v, login="participant", pull=2 if pp_entry else 1, head_sha="a1" * 20, run_id="9",
+                                                    source=self.SOURCE, pp_entry=pp_entry, **axes))
         entry = next(p for p in archive_policy.read_index(path)["policies"] if p["policy_id"] == "a1" * 20)
         archive_policy.check_entry(entry)
         return axes, entry, archive_policy.entry_kind(entry)

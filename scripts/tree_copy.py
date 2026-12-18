@@ -32,29 +32,42 @@ CORE_SUFFIX = "_core"
 CORE_REFUSAL = "which needs the HRS hybrid"
 #: The constructor of `Shor.ComparatorChoice` the hybrid comparator is selected by. A submission that selects it names it in code.
 HYBRID_COMPARATOR = "hrsPPHybrid"
+#: Under `.shave`, `_core` also defers `submittedAqftDriver` and banded Ross-Selinger QFT families (including the two
+#: banded quotient-stream profiles) to the original executable (`PolicyMainShared.lean` / `TreePolicyMainShared.lean`).
+_SHAVE_OVERFLOW = re.compile(r"(?<![\w'])(?:\.|OverflowMode\.)shave(?![\w'])")
+_SHAVE_FULL_ONLY = re.compile(
+    r"(?<![\w'])(?:submittedAqftDriver|(?:\.|QftTarget\.)approximate|"
+    r"quotientBandedDataCatalyticWork|quotientFallbackDataCatalyticWork)(?![\w'])"
+)
 
 
-def _code_names_the_hybrid(source):
-    """Whether `source` names the hybrid comparator outside comments. The comment stripper is the source gate's own
-    (`scripts.verifier.strip_lean_comments`, which keeps string literals and guillemet names as code), so this reads the same text the
-    gate's `check_comparator_selector` does. Any failure to read it counts as naming it: the original executable is the safe answer."""
+def _needs_original_exe(source):
+    """Whether `source` needs the original executable outside comments: any mention of `hrsPPHybrid`, or `.shave`
+    together with `submittedAqftDriver` or a banded/approximate QFT family (`PolicyMainShared` / `TreePolicyMainShared`
+    exit 2 on `_core` for those). The comment stripper is the source gate's own (`scripts.verifier.strip_lean_comments`,
+    which keeps string literals and guillemet names as code). Any failure to read it counts as needing the original:
+    over-routing to the original executable is always safe."""
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from scripts.ci.policy_source import strip_lean_comments
-        return HYBRID_COMPARATOR in strip_lean_comments(source)
+        code = strip_lean_comments(source)
     except Exception:  # noqa: BLE001 -- over-routing to the original executable is always safe
         return True
+    if HYBRID_COMPARATOR in code:
+        return True
+    return bool(_SHAVE_OVERFLOW.search(code) and _SHAVE_FULL_ONLY.search(code))
 
 
 def core_exe_for(forshor_tree, source, exe):
     """The executable to build and run for `source` in the ForShor checkout `forshor_tree`: `exe + "_core"`, or `exe` itself.
 
-    `exe` whenever the source names the hybrid comparator in code (anything the source gate reads as code, string literals included),
-    which is what every submission was run with before the twin existed; and whenever the checkout does not declare the twin
-    (`lean_exe <exe>_core` in its lakefile), so a verifier that runs ahead of, or behind, its ForShor pin keeps building what the pin has.
-    Only a checkout that has the twin and a source that cannot select the hybrid take the twin. A source this reads wrongly is still
-    safe: the twin refuses a hybrid submission (exit 2, `CORE_REFUSAL`) and `misrouted` tells the caller to run the original."""
-    if _code_names_the_hybrid(source):
+    `exe` whenever the source names the hybrid comparator in code (anything the source gate reads as code, string literals included)
+    or pairs `.shave` with `submittedAqftDriver` or a banded/approximate QFT family, which is what every submission was run with
+    before the twin existed; and whenever the checkout does not declare the twin (`lean_exe <exe>_core` in its lakefile), so a
+    verifier that runs ahead of, or behind, its ForShor pin keeps building what the pin has. Only a checkout that has the twin
+    and a source that `_core` can print directly take the twin. A source this reads wrongly is still safe: the twin refuses it
+    (exit 2, `CORE_REFUSAL` / `CORE_SHAVE_ROUTING` / `TREE_SHAVE_ROUTING`) and `misrouted` tells the caller to run the original."""
+    if _needs_original_exe(source):
         return exe
     try:
         lakefile = (Path(forshor_tree) / "lakefile.lean").read_text(encoding="utf-8")

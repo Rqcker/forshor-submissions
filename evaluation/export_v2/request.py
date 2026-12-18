@@ -371,7 +371,8 @@ def leaf_label_of(priced: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if any(signed):
         if any(blocks) or not all(signed):
             raise ValueError("the AF signed-product charge must be present on every priced board")
-        return {"form": "signed_product"}
+        from . import signed_product_leaf
+        return {"form": signed_product_leaf.FORM}
     kicked = [((p.get("panel") or {}).get("shave") or {}).get("kickLeaf") for p in priced]
     if any(kicked):
         if any(blocks) or any(label != kicked[0] for label in kicked):

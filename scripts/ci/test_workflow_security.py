@@ -30,7 +30,21 @@ class PublishLane(unittest.TestCase):
         for command in ("node scripts/test_report_trust.js", "node --test scripts/test_notify_submitters.js", "unittest discover -s scripts/ci"):
             self.assertIn(command, battery[0])
         plan = text.split("phase-plan:\n", 1)[1].split("\n    runs-on", 1)[0]
-        self.assertIn("if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')", plan)
+        self.assertIn("if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')", plan)
+
+    def test_manual_recovery_is_main_only_validates_before_planning_and_accepts_only_run_and_attempt(self):
+        text = code(WORKFLOWS["publish-results.yml"])
+        dispatch = text.split("workflow_dispatch:\n", 1)[1].split("\n  workflow_run:\n", 1)[0]
+        inputs = re.findall(r"(?m)^      ([a-z0-9_]+):\s*$", dispatch)
+        self.assertEqual(inputs, ["source_run_id", "source_run_attempt"])
+        plan = text.split("phase-plan:\n", 1)[1].split("\n  phase-shard:\n", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", plan)
+        self.assertIn("validateRecoverySource", plan)
+        self.assertLess(plan.index("actions/checkout@"), plan.index("validateRecoverySource"))
+        self.assertLess(plan.index("validateRecoverySource"), plan.index("actions/download-artifact@"))
+        publish = text.split("\n  publish:\n", 1)[1]
+        self.assertIn("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')", publish)
+        self.assertNotRegex(text, r"policy-lean-environment|\blake\b|\belan\b")
 
     def test_the_publisher_still_checks_out_full_history_and_keeps_the_tests_before_any_credentialed_step(self):
         text = code(WORKFLOWS["publish-results.yml"])

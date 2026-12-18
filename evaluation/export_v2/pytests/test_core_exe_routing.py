@@ -191,3 +191,86 @@ def test_only_a_declared_twin_counts(tmp_path, lakefile, expected):
 def test_an_unreadable_checkout_falls_back(tmp_path):
     assert tree_copy.core_exe_for(tmp_path / "missing", PLAIN, "forshor_policy_submission") == "forshor_policy_submission"
     assert tree_copy.core_exe_for(None, PLAIN, "forshor_policy_submission") == "forshor_policy_submission"
+
+
+SHAVE_ONLY = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .shave\n"
+    "end PolicySubmission\n"
+)
+SHAVE_DRIVER = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .shave\n"
+    "def submittedAqftDriver : Shor.AqftDriver := { scratch := .directCT 40 }\n"
+    "end PolicySubmission\n"
+)
+SHAVE_BANDED = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .shave\n"
+    "def submittedFullRunDesign : Shor.FullRunDesign :=\n"
+    "  { data := some \u27e8.rossSelinger, .approximate \u27e81, 4, by decide, by decide, by decide\u27e9\u27e9 }\n"
+    "end PolicySubmission\n"
+)
+SHAVE_BANDED_QUALIFIED = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := Shor.OverflowMode.shave\n"
+    "def submittedFullRunDesign : Shor.FullRunDesign :=\n"
+    "  { data := some \u27e8.rossSelinger, Shor.QftTarget.approximate \u27e81, 4, by decide, by decide, by decide\u27e9\u27e9 }\n"
+    "end PolicySubmission\n"
+)
+SHAVE_BANDED_QUOTIENT = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .shave\n"
+    "def submittedFullRunDesign : Shor.FullRunDesign := .quotientBandedDataCatalyticWork\n"
+    "end PolicySubmission\n"
+)
+SHAVE_FALLBACK_BANDED_QUOTIENT = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .shave\n"
+    "def submittedFullRunDesign : Shor.FullRunDesign := Shor.FullRunDesign.quotientFallbackDataCatalyticWork\n"
+    "end PolicySubmission\n"
+)
+SHAVE_QUOTIENT_CATALYTIC = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .shave\n"
+    "def submittedFullRunDesign : Shor.FullRunDesign := .quotientCatalytic\n"
+    "end PolicySubmission\n"
+)
+GROW_DRIVER = (
+    "namespace PolicySubmission\n"
+    "def submittedOverflow : Shor.OverflowMode := .grow\n"
+    "def submittedAqftDriver : Shor.AqftDriver := { scratch := .directCT 40 }\n"
+    "end PolicySubmission\n"
+)
+GROW_BANDED = (
+    "namespace PolicySubmission\n"
+    "def submittedFullRunDesign : Shor.FullRunDesign :=\n"
+    "  { data := some \u27e8.rossSelinger, .approximate \u27e81, 4, by decide, by decide, by decide\u27e9\u27e9 }\n"
+    "end PolicySubmission\n"
+)
+
+
+@pytest.mark.parametrize("source", [SHAVE_DRIVER, SHAVE_BANDED, SHAVE_BANDED_QUALIFIED,
+                                    SHAVE_BANDED_QUOTIENT, SHAVE_FALLBACK_BANDED_QUOTIENT],
+                         ids=["shave-driver", "shave-banded", "shave-banded-qualified",
+                              "shave-quotient-banded", "shave-quotient-fallback-banded"])
+def test_shave_driver_and_banded_qft_pre_route_directly_to_original_executable(monkeypatch, tmp_path, source):
+    # Pre-routing avoids building `_core` only to hit exit-2 CORE_SHAVE_ROUTING retries on hosted runners.
+    seen = run_build(monkeypatch, tmp_path, TWIN_LAKEFILE, source)
+    assert seen == [["lake", "build", "PolicySubmission", "forshor_policy_submission"],
+                    ["lake", "exe", "forshor_policy_submission", "--balanced"]]
+
+
+@pytest.mark.parametrize("source", [
+    SHAVE_ONLY,
+    SHAVE_QUOTIENT_CATALYTIC,
+    GROW_DRIVER,
+    GROW_BANDED,
+    SHAVE_ONLY + "-- submittedAqftDriver and .approximate only in a comment\n",
+    GROW_DRIVER + "/- .shave only in a block comment -/\n",
+], ids=["shave-plain", "shave-quotient-catalytic", "grow-driver", "grow-banded",
+        "shave-comment-only", "grow-driver-shave-comment"])
+def test_plain_shave_and_grow_driver_or_banded_stay_on_core_executable(monkeypatch, tmp_path, source):
+    seen = run_build(monkeypatch, tmp_path, TWIN_LAKEFILE, source)
+    assert seen == [["lake", "build", "PolicySubmission", "forshor_policy_submission_core"],
+                    ["lake", "exe", "forshor_policy_submission_core", "--balanced"]]

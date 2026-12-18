@@ -208,6 +208,7 @@ The namespace tells the harness which board the file is for. The entry point is 
 | `ForShor.ShorVerification.Framework.ComparatorChoice` | PhaseProduct files and trees, with a comparator selector | You declare a comparator selector. |
 | `ForShor.ShorVerification.Framework.AqftDriver` | PhaseProduct files and trees, with `submittedAqftDriver` | You declare `submittedAqftDriver`. |
 | `ForShor.ShorVerification.Framework.PhaseLeaf` | PhaseProduct files and trees, with `submittedPhaseLeaf` | You declare `submittedPhaseLeaf`. |
+| `ForShor.ShorVerification.Framework.OverflowMode` | Every file type | You declare `submittedOverflow`. |
 
 ## D. The source gate
 
@@ -329,7 +330,9 @@ A design option changes the circuit that the harness prices. Declare an option i
 | `submittedHybridStep3` | `Shor.HybridStep3` | `.borrowedHelper` | `.flagCarry`, with the HRS comparator | `PolicySubmission`, `TreePolicySubmission` | `PolicySubmission`, `TreePolicySubmission` |
 | `submittedAqftDriver` | `Shor.AqftDriver` | `{ }` | One literal of the roles `work`, `dataCarry`, `scratch` | `PolicySubmission`, `TreePolicySubmission` | `PolicySubmission`, `TreePolicySubmission` |
 | `submittedPhaseLeaf` | `Shor.PhaseLeaf` | `.rotations .rossSelinger` | A form of Table 10 | `PolicySubmission`, `TreePolicySubmission` | `PolicySubmission`, `TreePolicySubmission` |
-| `slicedAdd` | `Bool` | None in the gate. `starter.py template` writes the line in a PhaseProduct file. | `def slicedAdd : Bool := true`. Only that form. | Not applicable | `PolicySubmission` |
+| `slicedAdd` | `Bool` | None in the gate. `starter.py template` writes the line in a PhaseProduct file. | `def slicedAdd : Bool := true`. Only that form. | Not applicable | `PolicySubmission`, `PTPPolicySubmission`, `TreePolicySubmission` |
+| `submittedOverflow` | `Shor.OverflowMode` | `.grow` | `.shave` (ancilla-free lowering; Table 15 `R:shave-*`) | All three namespaces | All three namespaces |
+| `phaseProductEntry` | `String` | None (omit for a PhaseProduct submission) | `"<40-hex submission id>"` (required for an order-finding design, RULE-027; Table 15 `R:pp-input-*`) | Not applicable | `PolicySubmission`, `TreePolicySubmission` |
 
 **Table 7. Synthesis methods**
 
@@ -474,8 +477,8 @@ Table 14 lists the messages of the harness. A local message comes from `./forsho
 - **RULE-181** After a deterministic stop, change the policy only when the detail says what to change. If it does not, tell the human to report the stop in an issue.
 - **RULE-182** A stop is not a refusal. A stop is not a pass.
 - **RULE-183** After `Waiting for a maintainer to approve the run`, change nothing. The CLI prints `Waiting for a maintainer to approve the GitHub Actions run.` A maintainer approves the run. After one day, tell the human to open an issue.
-- **RULE-184** After `Verification out of date`, push another commit. A re-run does not remove this message.
-- **RULE-185** After `Publication refused`, read the reason. If it names the policy, such as its error budget or format, change the policy and push another commit. If it names the platform, change nothing.
+- **RULE-184** After `Verification out of date`, open a new submission pull request from the current `main`. Neither a re-run nor a new commit on the old pull request clears a stale base, because both keep its original base.
+- **RULE-185** After `Publication refused`, read the reason. If it names the policy, such as its error budget or format, change the policy and push another commit (or open a new submission pull request from the current `main` if the base moved). If it names the platform, change nothing.
 - **RULE-186** After `Publication could not complete`, change nothing and do not run Lean again. A maintainer runs the publisher again.
 - **RULE-187** After `Not published: you already submitted this policy`, do not submit the same policy again. The CLI prints `Not published: you already submitted this exact policy`.
 - **RULE-188** After `Not published: this policy is already published`, do not submit the same policy again.
@@ -508,7 +511,7 @@ Table 14 lists the messages of the harness. A local message comes from `./forsho
 | `Not started: the admission check did not finish` | Hosted | Platform fault. It is not a verdict. | Change nothing. Start another check. |
 | `Publication refused` | Hosted | Publisher refusal. It is not a verdict on the proofs. | Read the reason. Change the policy if the reason names it. |
 | `Publication could not complete` | Hosted | Publication stop. It is not a verdict. | Change nothing. A maintainer runs the publisher again. |
-| `Verification out of date` | Hosted | Stale base. It is not a verdict. | Push another commit. |
+| `Verification out of date` | Hosted | Stale base. It is not a verdict. | Open a new submission pull request from the current `main`. |
 | `Not published: you already submitted this policy` | Hosted. The CLI prints `Not published: you already submitted this exact policy`. | Repeat of the same account | Do not submit the same policy again. |
 | `Not published: this policy is already published` | Hosted. The CLI prints `Not published: this exact policy is already published`. | Repeat of another account | Do not submit the same policy again. |
 | `Submission accepted and published` | Hosted | Pass of the publication | Tell the human. The pull request is closed without merging. Use another pull request for the next policy. |
@@ -725,7 +728,7 @@ The harness counts hosted checks for each GitHub account. It does not count loca
 - **RULE-202** After `Not started: submission limit reached` for the one-at-a-time limit, wait for the hosted check that runs to end.
 - **RULE-203** After `Not started: the admission check did not finish`, do not change the policy. Start another check, or ask a maintainer to run it again.
 - **RULE-204** Run `./forshor check` again when the upstream `main` changes. `./forshor submit` checks again when the base or the files change.
-- **RULE-205** Push another commit when the verification rules on `main` change. A re-run uses the old base and cannot remove a stale base.
+- **RULE-205** Open a new submission pull request from the current `main` when the verification rules on `main` change. Both a re-run and a new commit on the old pull request keep its original base and cannot clear a stale base.
 - **RULE-206** Run `./forshor submit` only when the human asks you to submit. A submission is public. It uses quota of the human account.
 - **RULE-207** Do not edit a workflow file, a script, or any file outside the two submission files in the pull request.
 

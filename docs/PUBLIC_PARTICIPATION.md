@@ -48,7 +48,7 @@ An updated commit cancels only the older verification of that same PR. The
 publisher is never automatically canceled during archive or snapshot writes.
 A time or memory limit, a tool failure, an exhausted queue and a missing artifact are visible stops, not
 mathematical rejections: the PR comment says so and says what to do for each class (see [CLI.md](CLI.md)). Retry a canceled queued verification after capacity is
-available. Rerunning upstream jobs requires a maintainer, and a verification re-run is refused once the verification inputs on `main` changed since the pull request's base (the author pushes a new commit instead). If Lean passed and
+available. Restarting an upstream verification requires a maintainer (via **Restart submission**, which runs under the repository token), and a verification re-run is refused once the verification inputs on `main` changed since the pull request's base (the author opens a new submission pull request from the current `main` instead, because a new commit on the old pull request keeps its original base). If Lean passed and
 publication failed, a maintainer reruns the publisher rather than Lean; the accepted verification is reused, and the
 participant follows with `./forshor status --watch`. This bounded queue cannot absorb a 10,000-submission burst.
 

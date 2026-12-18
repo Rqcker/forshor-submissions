@@ -28,11 +28,10 @@ a **tool stop** (**Verification could not complete**: the toolchain, a Lean proc
 submission again gives the same stop). A memory stop adds **We're working towards supporting submissions that need more memory.** Both policy checkers preserve the guard's memory/timeout
 reason before compiler diagnostics are truncated. A runner death without a readable result is a tool stop. Publication success and failure keep their separate publisher comment.
 
-What to do for each: a rejection needs a change to the policy (the author pushes a new commit). A limit or a tool stop needs no change; a maintainer re-runs the verification (**Re-run failed jobs** on the
-**Policy submission** run) or the author pushes a new commit. **A re-run is only for a pull request whose base is still the tip of `main`:** a re-run keeps the workflow file and verifier checkout the run
-started with, and the restart tool refuses a verification re-run once a verification input (a file of the verification identity, see AGENTS.md) changed on `main` since the base: it names the author to push a new commit, and a maintainer can override the check
-with `allow_stale_base`. The PR comment offers the re-run only while the base is the tip of `main`. A deterministic stop is not re-run unchanged. A **publication** stop never re-runs verification: the maintainer
-re-runs the **Publish Verified Results** run, which reuses the accepted verification (see below).
+What to do for each: a rejection needs a change to the policy (the author pushes a new commit, or opens a new submission pull request from the current `main` if the base moved). A limit or a tool stop needs no change; while the pull request's base is still the tip of `main`, a maintainer restarts the verification via **Restart submission** (`.github/workflows/restart-submission.yml`, which runs under the repository token) or the author pushes a new commit. **A re-run is only for a pull request whose base is still the tip of `main`:** a re-run keeps the workflow file and verifier checkout the run
+started with, and the restart tool refuses a verification re-run once a verification input (a file of the verification identity, see AGENTS.md) changed on `main` since the base: it instructs the author to open a new submission pull request from the current `main` (a new commit on the old pull request keeps its original base and would fail publication as stale), and a maintainer can override the check
+with `allow_stale_base`. The PR comment offers the re-run only while the base is the tip of `main`. A deterministic stop is not re-run unchanged. A **publication** stop never re-runs verification: an authorized maintainer
+recovers the **Publish Verified Results** run, which reuses the accepted verification (see below).
 
 Verification has a **90-minute job timeout** under one deadline: `JOB_DEADLINE_EPOCH` = job start + 5400 s - a 420 s reserve for reporting, so that setup, ForShor and the STO mirror together can never keep the job from
 writing its result. Every Lean and lake cap is taken from what is left until that deadline; `POLICY_STAGE_TIMEOUT` is `min(2400 s, time left)` and `POLICY_MIRROR_TIMEOUT` is `min(600 s, stage)`. A stage that would start
@@ -80,8 +79,9 @@ planner/Qualtran equations and the website are unchanged.
 
 ### Recover a failed publication
 
-Open the failed **Publish Verified Results** run and choose **Re-run failed
-jobs**, or run `gh run rerun PUBLISH_RUN_ID --repo zapatacomputing/forshor-submissions --failed`.
+Run **Publish Verified Results** (`.github/workflows/publish-results.yml`) from `main` via **Actions → Publish Verified Results → Run workflow** (`workflow_dispatch`, supplying the exact `source_run_id` and `source_run_attempt` of the completed verification run), or open the failed **Publish Verified Results** run and choose **Re-run failed
+jobs** (or `gh run rerun PUBLISH_RUN_ID --repo zapatacomputing/forshor-submissions --failed`).
+Run publication recovery only under an authorized maintainer account (never reuse a participant or personal test account on the submission path, and use **Restart submission** rather than a personal rerun when restarting verification).
 This reruns only trusted publication; do not rerun **Policy submission**.
 The source run and original attempt are fixed, and artifacts are named by both.
 Once verification is archived, recovery reads the trusted receipt and accepted

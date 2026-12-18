@@ -1839,8 +1839,8 @@ def _declares_shave(text):
 
 
 def _catalytic_comparator_declared(text, residual):
-    """Whether comment-stripped `text` declares a full-run design with a catalytic `comparator` QFT family (the family the
-    a = -M routes B-Y / B-ext / B-pp build their member under, Lean's `scaledRouteNeedsCatalytic`)."""
+    """Whether comment-stripped `text` declares a full-run design with a catalytic `comparator` QFT family (required for
+    .shave a = -M routes B-Y / B-ext / B-pp per ForShor@183ae1ce:ForShor/Extensions/HRSHybrid/AFKickRouteDoc.lean:91)."""
     if not FULL_RUN_SELECTOR.search(residual):
         return False
     value = _declared_value(residual.split('\n'), residual.count('\n', 0, FULL_RUN_SELECTOR.search(residual).start()))

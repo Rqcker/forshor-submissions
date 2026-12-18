@@ -29,9 +29,12 @@ jobs:
             scripts/ci/submission_admission.js
             scripts/ci/github_retry.js
             scripts/ci/submission-limits.json
+            scripts/ci/intake-state.json
       - name: Admit using trusted workflow history
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
+            const admission = require('./scripts/ci/submission_admission.js');
             const limits = require('./scripts/ci/submission-limits.json');
-            await require('./scripts/ci/submission_admission.js').admit({ github, context, core, limits });
+            const intake = admission.readIntakeState('./scripts/ci/intake-state.json');
+            await admission.admit({ github, context, core, limits, intake });

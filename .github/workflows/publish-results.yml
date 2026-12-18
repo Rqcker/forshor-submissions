@@ -22,7 +22,7 @@ jobs:
   # validates the submission itself and enumerates in-job whatever the shards do not supply (export_v2/phase_shard.py).
   # A verification that did not succeed has nothing to plan or publish (`inspect` ends it with process=false): do not pay a runner for it.
   phase-plan:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -39,6 +39,12 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - name: Validate manual recovery source before planning
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            await require('./scripts/ci/publication.js').validateRecoverySource({ github, context, core });
       - name: Download verifier output as data
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -106,7 +112,7 @@ jobs:
           retention-days: 1
   publish:
     needs: [phase-plan, phase-shard]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request') }}
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.workflow_run.event == 'pull_request') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # One publisher at a time; do not drop intermediate accepted submissions.
@@ -282,9 +288,9 @@ jobs:
             echo 'main changed while this submission was verified (the verifier runs at the PR base commit, which a re-run keeps). The author needs to open a new submission pull request from current main; a new commit on this PR keeps its base.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo '::error::Publication could not complete (not a verdict on your policy): the publication run failed. Published results are unchanged. A maintainer can re-run this Publish Verified Results workflow; it reuses the accepted verification, so Lean does not run again.'
+          echo '::error::Publication could not complete (not a verdict on your policy): the publication run failed. Published results are unchanged. An authorized maintainer can recover via Publish Verified Results workflow_dispatch on main (source_run_id + source_run_attempt) or re-run this workflow; it reuses the accepted verification, so Lean does not run again.'
           echo '## Publication could not complete (not a verdict on your policy)' >> "$GITHUB_STEP_SUMMARY"
-          echo 'The policy passed verification, but publishing the result did not finish, and published results are unchanged. A maintainer can re-run this publication workflow (or its failed job): the source run and attempt stay fixed, the accepted verification is reused (Lean does not run again), and an already completed publication becomes a no-op.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The policy passed verification, but publishing the result did not finish, and published results are unchanged. An authorized maintainer can run Publish Verified Results via workflow_dispatch on main with the exact source_run_id and source_run_attempt (or re-run this publication workflow / its failed job): the source run and attempt stay fixed, the accepted verification is reused (Lean does not run again), and an already completed publication becomes a no-op.' >> "$GITHUB_STEP_SUMMARY"
       - name: Retain publication diagnostics without credentials
         if: always() && steps.source.outputs.report == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

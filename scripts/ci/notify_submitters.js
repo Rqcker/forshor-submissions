@@ -177,8 +177,9 @@ async function progressOf(github, context, run) {
 }
 
 // scripts/ci/submission_admission.js writes "[admission:<code>]" at the start of the quota step's failure message. Only quota_* is a limit on the account;
-// every other code is the admission check failing, and says nothing about the account. The message texts of runs that carry no code are matched too.
-const ADMISSION_CODES = new Set(['quota_hour', 'quota_day', 'quota_active', 'unavailable', 'cancelled', 'busy', 'stale', 'api_error', 'refused']);
+// intake_* means hosted submission intake is paused or closed; every other code is the admission check failing, and says nothing about the account.
+// The message texts of runs that carry no code are matched too.
+const ADMISSION_CODES = new Set(['quota_hour', 'quota_day', 'quota_active', 'intake_paused', 'intake_closed', 'unavailable', 'cancelled', 'busy', 'stale', 'api_error', 'refused']);
 const LEGACY_ADMISSION_TEXT = [
   [/Admission decision is unavailable/, 'unavailable'], [/already has \d+ active verification/, 'quota_active'],
   [/reached \d+ admitted verification attempts per rolling hour/, 'quota_hour'], [/reached \d+ admitted verification attempts per rolling day/, 'quota_day'],
@@ -286,6 +287,18 @@ function buildComment({ outcome, login, headSha, runUrl, stage, reason, cause, s
       + 'Nothing was compiled, and **this is not a verdict on your policy.**\n\n'
       + `The run's error message names the limit and, for an hourly or daily cap, when to retry. If it is the one-at-a-time limit, wait for your earlier verification to finish. `
       + `Then ${again(staleBase, runUrl)}.\n\n[Verification run](${runUrl})\n`;
+  }
+  if (cause === 'intake_paused') {
+    return `${marker}\n### Not started: submissions are paused\n\n`
+      + `${hello}commit \`${sha7(headSha)}\` was not checked: hosted submission intake is paused for maintenance or release checks. `
+      + 'Nothing was compiled, **this is not a verdict on your policy**, and this attempt does not count against your submission limits.\n\n'
+      + `Nothing in your policy needs to change. Local checks (\`./forshor check\`) remain available. Once intake reopens, ${again(staleBase, runUrl)}.\n\n[Verification run](${runUrl})\n`;
+  }
+  if (cause === 'intake_closed') {
+    return `${marker}\n### Not started: submissions are closed\n\n`
+      + `${hello}commit \`${sha7(headSha)}\` was not checked: hosted submission intake is closed. `
+      + 'Nothing was compiled, **this is not a verdict on your policy**, and this attempt does not count against your submission limits.\n\n'
+      + `Local checks (\`./forshor check\`) remain available. Check the repository or ${issue} for status updates.\n\n[Verification run](${runUrl})\n`;
   }
   if (cause === 'admission') {
     return `${marker}\n### Not started: the admission check did not finish\n\n`
@@ -453,7 +466,12 @@ function compose({ source, result }) {
   const base = { login: source.author, headSha: source.pr.headSha, runUrl: attemptUrl(source.run), staleBase: source.staleBase !== false };
   if (source.refusal) return buildComment({ ...base, outcome: 'rejected', stage: 'changed files', reason: source.refusal });
   if (source.progress) return buildComment({ ...base, outcome: source.progress });
-  if (source.admission) return buildComment({ ...base, outcome: 'incomplete', cause: source.admission.startsWith('quota_') ? 'quota' : 'admission', stage: source.admission });
+  if (source.admission) {
+    const cause = source.admission.startsWith('quota_') ? 'quota'
+      : source.admission.startsWith('intake_') ? source.admission
+      : 'admission';
+    return buildComment({ ...base, outcome: 'incomplete', cause, stage: source.admission });
+  }
   const verdict = classify({ conclusion: source.run.conclusion, result });
   return buildComment({ ...base, ...verdict });
 }

@@ -893,6 +893,78 @@ class PublicationIdentity(unittest.TestCase):
                 self.assertNotIn('Published', out)
                 self.assertNotIn('published', state)
 
+    def test_status_recognizes_main_workflow_dispatch_recovery_after_failed_workflow_run(self):
+        head = self.submission['head']
+        repo = {'full_name': cli.REPO}
+        pr = {'head': {'sha': head, 'repo': repo}, 'base': {'ref': 'main', 'repo': repo}}
+        verification = dict(self.verifier, path=cli.VERIFIER, event='pull_request', status='completed',
+                            conclusion='success', created_at='2026-01-01T00:00:00Z')
+        failed = dict(self.publisher, id=456, event='workflow_run', path=cli.PUBLISHER,
+                      status='completed', conclusion='failure', head_branch='main')
+        recovered = dict(self.publisher, id=457, event='workflow_dispatch', path=cli.PUBLISHER,
+                         status='completed', conclusion='success', head_branch='main',
+                         html_url='https://github.com/example/actions/runs/457')
+        receipt = {'schema': cli.PUBLICATION_V2, 'kind': 'policy', 'snapshotId': 'd' * 64,
+                   'name': 'ssenge_sub1', 'boards': ['full', 'pp'],
+                   'policy': {'headSha': head, 'pull': self.submission['pr']}}
+        artifacts = {456: (self.source, None), 457: (self.source, json.dumps(receipt))}
+        responses = {
+            f'pulls/{self.submission["pr"]}': pr,
+            f'actions/workflows/table-generation-submission.yml/runs?head_sha={head}&event=pull_request&per_page=100':
+                {'workflow_runs': [verification]},
+            'actions/runs/456/artifacts?per_page=100': {'artifacts': [{'name': 'publication-456-1', 'expired': False}]},
+            'actions/runs/457/artifacts?per_page=100': {'artifacts': [{'name': 'publication-457-1', 'expired': False}]},
+        }
+        original_run = cli.run
+
+        def download(args, **kwargs):
+            if args[0] != 'gh':
+                return original_run(args, **kwargs)
+            source, body = artifacts[int(args[3])]
+            folder = Path(args[args.index('--dir') + 1])
+            (folder / 'publication-source.json').write_text(json.dumps(source))
+            if body is not None:
+                (folder / 'publication-result.json').write_text(body)
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            git(root, 'init', '-b', 'main')
+            cli.write_state(root, {'submission': self.submission})
+            with patch.object(cli, 'authenticate'), patch.object(cli, 'repository', return_value=root), \
+                    patch.object(cli, 'api', side_effect=responses.__getitem__), \
+                    patch.object(cli, 'gh_json', return_value=[{'workflow_runs': [failed, recovered]}]) as gh, \
+                    patch.object(cli, 'run', side_effect=download), \
+                    patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.stderr', new_callable=io.StringIO) as err:
+                code = cli.main(['status', '--json'])
+            self.assertEqual(code, 0, err.getvalue())
+            self.assertNotIn('event=workflow_run', gh.call_args.args[3])
+            published = json.loads(out.getvalue().splitlines()[-1])
+            self.assertEqual(published['stage'], 'published')
+            self.assertEqual(published['publication'], recovered['html_url'])
+            self.assertEqual(published['snapshotId'], 'd' * 64)
+
+    def test_status_ignores_non_main_workflow_dispatch_publisher_runs(self):
+        head = self.submission['head']
+        repo = {'full_name': cli.REPO}
+        pr = {'head': {'sha': head, 'repo': repo}, 'base': {'ref': 'main', 'repo': repo}}
+        verification = dict(self.verifier, path=cli.VERIFIER, event='pull_request', status='completed',
+                            conclusion='success', created_at='2026-01-01T00:00:00Z')
+        untrusted = [
+            dict(self.publisher, id=458, event='workflow_dispatch', path=cli.PUBLISHER,
+                 status='completed', conclusion='success', head_branch='feature'),
+            dict(self.publisher, id=459, event='workflow_dispatch', path=cli.PUBLISHER,
+                 status='completed', conclusion='success'),
+        ]
+        responses = {
+            f'pulls/{self.submission["pr"]}': pr,
+            f'actions/workflows/table-generation-submission.yml/runs?head_sha={head}&event=pull_request&per_page=100':
+                {'workflow_runs': [verification]},
+        }
+        with patch.object(cli, 'api', side_effect=responses.__getitem__), \
+                patch.object(cli, 'gh_json', return_value=[{'workflow_runs': untrusted}]):
+            outcome = cli.inspect_status(self.submission, set())
+        self.assertEqual(outcome['stage'], 'Lean passed; waiting for resource estimation and publication')
+
 
 class VerificationFeedback(unittest.TestCase):
     def setUp(self):

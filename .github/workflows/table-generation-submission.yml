@@ -61,14 +61,17 @@ jobs:
           sparse-checkout: |
             scripts/ci/submission_admission.js
             scripts/ci/github_retry.js
+            scripts/ci/intake-state.json
       - name: Check submission quota before setup
         timeout-minutes: 30
         if: github.event_name == 'pull_request'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
-            await require('./admission-controls/scripts/ci/submission_admission.js').wait({
-              github, context, core, attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            const admission = require('./admission-controls/scripts/ci/submission_admission.js');
+            const intake = admission.readIntakeState('./admission-controls/scripts/ci/intake-state.json');
+            await admission.wait({
+              github, context, core, attempt: Number(process.env.GITHUB_RUN_ATTEMPT), intake,
             });
       - name: Checkout submission
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

@@ -1475,3 +1475,41 @@ def test_live_pin_ships_every_label_theorem():
     entry = ps.SHAVE_PINS[ps.pinned_forshor_ref()]
     assert {t for v in sp.PROOF_LABELS.values() for t in v["theorems"]} <= set(entry["theorems"])
     assert sp.proof_record("pp", 4096, N)["label"] == "kernel-checked"
+
+
+def test_catalytic_step4_on_hybrid_is_refused_in_shave_kick_scoped(providers):
+    """Defense-in-depth: catalytic `step4` is invalid on `'hybrid'` (`BOARD_SCOPES['hybrid']` has no `step4` scope)
+    while staying allowed on `'j5'`, and non-catalytic `step4` methods / default kick leaves on `'hybrid'` stay valid."""
+    from export_v2 import phase_leaf, pricing, shave_kick_scoped as sks
+    cat_step4 = {"step4": {"backend": "catalytic", "max_error": "1e-3"}}
+    cat_step1_and_4 = {"step1": {"backend": "catalytic", "max_error": "1e-3"}, **cat_step4}
+    for design in (cat_step4, cat_step1_and_4):
+        with pytest.raises(ValueError, match="R:shave-hybrid"):
+            sks.check_hybrid_step4("hybrid", design)
+        with pytest.raises(ValueError, match="R:shave-hybrid"):
+            sks.scopes_of(None, None, design, standalone=False, circuit="hybrid")
+        with pytest.raises(ValueError, match="R:shave-hybrid"):
+            sks.check_route("A", "hybrid", {}, design)
+    # Controls: catalytic step4 on j5, non-catalytic step4 method on hybrid, and uniform/catalyticB2 leaf on hybrid
+    assert sks.scopes_of(None, None, cat_step4, standalone=False, circuit="j5")["step4"] == ("b2r", 0)
+    assert sks.scopes_of(None, None, {"step4": {"backend": "direct"}}, standalone=False, circuit="hybrid")["step4"] is None
+    assert sks.scopes_of("catalytic-b2", None, None, standalone=False, circuit="hybrid")["hybridSite"] == ("b2u", sks.K.INF)
+    assert sks.scopes_of(None, phase_leaf.Leaf("uniform"), None, standalone=False, circuit="hybrid")["hybridSite"] == ("b2u", sks.K.INF)
+    # End-to-end through pricing.price_views on plain AF hybrid (no hybrid_cuts)
+    pp = providers["AfPp2048"]
+    with pytest.raises(ValueError, match="R:shave-hybrid"):
+        pricing.price_views(pp, "x", "1e-2", ["full"], measured=True, hybrid=True, design=cat_step4)
+
+
+def test_compat_02_route_refusal_cites_af_kick_route_doc(providers):
+    """COMPAT-02 diagnostic clarity: B-route refusal cites AFKickRouteDoc.lean:91, not obsolete scaledRouteNeedsCatalytic."""
+    from export_v2 import pricing, shave_kick_scoped as sks, shave_provider as sp
+    want = "ForShor@183ae1ce:ForShor/Extensions/HRSHybrid/AFKickRouteDoc.lean:91"
+    with pytest.raises(ValueError, match=r"R:shave-hybrid") as exc:
+        sks.check_route("B-Y", "hybrid", {}, {})
+    assert want in str(exc.value) and "scaledRouteNeedsCatalytic" not in str(exc.value)
+    pp = sp.ShavedProvider(providers["AfPp2048"].policy, comparator="hybrid")
+    pp.scaled_route = "B-ext"
+    with pytest.raises(ValueError, match=r"R:shave-hybrid") as exc2:
+        pricing.price_views(pp, "x", "1e-2", ["full"], measured=True, hybrid=True)
+    assert want in str(exc2.value) and "scaledRouteNeedsCatalytic" not in str(exc2.value)

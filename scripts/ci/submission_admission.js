@@ -4,6 +4,7 @@
 // participant code, artifact, commit timestamp or PR title is quota authority.
 // The verify workflow's `wait` step loads this file from main but its own workflow file (and sparse-checkout list) stays frozen at the PR's base, so a pull request
 // whose workflow predates github_retry.js has only this file on disk. Without the helper the calls simply are not retried, as before; the module must still load.
+const fs = require('node:fs');
 let retrying = client => client;
 try { ({ retrying } = require('./github_retry.js')); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
 const REPOSITORY = 'zapatacomputing/forshor-submissions';
@@ -22,12 +23,44 @@ const GATE_STEP = 'Check submission quota before setup';
 const WAIT_POLLS = 116;
 const pollDelay = (i) => (i < 24 ? 5000 : 15000);
 // Every way the admission step can stop a run has one of these codes, written as "[admission:<code>]" at the start of the failure message so a reader
-// (scripts/ci/notify_submitters.js) can tell a real limit (quota_*) from a platform fault without parsing prose.
-const CODES = ['quota_hour', 'quota_day', 'quota_active', 'unavailable', 'cancelled', 'busy', 'stale', 'api_error', 'refused'];
+// (scripts/ci/notify_submitters.js) can tell a real limit (quota_*) or paused/closed intake (intake_*) from a platform fault without parsing prose.
+const CODES = ['quota_hour', 'quota_day', 'quota_active', 'intake_paused', 'intake_closed', 'unavailable', 'cancelled', 'busy', 'stale', 'api_error', 'refused'];
+const INTAKE_STATES = new Set(['open', 'paused', 'closed']);
+const INTAKE_KEYS = new Set(['state', 'reason', 'updatedAt']);
 const coded = (code, message) => Object.assign(new Error(`[admission:${code}] ${message}`), { code });
 const keyOf = (id, attempt) => `${id}:${attempt}`;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const time = (s) => { const n = Date.parse(s); if (!Number.isFinite(n)) throw new Error('Missing GitHub server timestamp'); return n; };
+
+function intakeStateOf(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Invalid submission intake state; refusing expensive work');
+  }
+  const keys = Object.keys(value);
+  if (!keys.includes('state') || !keys.includes('reason')
+      || keys.some((k) => !INTAKE_KEYS.has(k))
+      || !INTAKE_STATES.has(value.state)
+      || typeof value.reason !== 'string' || value.reason.length > 500
+      || (value.state !== 'open' && !value.reason.trim())
+      || (value.updatedAt !== undefined && value.updatedAt !== null
+          && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))))) {
+    throw new Error('Invalid submission intake state; refusing expensive work');
+  }
+  return { state: value.state, reason: value.reason.trim(), updatedAt: value.updatedAt ?? null };
+}
+
+function readIntakeState(filePath) {
+  try {
+    return intakeStateOf(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+  } catch (error) {
+    throw coded('refused', `Invalid or missing submission intake state (${filePath}): ${error.message}`);
+  }
+}
+
+function intakeStopReason(intake) {
+  const label = intake.state === 'paused' ? 'paused' : 'closed';
+  return `Hosted submission intake is ${label}: ${intake.reason} This is not a verdict on your policy and does not consume submission quota. Local checks remain unrestricted.`;
+}
 
 function limitsOf(value) {
   if (!value || Object.keys(value).sort().join(',') !== 'active,perDay,perHour'
@@ -156,11 +189,19 @@ async function refund(github, repo, records, now) {
   return refunded;
 }
 
-async function decide({ github: client, context, core, limits, now = Date.now() }) {
+async function decide({ github: client, context, core, limits, intake, now = Date.now() }) {
   const github = retrying(client, core);
   const repo = repositoryOf(context);
   if (context.eventName !== 'workflow_run' || context.ref !== 'refs/heads/main') throw new Error('Admission must run trusted main code');
   limits = limitsOf(limits);
+  intake = intakeStateOf(intake);
+  if (intake.state !== 'open') {
+    const code = `intake_${intake.state}`;
+    const reason = intakeStopReason(intake);
+    await core.summary.addHeading('Submission admission').addRaw(`${reason}\n`).write();
+    core.setFailed(`[admission:${code}] ${reason}`);
+    return { allowed: false, code, reason, state: intake.state };
+  }
   const event = context.payload.workflow_run;
   if (!positive(event?.id) || !positive(event?.run_attempt)) throw new Error('Missing source attempt');
   const source = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: event.id })).data;
@@ -226,10 +267,21 @@ async function retried(call, sleep, tries = 3) {
   }
 }
 
-async function wait({ github: client, context, core, attempt, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = WAIT_POLLS }) {
+async function wait(args) {
+  const { github: client, context, core, attempt, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = WAIT_POLLS } = args;
   const github = retrying(client, core);
   const repo = repositoryOf(context);
   if (context.eventName !== 'pull_request' || !positive(context.runId) || !positive(attempt)) throw new Error('Expected the original PR verification attempt');
+  if (Object.prototype.hasOwnProperty.call(args, 'intake')) {
+    let state;
+    try { state = intakeStateOf(args.intake); } catch (error) { throw coded('refused', error.message); }
+    if (state.state !== 'open') {
+      const code = `intake_${state.state}`;
+      const reason = intakeStopReason(state);
+      await core.summary.addHeading('Submission intake').addRaw(`${reason}\n`).write();
+      throw coded(code, reason);
+    }
+  }
   let workflowId, source;
   try {
     workflowId = (await retried(() => github.rest.actions.getWorkflow({ ...repo, workflow_id: 'submission-admission.yml' }), sleep)).data.id;
@@ -279,4 +331,4 @@ async function wait({ github: client, context, core, attempt, sleep = (ms) => ne
     : 'No admission run was created for this attempt (GitHub delivers the event that starts it late or not at all in some incidents).'} Retry the verification later.`);
 }
 
-module.exports = { admit, wait, decision, limitsOf, recordOf, REPOSITORY_ID, VERIFY, ADMISSION, CODES, GATE_STEP, VERIFY_JOB, WAIT_POLLS };
+module.exports = { admit, wait, decision, limitsOf, intakeStateOf, readIntakeState, recordOf, REPOSITORY_ID, VERIFY, ADMISSION, CODES, INTAKE_STATES, GATE_STEP, VERIFY_JOB, WAIT_POLLS };

@@ -143,7 +143,7 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
     route = getattr(pp, "scaled_route", "A") or "A"
     if route != "A" and not hooks.get("af_kick"):
         refuse("R:shave-hybrid", f"route {route} builds the a = -M member under a catalytic comparator family, and the "
-                                 "design has none (as at .grow: Lean's scaledRouteNeedsCatalytic)")
+                                 "design has none (ForShor@183ae1ce:ForShor/Extensions/HRSHybrid/AFKickRouteDoc.lean:91)")
     quotient = hooks.pop("quotient", None)
     quotient_steps = hooks.pop("quotient_steps", None)                                      # the controlled quotient
     signed_product = hooks.pop("shell_leaf", False)        # upstream #101 (`shave_signed_product`)
@@ -248,8 +248,9 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
     kicked = bool(quotient and "kick" in view["full"]["quotient"])
     if af_kick:
         from . import shave_kick_scoped as _sks_k
+        _kick_circuit = "hybrid" if hybrid else "j5"
         kicked = _sks_k.any_kicked(_sks_k.scopes_of(af_kick.get("primitive"), af_kick.get("leaf"), af_kick.get("design"),
-                                                    standalone=False), "hybrid" if hybrid else "j5", readout)
+                                                    standalone=False, circuit=_kick_circuit), _kick_circuit, readout)
     # the label's synthesis (`AFSym.synthesisOf`) and whether a measured method is set anywhere (`scopedMeasured`)
     from .shave_provider import SYNTHESIS_OF
     label_synthesis = SYNTHESIS_OF[method or (methods or {}).get("global") or "ross_selinger"]
@@ -604,7 +605,8 @@ def full_view(pp, n: int, delta: float, delta_key: str, title: str, **hooks) -> 
         from . import shave_kick_scoped as sks
         from .shave_provider import ShavedTreeProvider
         circuit = "hybrid" if hybrid else "j5"
-        scopes = sks.scopes_of(af_kick.get("primitive"), af_kick.get("leaf"), af_kick.get("design"), standalone=False)
+        scopes = sks.scopes_of(af_kick.get("primitive"), af_kick.get("leaf"), af_kick.get("design"), standalone=False,
+                               circuit=circuit)
         sks.check_route(route, circuit, scopes, af_kick.get("design"))                       # COMPAT #24
         if sks.any_kicked(scopes, circuit, readout):
             printed = ((pp.ir_agreement or {}).get("kickDocument") or {}).get("shave_kick_full_board")

@@ -85,17 +85,25 @@ async function sourceEvent({ github, context }) {
   const { data: run } = await github.rest.actions.getWorkflowRunAttempt({
     ...context.repo, run_id: Number(inputs.source_run_id), attempt_number: Number(inputs.source_run_attempt),
   });
-  if (run.id !== Number(inputs.source_run_id) || run.run_attempt !== Number(inputs.source_run_attempt) || run.status !== 'completed')
-    throw new Error('Recovery must use the exact completed verification attempt');
+  if (run.id !== Number(inputs.source_run_id) || run.run_attempt !== Number(inputs.source_run_attempt)
+      || run.status !== 'completed' || run.conclusion !== 'success'
+      || (run.repository?.full_name && run.repository.full_name !== REPOSITORY))
+    throw new Error('Recovery must use the exact completed successful verification attempt');
   return run;
 }
 
-async function inspect({ github: client, context, core, identitiesOf = acceptedIdentities }) {
+async function validateRecoverySource({ github: client, context, core }) {
   const github = retrying(client, core);
   const event = await sourceEvent({ github, context });
   if (!event || event.event !== 'pull_request' || event.path !== '.github/workflows/table-generation-submission.yml'
       || !Number.isSafeInteger(event.id) || !Number.isSafeInteger(event.run_attempt) || !sha(event.head_sha))
     throw new Error('Unexpected source verification workflow');
+  return event;
+}
+
+async function inspect({ github: client, context, core, identitiesOf = acceptedIdentities }) {
+  const github = retrying(client, core);
+  const event = await validateRecoverySource({ github, context, core });
   // Bind recovery to the original attempt, even after the source is rerun.
   const { data: run } = await github.rest.actions.getWorkflowRunAttempt({
     ...context.repo, run_id: event.id, attempt_number: event.run_attempt,
@@ -192,4 +200,4 @@ async function archive({ github: client, context, core, identitiesOf = acceptedI
     .addRaw('\n\nThe publication step can be retried independently of Lean verification.\n').write();
 }
 
-module.exports = { inspect, archive, verificationIdentity, acceptedIdentities, evaluationKey, assertReceipt, sourceEvent, readJson };
+module.exports = { inspect, archive, verificationIdentity, acceptedIdentities, evaluationKey, assertReceipt, sourceEvent, validateRecoverySource, readJson };

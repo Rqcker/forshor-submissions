@@ -128,11 +128,13 @@ def kick_certificate(pp, circuit: str, readout: str) -> Dict[str, str]:
     return {"peak": KICK_PEAK if historical else "derived: the printed scope, layout and proof must agree", "status": status}
 
 
-def scopes_of(primitive=None, leaf=None, design: Optional[Dict[str, Any]] = None, *, standalone: bool
-              ) -> Dict[str, Optional[Tuple[str, int]]]:
+def scopes_of(primitive=None, leaf=None, design: Optional[Dict[str, Any]] = None, *, standalone: bool,
+              circuit: Optional[str] = None) -> Dict[str, Optional[Tuple[str, int]]]:
     """Lean's `KScopes.ofDecl standalone p l d`: {scope: (form, m*) or None}. `primitive` is a backend string (or the
     compiled selector), `leaf` a `phase_leaf.Leaf` (or None), `design` the flat compiled design (families -> QftChoice,
-    steps -> phase backend). m* 0 is AUTO."""
+    steps -> phase backend). m* 0 is AUTO. When `circuit` is given, enforces `check_hybrid_step4`."""
+    if circuit is not None:
+        check_hybrid_step4(circuit, design)
     backend = primitive.get("backend") if isinstance(primitive, dict) else primitive
     form = getattr(leaf, "form", None)
     kbits = getattr(leaf, "max_leaf_bits", None)
@@ -294,10 +296,22 @@ def _windows(circuit, readout, carries, win, qft_present):
     return w
 
 
+def check_hybrid_step4(circuit: str, design: Optional[Dict[str, Any]]) -> None:
+    """Refuse an explicit catalytic `step4` on the HRS-PP-hybrid: the hybrid replaces J5's scratch-comparator Step 4
+    product (`BOARD_SCOPES['hybrid']` has no `step4` scope), so catalytic `step4` is invalid on `'hybrid'`. Raises
+    ValueError (`R:shave-hybrid`)."""
+    if circuit == "hybrid" and _is_catalytic((design or {}).get("step4")):
+        from .shave_provider import refuse
+        refuse("R:shave-hybrid", "a catalytic step4 names the scratch comparator's product, which the HRS-PP-hybrid "
+                                 "removes (BOARD_SCOPES['hybrid'] has no step4 scope)")
+
+
 def check_route(route: str, circuit: str, scopes, design: Optional[Dict[str, Any]] = None) -> None:
-    """COMPAT #24: a B route is priced beside the hybrid and a catalytic `comparator` family (as at `.grow`, Lean's
-    `scaledRouteNeedsCatalytic`); route A always. Raises ValueError (`R:shave-hybrid`)."""
+    """COMPAT #24: a B route is priced beside the hybrid and a catalytic `comparator` family
+    (ForShor@183ae1ce:ForShor/Extensions/HRSHybrid/AFKickRouteDoc.lean:91); route A always. Also enforces
+    `check_hybrid_step4`. Raises ValueError (`R:shave-hybrid`)."""
     from .shave_provider import refuse
+    check_hybrid_step4(circuit, design)
     if route not in ROUTES:
         refuse("R:shave-hybrid", f"route {route!r} for the a = -M member is not one of {list(ROUTES)}")
     if route == "A":
@@ -306,7 +320,7 @@ def check_route(route: str, circuit: str, scopes, design: Optional[Dict[str, Any
         refuse("R:shave-hybrid", f"route {route} builds the HRS-PP-hybrid's a = -M member; this row prices J5")
     if not _is_catalytic((design or {}).get("comparator")) or not scopes.get("qftComparator"):
         refuse("R:shave-hybrid", f"route {route} builds the a = -M member under a catalytic comparator family, and the "
-                                 "design has none (as at .grow: Lean's scaledRouteNeedsCatalytic)")
+                                 "design has none (ForShor@183ae1ce:ForShor/Extensions/HRSHybrid/AFKickRouteDoc.lean:91)")
 
 
 def _member_census(pp, scaled, route: str, ms: int):

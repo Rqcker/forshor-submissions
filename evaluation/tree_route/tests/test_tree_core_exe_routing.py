@@ -176,3 +176,31 @@ def test_printer_text_does_not_override_a_limit(limit):
 def test_a_checkout_without_the_twin_takes_the_original(monkeypatch, tmp_path, lakefile):
     # CONTROL for version skew
     assert verified_with(monkeypatch, tmp_path, lakefile) is False
+
+
+@pytest.mark.parametrize("decls", [
+    "def submittedOverflow : Shor.OverflowMode := .shave\ndef submittedAqftDriver : Shor.AqftDriver := { scratch := .directCT 40 }",
+    "def submittedOverflow : Shor.OverflowMode := .shave\ndef submittedFullRunDesign : Shor.FullRunDesign := { data := some \u27e8.rossSelinger, .approximate \u27e81, 4, by decide, by decide, by decide\u27e9\u27e9 }",
+    "def submittedOverflow : Shor.OverflowMode := .shave\ndef submittedFullRunDesign : Shor.FullRunDesign := .quotientBandedDataCatalyticWork",
+], ids=["shave-driver", "shave-banded", "shave-quotient-banded"])
+def test_shave_driver_and_banded_tree_pre_route_directly_to_original(tmp_path, decls):
+    sys.path.insert(0, str(REPO / "scripts"))
+    import tree_copy
+    (tmp_path / "lakefile.lean").write_text(TWIN)
+    source = starter.template(starter.EXAMPLES["mixed"]()).replace(
+        "end TreePolicySubmission", f"{decls}\nend TreePolicySubmission")
+    assert tree_copy.core_exe_for(tmp_path, source, "forshor_tree_policy_submission") == "forshor_tree_policy_submission"
+
+
+@pytest.mark.parametrize("decls", [
+    "def submittedOverflow : Shor.OverflowMode := .shave",
+    "def submittedAqftDriver : Shor.AqftDriver := { scratch := .directCT 40 }",
+    "def submittedOverflow : Shor.OverflowMode := .shave\n-- submittedAqftDriver and .approximate in comment",
+], ids=["shave-plain", "grow-driver", "shave-comment-only"])
+def test_plain_shave_and_grow_driver_tree_stay_on_core(tmp_path, decls):
+    sys.path.insert(0, str(REPO / "scripts"))
+    import tree_copy
+    (tmp_path / "lakefile.lean").write_text(TWIN)
+    source = starter.template(starter.EXAMPLES["mixed"]()).replace(
+        "end TreePolicySubmission", f"{decls}\nend TreePolicySubmission")
+    assert tree_copy.core_exe_for(tmp_path, source, "forshor_tree_policy_submission") == "forshor_tree_policy_submission_core"

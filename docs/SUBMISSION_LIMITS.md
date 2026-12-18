@@ -67,6 +67,7 @@ reached" comment. Every other code is the admission check failing and gets
 | Code | Cause |
 |---|---|
 | `quota_hour`, `quota_day`, `quota_active` | the decision refused the account |
+| `intake_paused`, `intake_closed` | hosted submission intake is paused or closed in `scripts/ci/intake-state.json` (not a verdict; does not consume quota) |
 | `unavailable` | no decision within the wait (late or missing event; the message says whether an admission run was seen) |
 | `cancelled` | the admission run ended cancelled, timed out or skipped, so no decision will come (fails at once) |
 | `busy` | admission history or queue too large to check safely, or an earlier admission not settled |
@@ -92,8 +93,16 @@ Public fork approval settings and repository branch rules are separate controls.
 ## Operations
 
 Change only `scripts/ci/submission-limits.json` on main to tune the three limits.
-It does not change the scoring model, Lean cache keys or model epoch. A limit
-change affects new admissions; it never removes or reprices accepted submissions.
+To pause, open, or close hosted submission intake (for release readback, an
+incident, or challenge close) without touching quota caps, edit
+`scripts/ci/intake-state.json` on `main` (`"state": "open" | "paused" | "closed"`,
+with a non-empty `"reason"` when paused or closed). Do not zero
+`submission-limits.json` to pause intake: non-positive limits fail closed as an
+invalid configuration. A missing or malformed `intake-state.json` likewise fails
+closed before checkout or Lean setup. Neither file changes
+`verification_identity.py` (`INPUTS`), Lean cache keys, or the model epoch. A limit
+or intake-state change affects new admissions; it never removes or reprices accepted
+submissions.
 
 Review the **Submission admission** Actions runs for decisions. The original
 PR's Lean check links the exact decision and includes its refusal message.
