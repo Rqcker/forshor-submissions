@@ -1,5 +1,5 @@
 {
-  "state": "paused",
+  "state": "open",
   "reason": "Scheduled maintenance: the verifier build cache is being refreshed. Hosted verification resumes when it completes.",
   "updatedAt": null,
   "windowingIntake": "closed"
