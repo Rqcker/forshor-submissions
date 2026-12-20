@@ -151,10 +151,6 @@ def main(argv=None) -> int:
     m.add_argument("--step", required=True, choices=leaf_census.PER_ROUND)
     m.add_argument("shards", type=Path, nargs="+")
     a = ap.parse_args(argv)
-    if a.command == "plan" and not a.document.is_file():
-        print(f"phase_shard: no shards: {a.document} not present (non-policy or windowed run)", file=sys.stderr)
-        print("[]")
-        return 0
     try:
         raw = json.loads(a.document.read_text())
         document = raw["printed"] if isinstance(raw, dict) and isinstance(raw.get("printed"), dict) else raw

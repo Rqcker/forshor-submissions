@@ -54,15 +54,12 @@ RECORDED_READOUT_PAIRS: Dict[Tuple[str, str], str] = {
     ("ef6ae76d97062a3e91202e2aa4d1173ac68892d0",
      "d766cdf7856f12caf763ae49bf12929bd11a260ca7b105cb3636fc766694e512"):
         "operational pin before the ancilla-free arithmetic release; archived evidence only",
-    ("183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2",
-     "88ee5a27a7b4cdcdf2456770453d9c8e45024b57003b61cf173634d00b26b2ab"):
-        "operational pin before the windowed order-finding release (ForShor 183ae1c); archived evidence only",
 }
 #: The first recorded pin: the only one whose receipts were published with design rule labels older than the current ones.
 FIRST_RECORDED_PIN = "3a2b878c7e6194e182e10ad9bc06dec90e027a06"
 #: The `submission-results` commit the ledger below was read from (every measured receipt archived up to and including
 #: it). A receipt archived under a recorded pair after this snapshot is refused (`RECORDED_ONLY`) until it is appended.
-RECORDED_SNAPSHOT = "5d48a396a5dfc07dae0ef6b1ac73699f9f6b1dad"
+RECORDED_SNAPSHOT = "a2d62f388d282ea2e7f0213745d0da57b4c642bb"
 #: sha256 of `canonical_json` of every measured readout evidence object archived under a recorded pair
 #: (`origin/submission-results`, `results/policy-submissions/<head>/verification.json`). Append-only, one block per
 #: snapshot read.
@@ -149,8 +146,6 @@ RECORDED_READOUT_EVIDENCE = frozenset({
     "efa19ed151c472c3d5cc1e92056faa172ff892d826e466e1747f5f8923c0f0d2",  # d6c41b856607
     "f010347deaf0fc17ba992756de456a6304d52e198865ed172bd2382d3beaa4d9",  # 927883f40279
     "f07041f54c9e8e5788716ceeecd970bb22cd7eabd44189baaa28616e46069e2c",  # 12562be11e75
-    # 5d48a39: measured receipts at 183ae1c
-    "f4d2bb867a1757a53a8e8cc5fd25429eedca38e48305a3e5117af68586e5d7d3",  # 5da48315879e
 })
 #: The refusal for evidence that binds neither the current verifier nor a recorded one (the standing message).
 NOT_BOUND = "the qualified readout evidence does not bind this source and this verifier"

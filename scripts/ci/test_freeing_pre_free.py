@@ -17,8 +17,7 @@ CORPUS = Path(os.environ.get("FREEING_CORPUS", pf.ROOT.parent / "corpus" / "subm
 ROWS = {"H3", "SP", "INT", "A1", "A2", "B1", "B2", "B3", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "D4", "D5", "E1", "E3", "F2", "F3", "F4",
         "G1", "G2", "G3", "H2", "H4", "H5", "H6", "H7", "I1", "I3", "I6",
         "AF",   # AF: the ancilla-free PhaseProduct (no flip; its new ids only)
-        "OR1",  # OR1: owner rulings D1/D4 (2026-12-18), the route refusal's wording (text changes only)
-        "WIN"}  # WIN: Track 2 WindowedSubmission local-only refusal IDs (no flip; new ids only)
+        "OR1"}  # OR1: owner rulings D1/D4 (2026-12-18), the route refusal's wording (text changes only)
 
 
 class GateSurface(unittest.TestCase):
@@ -330,7 +329,7 @@ class ReadoutLedger(unittest.TestCase):
         self.assertEqual(facts["currentPin"], pf.CURRENT_PIN)
         self.assertTrue(facts["currentRule"].startswith(pf.CURRENT_RULE_PREFIX))
         self.assertEqual([p for p, _ in facts["recordedPairs"]], sorted(pf.RECORDED_PAIR_PINS))
-        self.assertEqual(len(facts["recordedPairs"]), 8)
+        self.assertEqual(len(facts["recordedPairs"]), 7)
 
     def test_current_rule_is_the_sha256_of_the_readout_overlay_bytes(self):
         import hashlib

@@ -26,8 +26,7 @@ const pollDelay = (i) => (i < 24 ? 5000 : 15000);
 // (scripts/ci/notify_submitters.js) can tell a real limit (quota_*) or paused/closed intake (intake_*) from a platform fault without parsing prose.
 const CODES = ['quota_hour', 'quota_day', 'quota_active', 'intake_paused', 'intake_closed', 'unavailable', 'cancelled', 'busy', 'stale', 'api_error', 'refused'];
 const INTAKE_STATES = new Set(['open', 'paused', 'closed']);
-const WINDOWING_INTAKE_STATES = new Set(['open', 'closed']);
-const INTAKE_KEYS = new Set(['state', 'reason', 'updatedAt', 'windowingIntake']);
+const INTAKE_KEYS = new Set(['state', 'reason', 'updatedAt']);
 const coded = (code, message) => Object.assign(new Error(`[admission:${code}] ${message}`), { code });
 const keyOf = (id, attempt) => `${id}:${attempt}`;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
@@ -44,13 +43,10 @@ function intakeStateOf(value) {
       || typeof value.reason !== 'string' || value.reason.length > 500
       || (value.state !== 'open' && !value.reason.trim())
       || (value.updatedAt !== undefined && value.updatedAt !== null
-          && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))))
-      || (value.windowingIntake !== undefined && !WINDOWING_INTAKE_STATES.has(value.windowingIntake))) {
+          && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))))) {
     throw new Error('Invalid submission intake state; refusing expensive work');
   }
-  const result = { state: value.state, reason: value.reason.trim(), updatedAt: value.updatedAt ?? null };
-  if (value.windowingIntake !== undefined) result.windowingIntake = value.windowingIntake;
-  return result;
+  return { state: value.state, reason: value.reason.trim(), updatedAt: value.updatedAt ?? null };
 }
 
 function readIntakeState(filePath) {
@@ -105,52 +101,6 @@ function decision(records, active, limits, now) {
     return { allowed: false, code: 'quota_active', reason: `This GitHub account already has ${active.length} active verification(s); the limit is ${limits.active}. Wait for it to finish or cancel the older run, then retry.`, active };
   }
   return { allowed: true, reason: 'Submission admitted before dependency setup and Lean compilation.' };
-}
-
-// The paths whose contents decide a verdict: scripts/ci/verification_identity.py INPUTS, transcribed (scripts/test_submission_admission.js checks
-// the two lists are equal). A pull request is verified by the verifier of its BASE commit, so a base whose inputs differ from main's would
-// be checked under rules main no longer uses: it is refused before any work starts, and the participant updates the branch to main.
-const VERIFICATION_INPUTS = ['TableGeneration', 'TableGeneration.lean', 'scripts/verifier.py', 'scripts/leaderboard.py',
-  'scripts/ci/export_benchmark_config.py', 'leaderboard/config.json', 'lakefile.lean', 'lake-manifest.json', 'lean-toolchain',
-  'scripts/policy_verifier.py', 'scripts/trusted', 'scripts/check_banded_policy.py', 'scripts/check_ptp_policy.py', 'scripts/exact_width.py',
-  'scripts/ptp_exact_width.py', 'scripts/memcap.py', 'scripts/tree_copy.py', 'scripts/PTPPolicyReport.lean', 'scripts/BandedPolicyReport.lean',
-  'scripts/policy_json_to_lean.py', 'scripts/ptp_policy_json_to_lean.py', 'scripts/ci/policy_source.py', 'evaluation/policy-trees.json',
-  'evaluation/intake_v2.py', 'evaluation/starter/pack/harness/policy_options.py', 'evaluation/harness', 'evaluation/export_v2',
-  'evaluation/export_v2/data/synthesis', 'evaluation/engine', 'evaluation/tree_route'];
-const STALE_BASE = 'This pull request is based on an earlier main whose verification rules have since changed. Update your branch to the '
-  + 'current main (merge or rebase onto it) and push again, or open a new submission pull request from the current main.';
-
-/** The git object id of every verification input at `sha` (null when absent): equal ids mean equal `git ls-tree -r` entries. */
-async function inputsAt(github, repo, sha) {
-  const listings = new Map();
-  const list = async (treeSha) => {
-    if (!listings.has(treeSha)) listings.set(treeSha, (await github.rest.git.getTree({ ...repo, tree_sha: treeSha })).data.tree);
-    return listings.get(treeSha);
-  };
-  const { data: commit } = await github.rest.git.getCommit({ ...repo, commit_sha: sha });
-  const out = {};
-  for (const path of VERIFICATION_INPUTS) {
-    let node = { type: 'tree', sha: commit.tree.sha, mode: '040000' };
-    for (const part of path.split('/')) {
-      node = node && node.type === 'tree' ? (await list(node.sha)).find((e) => e.path === part) || null : null;
-    }
-    out[path] = node ? `${node.mode} ${node.sha}` : null;
-  }
-  return out;
-}
-
-/** Refuse (code `stale`) a pull request whose base differs from main in any verification input. */
-async function requireCurrentBase(github, repo, base) {
-  let changed;
-  try {
-    const main = (await github.rest.repos.getBranch({ ...repo, branch: 'main' })).data.commit.sha;
-    if (main === base) return;
-    const [before, after] = [await inputsAt(github, repo, base), await inputsAt(github, repo, main)];
-    changed = VERIFICATION_INPUTS.filter((p) => before[p] !== after[p]);
-  } catch (error) {
-    throw coded('api_error', `GitHub's API failed while comparing this pull request's base with main: ${error.message}`);
-  }
-  if (changed.length) throw coded('stale', STALE_BASE);
 }
 
 function repositoryOf(context) {
@@ -332,11 +282,6 @@ async function wait(args) {
       throw coded(code, reason);
     }
   }
-  const base = context.payload?.pull_request?.base?.sha;
-  if (base !== undefined) {
-    if (!/^[a-f0-9]{40}$/.test(base)) throw coded('refused', 'Invalid pull request base commit');
-    await requireCurrentBase(github, repo, base);
-  }
   let workflowId, source;
   try {
     workflowId = (await retried(() => github.rest.actions.getWorkflow({ ...repo, workflow_id: 'submission-admission.yml' }), sleep)).data.id;
@@ -386,4 +331,4 @@ async function wait(args) {
     : 'No admission run was created for this attempt (GitHub delivers the event that starts it late or not at all in some incidents).'} Retry the verification later.`);
 }
 
-module.exports = { admit, wait, requireCurrentBase, VERIFICATION_INPUTS, STALE_BASE, decision, limitsOf, intakeStateOf, readIntakeState, recordOf, REPOSITORY_ID, VERIFY, ADMISSION, CODES, INTAKE_STATES, GATE_STEP, VERIFY_JOB, WAIT_POLLS };
+module.exports = { admit, wait, decision, limitsOf, intakeStateOf, readIntakeState, recordOf, REPOSITORY_ID, VERIFY, ADMISSION, CODES, INTAKE_STATES, GATE_STEP, VERIFY_JOB, WAIT_POLLS };

@@ -265,47 +265,6 @@ class VerificationIdentityTests(unittest.TestCase):
             self.assertEqual(json.loads(plain.stdout), identity(root, 'a' * 40))
 
 
-    # Main's fingerprint when this change was written (the merge base, forshor-submissions d35628e), and two heads published on
-    # the boards before it: the PhaseProduct policy of pull request 403 and the PhaseTripleProduct policy of pull request 398.
-    LAUNCH_FINGERPRINT = '098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859'
-    PUBLISHED_HEADS = ('519c77bc09f4edb32001ca626f83ced8c895c09e', '63e0b32568e93c668c09018432e2c159f1bda768')
-
-    def test_a_result_published_under_the_launch_fingerprint_stays_published_across_the_pin_move(self):
-        # Only lookups of an already PUBLISHED result (its receipt, its archive record) use the carried identity; a new
-        # verification's marker must be main's own identity (scripts/test_publication.js) and a stale base is refused at
-        # admission (scripts/test_submission_admission.js).
-        self.assertEqual(len(verification_identity.CARRIED), 1)
-        (main, earlier), = verification_identity.CARRIED.items()
-        self.assertEqual(earlier[0], self.LAUNCH_FINGERPRINT, 'the merge base comes first')
-        missing = urllib.error.HTTPError('https://api.github.com', 404, '', {}, None)
-        for head in self.PUBLISHED_HEADS:
-            with self.subTest(head=head), \
-                    patch.object(verification_identity, 'identity', lambda root, h: verification_identity._identity(h, main)):
-                identities = accepted(Path('.'), head)
-                launch_key = hashlib.sha256(f"forshor-verification/v1\n{head}\n{self.LAUNCH_FINGERPRINT}".encode()).hexdigest()
-                self.assertEqual(identities[0]['fingerprint'], main)
-                self.assertIn({'schema': 'forshor-verification/v1', 'key': launch_key, 'headSha': head,
-                               'fingerprint': self.LAUNCH_FINGERPRINT}, identities)
-                receipt = {**identities[1], 'runId': '123', 'runAttempt': 1, 'pullRequest': 1}
-                index = {'policies': [{'policy_id': head, 'source': {'run_id': '123'}}]}
-                with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'GH_TOKEN': 'test-only'}), \
-                        patch('urllib.request.urlopen', side_effect=[missing, io.StringIO(json.dumps(receipt)),
-                                                                     io.StringIO(json.dumps(index))]) as urlopen:
-                    self.assertTrue(reuse(Path('.'), head, Path(directory)))
-                self.assertIn(f"results/evaluations/{launch_key}.json", urlopen.call_args_list[1].args[0].full_url)
-            with self.subTest(head=head, under='a fingerprint main does not carry'), \
-                    patch.object(verification_identity, 'identity', lambda root, h: verification_identity._identity(h, 'f' * 64)):
-                self.assertEqual(len(accepted(Path('.'), head)), 1)
-        # on the checkout of this change itself the real fingerprint is the key
-        root = Path(__file__).resolve().parents[2]
-        try:
-            real = identity(root, self.PUBLISHED_HEADS[0])['fingerprint']
-        except (subprocess.CalledProcessError, ValueError, FileNotFoundError):
-            real = None
-        if real == main:
-            self.assertEqual([i['fingerprint'] for i in accepted(root, self.PUBLISHED_HEADS[0])], [main, *earlier])
-
-
 if __name__ == '__main__':
     unittest.main()
 import io

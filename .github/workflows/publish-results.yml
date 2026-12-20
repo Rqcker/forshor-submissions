@@ -181,7 +181,7 @@ jobs:
           script: |
             await require('./scripts/ci/publication.js').archive({ github, context, core });
       - name: Obtain short-lived publisher identity
-        if: steps.source.outputs.process == 'true' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true'
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
@@ -192,7 +192,7 @@ jobs:
           id_token_include_email: true
           create_credentials_file: false
       - name: Check whether this evaluation is already published
-        if: steps.source.outputs.process == 'true' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true'
         id: completed
         env:
           PUBLISHER_TOKEN: ${{ steps.google.outputs.id_token }}
@@ -203,20 +203,20 @@ jobs:
             python3 evaluation/publish.py --check
           fi
       - name: Checkout accepted archive only
-        if: steps.source.outputs.process == 'true' && steps.publication.outputs.kind != 'windowed' && steps.completed.outputs.complete != 'true'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: submission-results
           path: archive
           persist-credentials: false
       - name: Restore the pinned estimator environment
-        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy'
         uses: ./.github/actions/estimator-environment
       - name: Check every original resource estimate against the pinned baseline
-        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy'
         run: python -m unittest discover -s evaluation -p 'test_*.py'
       - name: Estimate and publish with conflict and transport recovery
-        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy'
         # Two limits inside the job's 40 minutes: the step's own, and `timeout` for what is left until JOB_DEADLINE_EPOCH (earlier steps may have used
         # some). Either way the step fails (job.status failure) and the reporting step below still runs and tells the author, instead of the platform
         # cancelling the whole job.
@@ -302,5 +302,4 @@ jobs:
             publication-result.json
             publication-stale.json
             publication-check.json
-            windowed-publication-summary.json
           retention-days: 14

@@ -188,38 +188,6 @@ def _mathlib_cache_present(path):
     return True
 
 
-def _drop_page_cache(path):
-    """Advise the OS to release clean file cache before high-memory single-threaded Lean builds."""
-    fadvise = getattr(os, "posix_fadvise", None)
-    dontneed = getattr(os, "POSIX_FADV_DONTNEED", None)
-    if fadvise is None or dontneed is None:
-        return
-    for sub in (path / ".lake/packages", path / ".lake/build"):
-        if not sub.exists():
-            continue
-        for item in sub.rglob("*"):
-            if item.is_symlink() or not item.is_file():
-                continue
-            try:
-                if item.stat().st_size >= 65536:
-                    with item.open("rb") as stream:
-                        fadvise(stream.fileno(), 0, 0, dontneed)
-            except OSError:
-                pass
-
-
-WINDOWED_HEAVY_PREREQS = (
-    "ForShor.Extensions.VE2.LoweredU4",
-    "ForShor.Extensions.VE2.WordLift",
-    "ForShor.Extensions.VE2.U4Circuit",
-)
-WINDOWED_HEAVY_SERIAL = (
-    "ForShor.Extensions.VE2.LoweredFixture",
-    "ForShor.Extensions.VE2.Windowed.WordAccuracyCert",
-    "ForShor.Extensions.VE2.Proofs.U4Circuit",
-)
-
-
 def build(root, forshor, log, build_sto=True):
     config = configuration(root)
     actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=forshor, text=True).strip()
@@ -243,20 +211,7 @@ def build(root, forshor, log, build_sto=True):
                 share_matching_dependencies(root, forshor)
             # The Mathlib cache tool does not traverse a downstream project's
             # roots. Request Mathlib itself; both trees share this one download.
-            stages = [("dependencies", ["lake", "exe", "cache", "get", "Mathlib"], environment, False)]
-            if (name == "ForShor" and "WindowedPolicySubmission" in targets
-                    and not exact and os.environ.get("POLICY_SERIALIZE_HEAVY") == "1"):
-                # Avoid 16 GiB swap thrashing on cold cache builds: build lightweight VE2 prereqs in parallel,
-                # serialize the 3 high-memory VE2/Windowed kernel proofs at 1 thread each, then build
-                # WindowedPolicySubmission at <=2 threads before building the full target list.
-                env_1 = {**environment, "LEAN_NUM_THREADS": "1"}
-                env_2 = {**environment, "LEAN_NUM_THREADS": str(min(threads, 2))}
-                stages.append(("windowed-prereqs", ["lake", "build", *WINDOWED_HEAVY_PREREQS], environment, False))
-                for heavy in WINDOWED_HEAVY_SERIAL:
-                    stages.append((f"heavy:{heavy.rsplit('.', 1)[-1]}", ["lake", "build", heavy], env_1, True))
-                stages.append(("windowed-lib", ["lake", "build", "WindowedPolicySubmission"], env_2, True))
-            stages.append(("build", ["lake", "build", *targets], environment, False))
-            for stage, cmd, stage_env, drop_cache in stages:
+            for stage, cmd in (("dependencies", ["lake", "exe", "cache", "get", "Mathlib"]), ("build", ["lake", "build", *targets])):
                 start = time.monotonic()
                 print(f"::group::{name} {stage}", flush=True)
                 passed = False
@@ -267,9 +222,7 @@ def build(root, forshor, log, build_sto=True):
                         skipped = "exact cache hit"
                         print("Exact cache hit with the compiled Mathlib present: not fetching it again", flush=True)
                     else:
-                        if drop_cache:
-                            _drop_page_cache(path)
-                        (run_with_retry if stage == "dependencies" else run_with_disk_budget)(cmd, path, stage_env)
+                        (run_with_retry if stage == "dependencies" else run_with_disk_budget)(cmd, path, environment)
                     if stage == "dependencies":
                         verify_mathlib_cache(path)
                     passed = True

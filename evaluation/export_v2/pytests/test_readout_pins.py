@@ -27,7 +27,7 @@ from export_v2.canon import canonical_json  # noqa: E402
 DATA = Path(__file__).parent / "data"
 HEAD = "7ad16dbe4eaf2a4751d40aa2a966631e727812ba"
 OLD = ("3a2b878c7e6194e182e10ad9bc06dec90e027a06", "892db5df3fba435e93509499862f804dc95d65faaa21aace116775f735f70903")
-NEW = ("c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04", "6bcf7fd2018efda5fc6b0053d1285ca3842e3923183343b943d790b5c7c56e74")
+NEW = ("183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2", "88ee5a27a7b4cdcdf2456770453d9c8e45024b57003b61cf173634d00b26b2ab")
 #: canonical sha256 of `request["priced"]` (rows and panels, every board and delta) for this receipt, as the earlier
 #: publisher (forshor-submissions 471ba21 at ForShor 3a2b878) priced it offline (its recorded pricing of head
 #: 7ad16dbe4eaf): the archived receipt must still price to exactly these bytes.
@@ -141,10 +141,9 @@ def test_the_two_pairs():
 
 
 def test_the_ledger_is_the_snapshot():
-    # Append the exact evidence archived under ef6ae76 (21 objects at a2d62f3) and under 183ae1c (1 at 5d48a39),
-    # preserving earlier objects.
-    assert readout_pins.RECORDED_SNAPSHOT == "5d48a396a5dfc07dae0ef6b1ac73699f9f6b1dad"
-    assert len(readout_pins.RECORDED_READOUT_EVIDENCE) == 75
+    # Append the exact evidence archived under ef6ae76, preserving earlier objects.
+    assert readout_pins.RECORDED_SNAPSHOT == "a2d62f388d282ea2e7f0213745d0da57b4c642bb"
+    assert len(readout_pins.RECORDED_READOUT_EVIDENCE) == 74
     assert R2_LEDGER_9904F4A < readout_pins.RECORDED_READOUT_EVIDENCE
 
 

@@ -3268,41 +3268,6 @@
    "newIds": [],
    "siteChanges": [],
    "note": "owner rulings D1 (COMPAT-02-A) and D4 (MSG), 2026-12-18: message text only, no verdict moves. ROUTE_SHIPPED_ONLY no longer says \"Lean requires a catalytic `comparator` QFT family\" and cites `Shor.OptIn.scaledRouteOn` instead (ForShor@183ae1ce OptIn.lean:308-316); the `.shave` route beside the HRS-PP-hybrid without a catalytic `comparator` family keeps R:shave-hybrid under its own message SHAVE_ROUTE_WITHOUT_CATALYTIC. Moves the refusal text of the comparator route bodies (`comparator/route/non-default`: validate, validate_qfr, selector_cause, check_comparator_selector, comparator_declared) and the selector causes of `comparator/lifted-hybrid-route-design` on both boards and every header, and the selector causes of freeing row D1's `hybrid-route-design-sliced` shape (D1's text-change count 8 -> 18)"
-  },
-  {
-   "row": "WIN",
-   "note": "Track 2 local WindowedSubmission preflight/intake/verify and authenticated scoring refusal IDs (adapter-09 + lane-e integration; no gate flip)",
-   "flips": [],
-   "textChanges": [],
-   "newSources": [],
-   "newIds": [
-    "auth-count",
-    "auth-install",
-    "auth-key",
-    "auth-ledger",
-    "auth-missing",
-    "auth-recovery",
-    "auth-run-digest",
-    "auth-schema",
-    "auth-seal",
-    "auth-self-declared",
-    "auth-size",
-    "auth-subject",
-    "auth-tape",
-    "window-budget",
-    "window-design",
-    "window-file",
-    "window-form",
-    "window-hardware",
-    "window-pending",
-    "window-proof",
-    "window-run",
-    "window-size",
-    "window-total",
-    "window-width"
-   ],
-   "removedIds": [],
-   "siteChanges": []
   }
  ],
  "schema": "freeing.pre-free-flips/v1"

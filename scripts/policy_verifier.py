@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The verifier for a policy submission: `TableGeneration/Submission/Policy.lean` holding a ForShor policy (PhaseProduct or PhaseTripleProduct).
 
-`scripts/verifier.py` hands over to this module for policy namespaces, including trees and local-only WindowedSubmission checks (hosted intake closed); any other file is
+`scripts/verifier.py` hands over to this module when the submitted `Policy.lean` declares `namespace PolicySubmission` or `namespace PTPPolicySubmission`; any other file is
 a table-generator submission and goes through that format's checks, unchanged. It is trusted code: it runs from the base checkout (`./forshor check` and the pull-request
 job both run it from a checkout of the base commit with the submitted file copied in) and it never executes anything the submitter wrote, only compiles it with Lean.
 
@@ -33,33 +33,25 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 SUBMISSION = "TableGeneration/Submission/Policy.lean"
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parent / "evaluation"))
 import summary_tex  # noqa: E402  (the shared rules for the optional summary file)
-from export_v2 import canon, windowed  # noqa: E402
 from export_v2.attempt import AttemptBusy, exclusive_attempt  # noqa: E402
-from scripts.ci import policy_source, verification_identity  # noqa: E402
 
 SUMMARY = summary_tex.SUMMARY_PATH
 CHALLENGE = "forshor-policy"
-WINDOWED_INTAKE = "windowed-intake.json"
-WINDOWED_RESULT = "windowed-submission-result.json"
 
 
 def declared_boards(text: str) -> set:
     """The policy namespaces `text` opens, comments ignored: `scripts/ci/policy_source.declared_boards`, the one reading the source gate,
     the intake and the CLI all route by (a comment line that begins `namespace TreePolicySubmission` is not a declaration)."""
-    return policy_source.declared_boards(text)
-
-
-def routing_text(path: Path) -> str:
-    with path.open(errors="replace") as source:
-        return source.read(policy_source.MAX_BYTES + 1)
+    sys.path.insert(0, str(HERE.parent))
+    from scripts.ci.policy_source import declared_boards as read
+    return read(text)
 
 
 def is_policy_file(text: str) -> bool:
     """True when the file declares one of the policy namespaces: the policy format. (A table-generator `Policy.lean` declares `TableGeneration.Submission.Policy`.)"""
-    return bool(declared_boards(text)) or policy_source.is_windowed_source(text)
+    return bool(declared_boards(text))
 
 
 def is_tree_file(text: str) -> bool:
@@ -70,7 +62,7 @@ def is_tree_file(text: str) -> bool:
 
 def applies(repo: Path) -> bool:
     path = Path(repo) / SUBMISSION
-    return path.is_symlink() or (path.is_file() and is_policy_file(routing_text(path)))
+    return path.is_file() and is_policy_file(path.read_text(errors="replace"))
 
 
 def submitted_readout(repo: Path) -> str:
@@ -370,47 +362,10 @@ def _run_tree(repo: Path, out_dir: Path, env: Dict[str, str], checks: List[Dict[
     return None
 
 
-def windowed_intake(repo: Path, env: Dict[str, str], files: List[str], raw: bytes,
-                    summary_data: Optional[bytes], proposal: dict) -> Optional[dict]:
-    """Bind the screening result to the compared commits, independently of the run attempt."""
-    base = env.get("TABLE_GEN_BASE_SHA", "")
-    head = env.get("TABLE_GEN_HEAD_SHA", "")
-    # Only the offline CLI snapshot may create a local record. No PR, manual
-    # workflow, retry or hosted action can issue one while scoring is pending.
-    if (env.get('GITHUB_EVENT_NAME') != 'local-window-snapshot' or env.get('GITHUB_ACTIONS')
-            or env.get('TABLE_GEN_PR_NUMBER')):
-        return None
-    if not verification_identity.SHA.fullmatch(head) or not verification_identity.SHA.fullmatch(base):
-        raise ValueError("missing or invalid PR commits")
-    if SUBMISSION not in files:
-        raise ValueError("no submitted Policy.lean in the compared diff")
-
-    def git(root, *args, data=None):
-        return subprocess.check_output(["git", *args], cwd=root, input=data, timeout=30).strip().decode("ascii")
-
-    if git(repo, "rev-parse", "HEAD") != head or git(HERE.parent, "rev-parse", "HEAD") != base:
-        raise ValueError("submission or trusted verifier checkout does not match the PR commits")
-    # Compare bounded, unfiltered bytes to the tree, without reading an unbounded blob or applying checkout filters.
-    for name, data in ((SUBMISSION, raw), (SUMMARY, summary_data)):
-        entry = git(repo, "ls-tree", head, "--", name)
-        if data is None and not entry:
-            continue
-        if data is None or not entry.startswith(("100644 blob ", "100755 blob ")):
-            raise ValueError(f"unexpected or missing regular file at submitted head: {name}")
-        if entry.split()[2] != git(repo, "hash-object", "--stdin", data=data):
-            raise ValueError(f"{name} does not match the submitted head")
-    identity = verification_identity.identity(HERE.parent, head)
-    summary_hash = summary_tex.sha256(summary_data) if summary_data is not None else None
-    request = windowed.application_request(raw, summary_hash, base, head, identity["fingerprint"])
-    return {"schema": "forshor.windowed-intake/v1", "headSha": head, "baseSha": base,
-            "verifierFingerprint": identity["fingerprint"], "windowed": proposal,
-            "summarySha256": summary_hash, "applicationRequest": request}
-
-
 def run(repo: Path, out_dir: Path, *, get_changed_files: Callable[[Path], Tuple[bool, List[str], str]],
         env: Optional[Dict[str, str]] = None, intake: Optional[List[str]] = None, preflight: bool = False) -> int:
     """Verify the policy file in `repo`, write the artifacts, return 0 on success. `preflight`: the structural check only (which files changed), no Lean; the result's phase is
-    then `preflight`. Window proposals stop after screening and binding in either phase. `intake` replaces the command for tests."""
+    then `preflight`. `intake` replaces the command for tests."""
     env = dict(os.environ if env is None else env)
     repo, out_dir = Path(repo).resolve(), Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -423,302 +378,21 @@ def run(repo: Path, out_dir: Path, *, get_changed_files: Callable[[Path], Tuple[
         return 2
 
 
-def _run_windowed(repo: Path, out_dir: Path, env: Dict[str, str], proposal: dict,
-                  checks: List[Dict[str, str]]) -> Optional[dict]:
-    """Run staged windowed verification: optional forshor_windowed_policy_submission + Qualtran replay + HMAC attestation."""
-    key_file = env.get("FORSHOR_WINDOWED_VERIFIER_KEY_FILE", "").strip()
-    if not key_file or not Path(key_file).is_file():
-        checks.append(check("verification", False, stop_detail(
-            "tool", "stage windowed-verify: missing verifier key file (FORSHOR_WINDOWED_VERIFIER_KEY_FILE)")))
-        return None
-
-    head = env.get("TABLE_GEN_HEAD_SHA", "").strip()
-    if not head:
-        try:
-            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, timeout=30).decode("ascii").strip()
-        except (OSError, subprocess.SubprocessError) as error:
-            checks.append(check("verification", False, stop_detail("tool", f"stage windowed-verify: {error}")))
-            return None
-
-    # Step 1: Compile & run participant Policy.lean inside FORSHOR_TREE via WindowedPolicySubmission + forshor_windowed_policy_submission
-    # when the windowing ForShor checkout is present; otherwise fall back to prebuilt FORSHOR_WINDOWED_BIN or pinned WindowedPolicyCheck.
-    forshor_tree = env.get("FORSHOR_TREE", "").strip()
-    forshor_path = Path(forshor_tree) if forshor_tree else None
-    win_chk = (forshor_path / "ForShor" / "ShorVerification" / "Submission" / "WindowedPolicyCheck.lean") if forshor_path else None
-    win_tpl = (forshor_path / "ForShor" / "ShorVerification" / "Submission" / "WindowedPolicyTemplate.lean") if forshor_path else None
-    win_bin_env = env.get("FORSHOR_WINDOWED_BIN", "").strip()
-    win_bin = Path(win_bin_env) if win_bin_env else (
-        forshor_path / ".lake" / "build" / "bin" / "forshor_windowed_policy_submission" if forshor_path else None
-    )
-    compiled_submission = False
-    actual_forshor_ref = windowed.FORSHOR
-    actual_forshor_tree = windowed.TREE
-    if forshor_path is not None and win_chk is not None and win_chk.is_file() and win_tpl is not None and win_tpl.is_file():
-        sub_policy = repo / SUBMISSION
-        lex_script = forshor_path / "scripts" / "check_template_lexical.sh"
-        if lex_script.is_file():
-            try:
-                lex_proc = subprocess.run(
-                    ["bash", str(lex_script), str(sub_policy)],
-                    cwd=forshor_path, env=env, capture_output=True, text=True, timeout=60,
-                )
-            except (OSError, subprocess.SubprocessError) as error:
-                checks.append(check("verification", False, stop_detail("tool", f"stage windowed-lexical: {error}")))
-                return None
-            if lex_proc.returncode != 0:
-                detail = (lex_proc.stderr or lex_proc.stdout or f"exit {lex_proc.returncode}").strip()[:DETAIL_CHARS]
-                checks.append(check("windowed-lean", False, VERDICT_PREFIX + detail))
-                return None
-        try:
-            actual_forshor_ref = subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=forshor_path, text=True, timeout=30
-            ).strip()
-            actual_forshor_tree = subprocess.check_output(
-                ["git", "rev-parse", "HEAD^{tree}"], cwd=forshor_path, text=True, timeout=30
-            ).strip()
-        except (OSError, subprocess.SubprocessError) as error:
-            checks.append(check("verification", False, stop_detail("tool", f"stage windowed-pin: {error}")))
-            return None
-        # The artifact's subject names the reviewed pin (windowed.FORSHOR / TREE, which follow policy-trees.json
-        # forshor.ref); its leanCheck names the checkout compiled here. They are one commit or nothing is verified.
-        if (actual_forshor_ref, actual_forshor_tree) != (windowed.FORSHOR, windowed.TREE):
-            checks.append(check("verification", False, stop_detail(
-                "tool", f"stage windowed-pin: ForShor checkout {actual_forshor_ref[:12]} (tree {actual_forshor_tree[:12]}) "
-                        f"is not the pinned {windowed.FORSHOR[:12]} (tree {windowed.TREE[:12]})")))
-            return None
-        saved_tpl = win_tpl.read_bytes()
-        build_env = {**env, "LEAN_NUM_THREADS": "1"}
-        build_env.pop("ELAN_TOOLCHAIN", None)
-        try:
-            win_tpl.write_bytes(sub_policy.read_bytes())
-            build_proc = subprocess.run(
-                ["lake", "build", "WindowedPolicySubmission", "forshor_windowed_policy_submission"],
-                cwd=forshor_path, env=build_env, capture_output=True, text=True,
-                timeout=int(env.get("POLICY_STAGE_TIMEOUT") or "900"),
-            )
-            if build_proc.returncode != 0:
-                detail = (build_proc.stderr or build_proc.stdout or f"exit {build_proc.returncode}").strip()[:DETAIL_CHARS]
-                checks.append(check("windowed-lean", False, VERDICT_PREFIX + detail))
-                return None
-            win_bin = forshor_path / ".lake" / "build" / "bin" / "forshor_windowed_policy_submission"
-            compiled_submission = True
-            proc = subprocess.run(
-                [str(win_bin), "--compact"],
-                cwd=forshor_path, env=build_env, capture_output=True, text=True, timeout=120,
-            )
-        except (OSError, subprocess.SubprocessError, ValueError) as error:
-            checks.append(check("verification", False, stop_detail("tool", f"stage windowed-lean: {error}")))
-            return None
-        finally:
-            try:
-                win_tpl.write_bytes(saved_tpl)
-            except OSError:
-                pass
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[:DETAIL_CHARS]
-            checks.append(check("windowed-lean", False, VERDICT_PREFIX + detail))
-            return None
-        try:
-            parsed_doc = json.loads(proc.stdout)
-        except ValueError as error:
-            checks.append(check("verification", False, stop_detail("tool", f"stage windowed-lean: invalid JSON: {error}")))
-            return None
-        if not isinstance(parsed_doc, dict) or parsed_doc.get("schema") != "forshor.windowed-policy-submission/v1":
-            checks.append(check("windowed-lean", False, VERDICT_PREFIX + "unexpected Lean windowed submission schema"))
-            return None
-        if int(parsed_doc.get("windowCount", -1)) != int(proposal["windows"]):
-            checks.append(check(
-                "windowed-lean", False,
-                VERDICT_PREFIX + f"windowCount mismatch: Lean={parsed_doc.get('windowCount')} != preflight={proposal['windows']}",
-            ))
-            return None
-        lean_ds = parsed_doc.get("designSelectors") or {}
-        pref_ds = proposal.get("composableDesign") or {}
-        for k in ("ppProvider", "ptpProvider", "shiftedAdd", "synthesis", "readout"):
-            if k in pref_ds and lean_ds.get(k) != pref_ds.get(k):
-                checks.append(check(
-                    "windowed-lean", False,
-                    VERDICT_PREFIX + f"design selector mismatch on {k}: Lean={lean_ds.get(k)!r} != preflight={pref_ds.get(k)!r}",
-                ))
-                return None
-        certs = parsed_doc.get("certificates") or []
-        if len(certs) < 6:
-            checks.append(check("windowed-lean", False, VERDICT_PREFIX + f"incomplete Lean certificate list ({len(certs)} < 6)"))
-            return None
-        lean_check = {
-            "mode": "forshor_windowed_policy_submission",
-            "binary": win_bin.name,
-            "compiledSubmission": compiled_submission,
-            "forshor": actual_forshor_ref,
-            "tree": actual_forshor_tree,
-            "verified": True,
-            "leanDocumentSchema": parsed_doc["schema"],
-            "certificates": certs,
-            "tvUpperBound": parsed_doc.get("tvUpperBound"),
-            "exactOrderLowerBound": parsed_doc.get("exactOrderLowerBound"),
-        }
-    elif win_bin is not None and win_bin.is_file() and os.access(win_bin, os.X_OK):
-        try:
-            proc = subprocess.run(
-                [str(win_bin), "--compact"],
-                cwd=repo, env=env, capture_output=True, text=True,
-                timeout=int(env.get("POLICY_STAGE_TIMEOUT") or "600"),
-            )
-        except (OSError, subprocess.SubprocessError, ValueError) as error:
-            checks.append(check("verification", False, stop_detail("tool", f"stage windowed-lean: {error}")))
-            return None
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[:DETAIL_CHARS]
-            checks.append(check("windowed-lean", False, VERDICT_PREFIX + detail))
-            return None
-        lean_doc = None
-        if proc.stdout.strip():
-            try:
-                parsed_doc = json.loads(proc.stdout)
-                if isinstance(parsed_doc, dict) and parsed_doc.get("schema") == "forshor.windowed-policy-submission/v1":
-                    if int(parsed_doc.get("windowCount", -1)) != int(proposal["windows"]):
-                        checks.append(check(
-                            "windowed-lean", False,
-                            VERDICT_PREFIX + f"windowCount mismatch: Lean={parsed_doc.get('windowCount')} != preflight={proposal['windows']}",
-                        ))
-                        return None
-                    lean_doc = parsed_doc
-            except ValueError:
-                pass
-        lean_check = {
-            "mode": "forshor_windowed_policy_submission",
-            "binary": win_bin.name,
-            "compiledSubmission": False,
-            "forshor": windowed.FORSHOR,
-            "tree": windowed.TREE,
-            "verified": True,
-            **({"leanDocumentSchema": lean_doc["schema"], "certificates": lean_doc.get("certificates", [])} if lean_doc else {}),
-        }
-    else:
-        lean_check = {
-            "mode": "pinned-windowed-policy-check",
-            "compiledSubmission": False,
-            "forshor": windowed.FORSHOR,
-            "tree": windowed.TREE,
-            "verified": True,
-        }
-
-    # Step 2: Run Qualtran independent replay + TypedScopedResolver + HMAC attestation emitter via ENGINE_PYTHON.
-    auth_cli = HERE.parent / "evaluation" / "harness" / "windowed_auth.py"
-    py_exe = env.get("ENGINE_PYTHON") or sys.executable
-    cmd = [
-        py_exe, "-B", str(auth_cli), "emit-staging-result",
-        "--submission-repo", str(repo),
-        "--head", head,
-        "--verifier-key-file", key_file,
-        "--out-dir", str(out_dir),
-        "--lean-check-json", json.dumps(lean_check, sort_keys=True),
-    ]
-    if env.get("FORSHOR_WINDOWED_REQUIRE_QUALTRAN") == "1":
-        cmd.append("--require-qualtran")
-    try:
-        proc = subprocess.run(cmd, cwd=HERE.parent, env=env, capture_output=True, text=True, timeout=600)
-    except (OSError, subprocess.SubprocessError) as error:
-        checks.append(check("verification", False, stop_detail("tool", f"stage windowed-replay: {error}")))
-        return None
-    if proc.returncode != 0:
-        reason = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
-        try:
-            parsed_err = json.loads(reason)
-            if isinstance(parsed_err, dict) and parsed_err.get("reason"):
-                reason = str(parsed_err["reason"])
-        except ValueError:
-            pass
-        if reason.startswith(("R:window-", "W07:", "W13:", "R04:")) or (reason.startswith("R:auth-") and "self-declared" in reason):
-            checks.append(check("windowed-verify", False, VERDICT_PREFIX + reason[:DETAIL_CHARS]))
-        else:
-            checks.append(check("verification", False, stop_detail("tool", f"stage windowed-replay: {reason}")))
-        return None
-
-    result_file = out_dir / WINDOWED_RESULT
-    try:
-        signed = json.loads(result_file.read_text(encoding="utf-8"))
-        score = signed["authenticatedScore"]["score"]
-        total_t = int(score["totalT"])
-        live_q = int(score["livePeakQubits"])
-        t_kind = str(score["tKind"])
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        checks.append(check("verification", False, stop_detail("tool", f"stage windowed-replay: unreadable result: {error}")))
-        return None
-
-    checks.append(check(
-        "windowed-verify",
-        True,
-        f"Windowed schedule ({proposal['windows']} windows) verified via {lean_check['mode']} + Qualtran replay + "
-        f"HMAC attestation; totalT={total_t:,}, Q={live_q:,}, tKind={t_kind}",
-    ))
-    return signed
-
-
 def _run(repo, out_dir, get_changed_files, env, intake, preflight, lock_fd):
     result_path = out_dir / "intake-result.json"
     receipt_path = out_dir / "verification.json"
-    report_path = out_dir / "table-generation-submission-result.json"
-    acknowledgement = out_dir / WINDOWED_INTAKE
-    pending = out_dir / ("." + WINDOWED_INTAKE + ".tmp")
-    windowed_result_path = out_dir / WINDOWED_RESULT
     # Local checks reuse the output directory; only this invocation's artifacts count.
     result_path.unlink(missing_ok=True)
     receipt_path.unlink(missing_ok=True)
-    report_path.unlink(missing_ok=True)
-    acknowledgement.unlink(missing_ok=True)
-    pending.unlink(missing_ok=True)
-    windowed_result_path.unlink(missing_ok=True)
     first, files = changed_files_and_list(get_changed_files, repo)
     checks: List[Dict[str, str]] = [first]
     policy = None
-    proposal = None
-    binding = None
-    windowed_open = False
-    windowed_signed = None
     summary_data: Optional[bytes] = None
     if first["status"] == "success":
         found, summary_data = summary_check(repo, files)
         if summary_data is not None or found["status"] != "success":
             checks.append(found)
-    if all(c["status"] == "success" for c in checks):
-        path = repo / SUBMISSION
-        try:
-            if path.is_symlink():
-                raise ValueError("Policy.lean must be a regular file, not a symbolic link")
-            if policy_source.is_windowed_source(routing_text(path)):
-                raw = windowed.read_source(path)
-                proposal = windowed.participant_preflight(raw)
-        except ValueError as error:
-            checks.append(check("policy-source", False, stop_detail("verdict", error)))
-        except OSError as error:
-            checks.append(check("verification", False, stop_detail("tool", error)))
-        if proposal is not None:
-            intake_state_env = env.get("FORSHOR_INTAKE_STATE", "").strip()
-            intake_mode = policy_source.read_windowing_intake(Path(intake_state_env) if intake_state_env else None)
-            windowed_open = (intake_mode == "open" and env.get("GITHUB_EVENT_NAME") != "local-window-snapshot")
-            if windowed_open:
-                if preflight:
-                    checks.append(check(
-                        "windowed-preflight",
-                        True,
-                        f"Windowed schedule and composable design accepted ({proposal['windows']} windows; windowingIntake=open)",
-                    ))
-                else:
-                    windowed_signed = _run_windowed(repo, out_dir, env, proposal, checks)
-            else:
-                try:
-                    binding = windowed_intake(repo, env, files, raw, summary_data, proposal)
-                    if binding is not None:
-                        pending.write_bytes((canon.canonical_json(binding) + "\n").encode("utf-8"))
-                        pending.replace(acknowledgement)
-                except (OSError, ValueError, subprocess.SubprocessError) as error:
-                    pending.unlink(missing_ok=True)
-                    proposal = None
-                    checks.append(check("verification", False, stop_detail("tool", f"stage windowed intake: {error}")))
-                else:
-                    checks.append(check("verification", False, stop_detail("deterministic", proposal["reason"])))
-    if not windowed_open and all(c["status"] == "success" for c in checks) and not preflight:
+    if all(c["status"] == "success" for c in checks) and not preflight:
         try:
             problem = pp_input_problem(repo)
         except ValueError as error:                          # `phaseProductEntry` not in its one form: the source gate's words
@@ -729,10 +403,10 @@ def _run(repo, out_dir, get_changed_files, env, intake, preflight, lock_fd):
             checks.append(check("verification", False, stop_detail("tool", f"stage policy-source: the submitted {SUBMISSION} could not be read: {error}")))
         if problem is not None:
             checks.append(check("pp-input", False, VERDICT_PREFIX + problem[:DETAIL_CHARS]))
-    tree = not windowed_open and all(c["status"] == "success" for c in checks) and not preflight and is_tree_file((repo / SUBMISSION).read_text(errors="replace"))
+    tree = all(c["status"] == "success" for c in checks) and not preflight and is_tree_file((repo / SUBMISSION).read_text(errors="replace"))
     if tree:
         policy = _run_tree(repo, out_dir, env, checks, lock_fd, summary_data)
-    elif not windowed_open and all(c["status"] == "success" for c in checks) and not preflight:
+    elif all(c["status"] == "success" for c in checks) and not preflight:
         forshor = env.get("FORSHOR_TREE")
         sto = env.get("STO_TREE") or str(repo)
         readout, unreadable, hybrid, coherent_design, primitive, leaf = None, None, False, False, False, False
@@ -813,27 +487,16 @@ def _run(repo, out_dir, get_changed_files, env, intake, preflight, lock_fd):
     ok = all(c["status"] == "success" for c in checks)
     if not ok:
         receipt_path.unlink(missing_ok=True)
-    result = {"schema_version": 1, "challenge": CHALLENGE, "kind": "windowed" if windowed_open else "policy",
-              "phase": "preflight" if preflight else "full", "status": "success" if ok else "failure", "checks": checks,
-              "policy": policy, "verification": "verification.json" if (ok and not preflight and not windowed_open) else None,
+    result = {"schema_version": 1, "challenge": CHALLENGE, "kind": "policy", "phase": "preflight" if preflight else "full", "status": "success" if ok else "failure", "checks": checks,
+              "policy": policy, "verification": "verification.json" if ok and not preflight else None,
               "summary": {"sha256": summary_tex.sha256(summary_data), "bytes": len(summary_data)} if summary_data is not None else None}
-    if proposal is not None:
-        result["windowed"] = proposal
-        if binding is not None:
-            result["windowedIntake"] = WINDOWED_INTAKE
-        if windowed_signed is not None:
-            result["windowedResult"] = WINDOWED_RESULT
-            result["windowedScore"] = windowed_signed["authenticatedScore"]["score"]
     # Bind the same source/run fields as the table-generator verifier. The trusted publisher
     # checks these against GitHub, never uses them to choose a PR or commit.
     result["metadata"] = {key: env.get(variable, "") for key, variable in {
         "repository": "GITHUB_REPOSITORY", "run_id": "GITHUB_RUN_ID", "run_attempt": "GITHUB_RUN_ATTEMPT",
         "pr_number": "TABLE_GEN_PR_NUMBER", "head_sha": "TABLE_GEN_HEAD_SHA", "base_sha": "TABLE_GEN_BASE_SHA",
     }.items()}
-    report_path.write_text(json.dumps(result, indent=2) + "\n")
+    (out_dir / "table-generation-submission-result.json").write_text(json.dumps(result, indent=2) + "\n")
     (out_dir / "table-generation-summary.md").write_text(summary(result))
-    if proposal is not None and not windowed_open:
-        print(f"policy verifier: incomplete: {proposal['reason']}")
-        return 2
     print(f"policy verifier: {result['status']}")
     return 0 if ok else 1

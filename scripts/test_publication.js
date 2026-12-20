@@ -395,7 +395,7 @@ test('a verification made under older rules is refused, and a trusted marker rec
   assert.deepEqual(JSON.parse(written.get('publication-stale.json')), { schema: 'forshor.publication-stale/v1' });
 });
 
-// ---- a fingerprint main carries over (verification_identity.py CARRIED): a result already PUBLISHED under it (receipt, archive record) stays\n// published; a new verification under it is refused as stale
+// ---- a fingerprint main carries over (verification_identity.py CARRIED): its marker, receipt and evaluation key stay valid
 const { createHash } = require('node:crypto');
 const underFingerprint = fingerprint => ({ schema: 'forshor-verification/v1', headSha: HEAD, fingerprint,
   key: createHash('sha256').update(`forshor-verification/v1\n${HEAD}\n${fingerprint}`).digest('hex') });
@@ -430,26 +430,21 @@ function freshArchive(t, marker, { kind = 'table' } = {}) {
   return { writes, github, core: { summary, setOutput() {} } };
 }
 
-test('a new verification whose marker is under a carried fingerprint is not published: it ran on an earlier base', async t => {
-  for (const kind of ['table', 'policy']) {
-    const f = freshArchive(t, CARRIED, { kind });
-    const policyPublication = require('./ci/policy_publication.js');
-    const prepare = t.mock.method(policyPublication, 'prepare', async () => {});
-    await assert.rejects(publication.archive({ github: f.github, context, core: f.core, identitiesOf: carrying }),
-      /Verification configuration changed on main since this verification started; open a new submission pull request from the current main/);
-    assert.deepEqual(JSON.parse(f.writes.get('publication-stale.json')), { schema: 'forshor.publication-stale/v1' });
-    assert.equal(prepare.mock.callCount(), 0, `${kind}: nothing is prepared for publication`);
-    assert.ok(!f.writes.has('artifacts/verification-receipt.json'));
-    t.mock.restoreAll();
-  }
-});
-
-test('a new verification under main\'s own identity is published while main carries an earlier fingerprint', async t => {
-  const f = freshArchive(t, publication.verificationIdentity(HEAD));
+test('a verification whose marker is under a carried fingerprint is archived under the identity it ran under', async t => {
+  const f = freshArchive(t, CARRIED);
   await publication.archive({ github: f.github, context, core: f.core, identitiesOf: carrying });
   const receipt = JSON.parse(f.writes.get('artifacts/verification-receipt.json'));
-  assert.equal(receipt.fingerprint, publication.verificationIdentity(HEAD).fingerprint);
+  assert.deepEqual({ schema: receipt.schema, key: receipt.key, headSha: receipt.headSha, fingerprint: receipt.fingerprint }, CARRIED);
+  assert.equal(JSON.parse(f.writes.get('evaluation-metadata.json')).evaluationKey, publication.evaluationKey(CARRIED));
   assert.ok(!f.writes.has('publication-stale.json'));
+});
+
+test('a policy verification under a carried fingerprint is prepared with that identity', async t => {
+  const f = freshArchive(t, CARRIED, { kind: 'policy' });
+  const policyPublication = require('./ci/policy_publication.js');
+  const prepare = t.mock.method(policyPublication, 'prepare', async () => {});
+  await publication.archive({ github: f.github, context, core: f.core, identitiesOf: carrying });
+  assert.deepEqual(prepare.mock.calls[0].arguments[0].identity, CARRIED);
 });
 
 test('a marker under any other fingerprint, or a carried one when main carries nothing, is still refused as stale', async t => {
@@ -488,13 +483,13 @@ test('a receipt archived under a carried fingerprint is reused, keyed as it was 
   assert.equal(asked[0], `results/evaluations/${publication.verificationIdentity(HEAD).key}.json`, 'main\'s own identity is asked for first');
 });
 
-for (const mode of ['PhaseProduct', 'PhaseTripleProduct']) test(`an archived ${mode} verification stamped under a carried fingerprint is found by inspect and recovered by archive, without verifying again`, async t => {
+test('an archived policy verification stamped under a carried fingerprint is found by inspect and recovered by archive', async t => {
   const policyPublication = require('./ci/policy_publication.js');
   const receipt = { ...CARRIED, runId: '123', runAttempt: 1, pullRequest: 1 };
   const base = `results/policy-submissions/${HEAD}`;
   const files = { 'leaderboard/policy-submissions.json': { schema: 'forshor.policy-archive/v1', policies: [{ policy_id: HEAD, path: base,
     source: { repository: 'zapatacomputing/forshor-submissions', run_id: '123', pr_number: 1 } }] },
-    [`${base}/verification.json`]: { schema: 'forshor.policy-verification/v1', mode, board: mode === 'PhaseProduct' ? 'pp' : 'ptp', ciVerification: receipt } };
+    [`${base}/verification.json`]: { schema: 'forshor.policy-verification/v1', ciVerification: receipt } };
   const event = { id: 123, run_attempt: 1, event: 'pull_request', conclusion: 'success',
     path: '.github/workflows/table-generation-submission.yml', head_sha: HEAD };
   const github = { paginate: async (method, params) => method(params), rest: {
@@ -524,134 +519,3 @@ for (const mode of ['PhaseProduct', 'PhaseTripleProduct']) test(`an archived ${m
   assert.deepEqual(identity, CARRIED);
   assert.deepEqual(recovered.receipt, receipt);
 });
-
-// ---- Windowed order-finding submissions (Wave 2: verified PRs + artifacts, zero GCS writes yet) ----
-function validWindowedResult(overrides = {}) {
-  return {
-    schema: 'forshor.windowed-submission-result/v1',
-    status: 'verified',
-    engineEpoch: 'ab1f8887b1b50e56',
-    subject: {
-      snapshot: HEAD,
-      scheduleDigest: '1'.repeat(64),
-      sourceSha256: '2'.repeat(64),
-    },
-    composableDesign: {
-      ppProvider: 'shaved-pp',
-      ptpProvider: 'ptp21',
-      shiftedAdd: true,
-      synthesis: 'mixed_fallback',
-      readout: 'semiclassical',
-    },
-    leanCheck: {
-      mode: 'forshor_windowed_policy_submission',
-      compiledSubmission: true,
-      verified: true,
-      forshor: 'c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04',
-    },
-    pricingBreakdown: {
-      totalT: 7945488060,
-      livePeakQubits: 887083,
-      tKind: 'expected',
-    },
-    authenticatedScore: {
-      schema: 'forshor.authenticated-window-score/v1',
-      status: 'authenticated-score',
-      recoveryVerified: true,
-      score: {
-        totalT: 7945488060,
-        livePeakQubits: 887083,
-        tKind: 'expected',
-        windows: 157,
-      },
-    },
-    unrankedSourceModelReference: {
-      T: 7949344108,
-      ranked: false,
-      conflatedWithParticipantScore: false,
-    },
-    verifierSeal: '3'.repeat(64),
-    ...overrides,
-  };
-}
-
-test('kind === windowed validates windowed-submission-result.json, sets kind=windowed, writes summary, and never falls through to table', async t => {
-  const identity = publication.verificationIdentity(HEAD);
-  const writes = new Map(), outputs = {}, original = fs.readFileSync;
-  const windowedDoc = validWindowedResult();
-  t.mock.method(fs, 'existsSync', () => false);
-  t.mock.method(fs, 'readFileSync', (name, ...args) => {
-    if (name === 'publication-source.json') return JSON.stringify({ run: { id: 123 }, pr: { headSha: HEAD, number: 1 } });
-    if (name === 'artifacts/verification-identity.json') return JSON.stringify(identity);
-    if (name === 'artifacts/table-generation-submission-result.json') return JSON.stringify({
-      phase: 'full', status: 'success', kind: 'windowed',
-      metadata: { head_sha: HEAD, run_id: '123', repository: 'zapatacomputing/forshor-submissions', pr_number: '1', run_attempt: '2' },
-    });
-    if (name === 'artifacts/windowed-submission-result.json') return JSON.stringify(windowedDoc);
-    return original(name, ...args);
-  });
-  t.mock.method(fs, 'writeFileSync', (name, content) => writes.set(name, content));
-  const persist = t.mock.method(reporting, 'persistBenchmarkResults', async () => { throw new Error('must not persist table results'); });
-  process.env.SOURCE_RUN_ATTEMPT = '2';
-  t.after(() => { delete process.env.SOURCE_RUN_ATTEMPT; });
-  const github = { rest: { repos: { getContent: async () => { throw Object.assign(new Error('Not Found'), { status: 404 }); } } } };
-  const summary = { addHeading() { return this; }, addLink() { return this; }, addRaw() { return this; }, async write() {} };
-  await publication.archive({ github, context, core: { summary, setOutput(k, v) { outputs[k] = v; } }, identitiesOf: () => [identity] });
-  assert.equal(outputs.kind, 'windowed');
-  assert.equal(persist.mock.callCount(), 0);
-  assert.ok(!writes.has('evaluation-metadata.json'), 'windowed must not write table evaluation-metadata.json');
-  assert.ok(!writes.has('artifacts/verification-receipt.json'), 'windowed must not write table receipt');
-  const sum = JSON.parse(writes.get('windowed-publication-summary.json'));
-  assert.equal(sum.schema, 'forshor.windowed-publication-summary/v1');
-  assert.equal(sum.kind, 'windowed');
-  assert.equal(sum.headSha, HEAD);
-  assert.equal(sum.pullRequest, 1);
-  assert.equal(sum.runId, '123');
-  assert.equal(sum.runAttempt, 2);
-  assert.equal(sum.totalT, 7945488060);
-  assert.equal(sum.livePeakQubits, 887083);
-  assert.equal(sum.tKind, 'expected');
-  assert.equal(sum.leanCheck.compiledSubmission, true);
-  assert.equal(sum.recoveryVerified, true);
-  assert.equal(sum.gcsPublished, false);
-  assert.equal(sum.leaderboardPolicy, 'unified-order-finding');
-});
-
-for (const [label, mutator, pattern] of [
-  ['wrong schema', d => ({ ...d, schema: 'other/v1' }), /schema/],
-  ['unverified status', d => ({ ...d, status: 'pending' }), /not verified/],
-  ['unverified recovery', d => ({ ...d, authenticatedScore: { ...d.authenticatedScore, recoveryVerified: false } }), /recovery/],
-  ['snapshot mismatch', d => ({ ...d, subject: { ...d.subject, snapshot: 'b'.repeat(40) } }), /subject does not match/],
-  ['price mismatch', d => ({ ...d, pricingBreakdown: { ...d.pricingBreakdown, totalT: 1 } }), /disagrees/],
-  ['conflated reference', d => ({ ...d, unrankedSourceModelReference: { ...d.unrankedSourceModelReference, ranked: true } }), /reference/],
-  ['hostile selector', d => ({ ...d, composableDesign: { ...d.composableDesign, ppProvider: '@victim' } }), /composableDesign/],
-]) {
-  test(`kind === windowed rejects forged or incomplete artifact: ${label}`, async t => {
-    const identity = publication.verificationIdentity(HEAD);
-    const writes = new Map(), outputs = {}, original = fs.readFileSync;
-    const badDoc = mutator(validWindowedResult());
-    t.mock.method(fs, 'existsSync', () => false);
-    t.mock.method(fs, 'readFileSync', (name, ...args) => {
-      if (name === 'publication-source.json') return JSON.stringify({ run: { id: 123 }, pr: { headSha: HEAD, number: 1 } });
-      if (name === 'artifacts/verification-identity.json') return JSON.stringify(identity);
-      if (name === 'artifacts/table-generation-submission-result.json') return JSON.stringify({
-        phase: 'full', status: 'success', kind: 'windowed',
-        metadata: { head_sha: HEAD, run_id: '123', repository: 'zapatacomputing/forshor-submissions', pr_number: '1', run_attempt: '1' },
-      });
-      if (name === 'artifacts/windowed-submission-result.json') return JSON.stringify(badDoc);
-      return original(name, ...args);
-    });
-    t.mock.method(fs, 'writeFileSync', (name, content) => writes.set(name, content));
-    process.env.SOURCE_RUN_ATTEMPT = '1';
-    t.after(() => { delete process.env.SOURCE_RUN_ATTEMPT; });
-    const github = { rest: { repos: { getContent: async () => { throw Object.assign(new Error('Not Found'), { status: 404 }); } } } };
-    const summary = { addHeading() { return this; }, addLink() { return this; }, addRaw() { return this; }, async write() {} };
-    await assert.rejects(
-      publication.archive({ github, context, core: { summary, setOutput(k, v) { outputs[k] = v; } }, identitiesOf: () => [identity] }),
-      pattern,
-    );
-    assert.equal(outputs.kind, undefined);
-    assert.ok(!writes.has('windowed-publication-summary.json'));
-    assert.ok(!writes.has('evaluation-metadata.json'));
-  });
-}

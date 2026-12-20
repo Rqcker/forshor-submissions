@@ -346,24 +346,6 @@ test('readIntakeState accepts the shipped intake-state.json and fails closed on 
   }
 });
 
-test('a paused Track 1 intake with windowing closed is valid, and admit refuses it as intake_paused', async () => {
-  const pausedClosed = { state: 'paused', reason: 'Scheduled maintenance.', updatedAt: null, windowingIntake: 'closed' };
-  assert.deepEqual(intakeStateOf(pausedClosed), pausedClosed);
-  assert.deepEqual(intakeStateOf({ ...pausedClosed, windowingIntake: 'open' }), { ...pausedClosed, windowingIntake: 'open' });
-  assert.throws(() => intakeStateOf({ ...pausedClosed, windowingIntake: 'paused' }), /Invalid submission intake state/);
-  const shipped = readIntakeState('scripts/ci/intake-state.json');
-  assert.ok(['open', 'paused'].includes(shipped.state));
-  assert.equal(shipped.windowingIntake, 'closed');
-  const r = rig();
-  let historyCalls = 0;
-  r.github.rest.actions.listWorkflowRuns = async () => { historyCalls++; return { data: { total_count: 0, workflow_runs: [] } }; };
-  const result = await r.call(LIMITS, pausedClosed);
-  assert.equal(result.allowed, false);
-  assert.equal(result.code, 'intake_paused');
-  assert.equal(historyCalls, 0);
-  assert.match(r.failed[0], /^\[admission:intake_paused\] Hosted submission intake is paused: Scheduled maintenance\./);
-});
-
 test('admit refuses paused or closed intake with its own code, consumes zero quota and fails closed when intake is omitted', async () => {
   for (const [intake, expectedCode] of [[PAUSED, 'intake_paused'], [CLOSED, 'intake_closed']]) {
     const r = rig();
@@ -419,70 +401,4 @@ test('both trusted workflows sparse-checkout intake-state.json from main, and in
   }
   const inputs = JSON.parse(execFileSync('python3', ['scripts/ci/verification_identity.py', '--inputs'], { encoding: 'utf8' }));
   assert.ok(!inputs.some((i) => 'scripts/ci/intake-state.json' === i || 'scripts/ci/intake-state.json'.startsWith(`${i}/`)));
-});
-
-// ---- a pull request is verified by its base's verifier: a base whose verification inputs differ from main's is refused before any work
-const admission = require('./ci/submission_admission.js');
-const MAIN = 'b'.repeat(40), OLD_BASE = 'c'.repeat(40);
-/** A fake git object store: commits -> {path: blob sha} (directories are derived), served through the trees API. */
-function treeStore(commits) {
-  const trees = new Map(), roots = {};
-  const dirOf = (files, prefix) => {
-    const children = new Map();
-    for (const [p, blob] of Object.entries(files)) {
-      if (!p.startsWith(prefix)) continue;
-      const [head, ...rest] = p.slice(prefix.length).split('/');
-      if (rest.length) children.set(head, { type: 'tree' }); else children.set(head, { type: 'blob', mode: '100644', sha: blob });
-    }
-    const entries = [...children].map(([name, e]) => e.type === 'tree'
-      ? { path: name, type: 'tree', mode: '040000', sha: dirOf(files, `${prefix}${name}/`) } : { path: name, ...e });
-    const sha = createHash('sha1').update(JSON.stringify(entries)).digest('hex');
-    trees.set(sha, entries);
-    return sha;
-  };
-  for (const [commit, files] of Object.entries(commits)) roots[commit] = dirOf(files, '');
-  const calls = [];
-  const github = { rest: {
-    repos: { getBranch: async () => ({ data: { commit: { sha: MAIN } } }) },
-    git: {
-      getCommit: async ({ commit_sha }) => { calls.push(commit_sha); return { data: { tree: { sha: roots[commit_sha] } } }; },
-      getTree: async ({ tree_sha }) => ({ data: { tree: trees.get(tree_sha) } }),
-    },
-  } };
-  return { github, calls };
-}
-const { createHash } = require('node:crypto');
-const REPO = { owner: 'zapatacomputing', repo: 'forshor-submissions' };
-const files = (over = {}) => ({ 'README.md': 'r1', 'scripts/ci/policy_source.py': 'p1', 'evaluation/export_v2/readout_overlay.py': 'o1',
-  'evaluation/policy-trees.json': 't1', 'TableGeneration/Submission/Policy.lean': 'l1', ...over });
-
-test('the admission copy of the verification inputs is exactly verification_identity.py INPUTS', () => {
-  const inputs = JSON.parse(execFileSync('python3', ['scripts/ci/verification_identity.py', '--inputs'], { encoding: 'utf8' }));
-  assert.deepEqual(admission.VERIFICATION_INPUTS, inputs);
-});
-
-test('a base whose verification inputs differ from main is refused with the update-your-branch message; equal inputs pass', async () => {
-  const stale = treeStore({ [MAIN]: files({ 'evaluation/policy-trees.json': 't2' }), [OLD_BASE]: files() });
-  await rejectsWith(admission.requireCurrentBase(stale.github, REPO, OLD_BASE),
-    /^\[admission:stale\] This pull request is based on an earlier main whose verification rules have since changed\. Update your branch to the current main/);
-  const docsOnly = treeStore({ [MAIN]: files({ 'README.md': 'r2' }), [OLD_BASE]: files() });
-  await admission.requireCurrentBase(docsOnly.github, REPO, OLD_BASE);
-  const current = treeStore({ [MAIN]: files() });
-  await admission.requireCurrentBase(current.github, REPO, MAIN);
-  assert.deepEqual(current.calls, [], 'a pull request on the current main costs one call');
-  const lean = treeStore({ [MAIN]: files({ 'TableGeneration/Submission/Policy.lean': 'l2' }), [OLD_BASE]: files() });
-  await rejectsWith(admission.requireCurrentBase(lean.github, REPO, OLD_BASE), /\[admission:stale\]/);
-});
-
-test('wait refuses a stale base before any admission polling, and an API failure there is an api_error, not a verdict', async () => {
-  const stale = treeStore({ [MAIN]: files({ 'scripts/ci/policy_source.py': 'p2' }), [OLD_BASE]: files() });
-  let polled = false;
-  stale.github.rest.actions = { getWorkflow: async () => { polled = true; throw new Error('must not poll'); } };
-  const context = { repo: REPO, payload: { repository: { id: REPOSITORY_ID }, pull_request: { base: { sha: OLD_BASE } } }, eventName: 'pull_request', runId: 10 };
-  const core = { summary: { addHeading() { return this; }, addRaw() { return this; }, async write() {} }, notice() {} };
-  await rejectsWith(wait({ github: stale.github, context, core, attempt: 1, intake: OPEN, tries: 1, sleep: async () => {} }), /^\[admission:stale\]/);
-  assert.equal(polled, false);
-  const broken = treeStore({ [MAIN]: files() });
-  broken.github.rest.repos.getBranch = async () => { throw new Error('boom'); };
-  await rejectsWith(wait({ github: broken.github, context, core, attempt: 1, intake: OPEN, tries: 1, sleep: async () => {} }), /^\[admission:api_error\]/);
 });

@@ -27,21 +27,7 @@ python starter.py template my_policy.json --ancilla-free --out Policy.lean
 
 Check that `Policy.lean` imports `ForShor.ShorVerification.Framework.OverflowMode` and declares `def submittedOverflow : Shor.OverflowMode := .shave` inside the correct namespace, without a separate `slicedAdd` declaration. The included `templates/ancilla-free-phase-product.Policy.lean` and `templates/ancilla-free-phase-triple-product.Policy.lean` show the two forms. At 2,048 bits and δ = 0.01, distinguish the plain two-register count of 4,096 from the three-register upper bound of 6,144. The strict convention adds one qubit. The full run still needs other registers.
 
-Report the local price as an estimate. Check current availability before submitting. If the verifier reports `R:shave-pending`, do not present it as accepted or silently change the construction. The diamond in the full-run chart is the fixed, unranked windowed reference (`references/windowed-reference.json`), never conflated with participant Qualtran scores.
-
-### Windowed Order Finding and Composable Design
-
-A windowed order-finding submission is declared in `TableGeneration/Submission/Policy.lean` inside `namespace WindowedSubmission ... end WindowedSubmission`:
-
-- `def submittedWindows : List (Nat × Nat) := [...]` lists ordered `(repetitions, width)` runs covering all `4096` exponent bits with `9 ≤ width ≤ 27` and `152..158` total windows (`TV ≤ 0.005` and exact-order recovery lower bound `≥ 0.0086`, e.g. `25-first 157`: `[(1, 25), (15, 27), (141, 26)]`). Changing run order changes the schedule digest.
-- Optional composable design selectors (omit any selector at its default so pure `submittedWindows`-only files stay minimal):
-  - `def submittedPPProvider : String := "..."` — `"native-u2-2106x2049"` *(default)*, `"shaved-pp"`, or `"shaved-tree-pp"`. Must cover `U2: 2106 × 2049`; `2048`-only providers are rejected with `R:window-width`.
-  - `def submittedPTPProvider : String := "..."` — `"native-u1u5-2049x2048x2106"` *(default)*, `"ptp21"`, or `"p01-roster"`. Must cover `U1: 2048 × 2048 × 2106` and `U5: 2049 × 2048 × 2106` (`+33` catalyst qubits).
-  - `def submittedShiftedAdd : Bool := true` — optional shifted-add optimization at width `2106` *(default `false`)*.
-  - `def submittedSynthesis : String := "..."` — `"ross_selinger"` *(default, `tKind: exact`)*, `"fallback"` *(`tKind: expected`, `+1` measured ancilla)*, or `"mixed_fallback"` *(`tKind: expected`, `+1` measured ancilla; assumes a fresh independent random draw per rotation)*.
-  - `def submittedReadout : String := "..."` — `"semiclassical"` *(default)* or `"coherent"` *(`+4,069` logical qubits)*.
-- Verified windowed order-finding submissions share the **same Order Finding leaderboard and Frontier plots** as standard ForShor order-finding runs (never a separate board); live leaderboard publication turns on in the follow-up release. Never conflate the unranked `7,949,344,108` T-gate source-model reference with a participant Qualtran score.
-- In a complete `forshor-submissions` checkout with window support, inspect locally with `./forshor windowed-check --composable-price`, `./forshor check`, `./forshor submit --local`, `./forshor report --local --forshor PATH`, or open the JSON (including signed CI `windowed-submission-result.json` artifacts) in the site's window schedule builder (`/#window-schedule`).
+Report the local price as an estimate. Check current availability before submitting. If the verifier reports `R:shave-pending`, do not present it as accepted or silently change the construction. The diamond in the full-run chart is the fixed, unranked windowed reference (`references/windowed-reference.json`), not an available circuit choice.
 
 Once installed, run `starter.py` commands offline without a login from the unpacked pack
 (`starter.py`, `engine/`, `templates/`, `examples/`, `harness/`, `SUBMISSION_FORMAT.md`). In contrast, `./forshor check` and

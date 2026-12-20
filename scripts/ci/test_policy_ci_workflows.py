@@ -110,11 +110,9 @@ class StoSkipTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"--skip-sto", build)), 1)
         self.assertIn('if [ "$POLICY_BUILD_STO" = false ]; then', build)
 
-    def test_the_submission_workflow_skips_sto_only_for_tree_and_windowed_routes(self):
+    def test_the_submission_workflow_skips_sto_only_for_the_tree_route(self):
         step = SUBMISSION.split("name: Prepare policy Lean checkers")[1].split("      # Restore the build cache")[0]
-        self.assertIn("if: steps.format.outputs.kind == 'policy' || steps.format.outputs.kind == 'windowed'", step)
-        self.assertIn("build-sto: ${{ steps.format.outputs.route != 'tree' && steps.format.outputs.route != 'windowed' }}", step)
-        self.assertNotIn("forshor-ssh-key", step)
+        self.assertIn("build-sto: ${{ steps.format.outputs.route != 'tree' }}", step)
         for warm in (WARM, BACKUP):
             self.assertNotIn("build-sto", warm)
 
@@ -138,7 +136,6 @@ class StoSkipTests(unittest.TestCase):
         self.assertEqual(self._route(b"import X\nnamespace TreePolicySubmission\ndef policy := 1\nend TreePolicySubmission\n"), {"kind": "policy", "route": "tree"})
         self.assertEqual(self._route(b"namespace PolicySubmission\nend PolicySubmission\n"), {"kind": "policy", "route": "band"})
         self.assertEqual(self._route(b"namespace PTPPolicySubmission\nend PTPPolicySubmission\n"), {"kind": "policy", "route": "band"})
-        self.assertEqual(self._route(b"namespace WindowedSubmission\nend WindowedSubmission\n", {"kind": "windowed"}), {"kind": "windowed", "route": "windowed"})
         # a mention in a comment or string is not a namespace declaration (the verifier's own rule)
         self.assertEqual(self._route(b"-- namespace TreePolicySubmission\n")["route"], "band")
         # nor is a line of a block comment that begins with it, and a declaration after a block comment on its line is one

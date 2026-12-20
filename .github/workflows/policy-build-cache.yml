@@ -51,7 +51,6 @@ jobs:
           if [ "$threads" -gt $(( mem_gib / 4 )) ]; then threads=$(( mem_gib / 4 )); fi
           if [ "$threads" -lt 1 ]; then threads=1; fi
           echo "POLICY_BOOTSTRAP_THREADS=${THREADS_OVERRIDE:-$threads}" >> "$GITHUB_ENV"
-          echo "POLICY_SERIALIZE_HEAVY=1" >> "$GITHUB_ENV"
           echo "Bootstrap threads: ${THREADS_OVERRIDE:-$threads} (nproc $(nproc), ${mem_gib} GiB)"
       - uses: ./verifier/.github/actions/policy-lean-environment
         with:
