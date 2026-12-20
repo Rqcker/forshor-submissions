@@ -128,6 +128,39 @@ GitHub, including archived/reused verification. This operational guard is
 always applied around the mathematical proof cache; it does not change the
 Lean theorems, estimator/model pins, epoch, or the archived proof identity.
 
+## Windowed order-finding submissions
+
+Windowed order-finding submissions (`WindowedSubmission`) are gated by `windowingIntake` in
+`scripts/ci/intake-state.json` (initially `closed` while caches warm). Windowed order-finding
+submissions compete in the same unified order-finding leaderboard and same plots as standard
+ForShor order-finding submissions (never a separate board).
+
+When `windowingIntake` is `closed`, both verifier phases stop before setup, compilation or pricing. The trusted
+base checks the changed paths and optional summary, then screens the exact policy bytes with
+`participant_preflight`. An eligible proposal stops deterministically (exit 2, `status: failure`,
+`policy` and `verification` null). The PR job therefore stops at preflight:
+no acknowledgment, green check, verified recovery, verification receipt, ranking or publication.
+
+When `windowingIntake` is `open`, the verifier builds `WindowedPolicySubmission` and
+`forshor_windowed_policy_submission` against the pinned ForShor checkout, cross-checks the
+compiled Lean document against preflight and composable design selectors, runs independent Qualtran
+replay and HMAC attestation, and emits `artifacts/windowed-submission-result.json` (`kind: windowed`).
+The publisher validates the verified artifact and posts the verified PR check and comment without
+writing to GCS until the follow-up PR enables GCS publication into the unified order-finding leaderboard.
+
+`table-generation-submission-result.json` keeps the diagnostic screen in `windowed`. Only a disposable
+local CLI snapshot can also produce `windowed-intake.json` for local replay. It is canonical UTF-8
+JSON plus LF: `schema: forshor.windowed-intake/v1`, `headSha`, `baseSha`, `verifierFingerprint`
+(the base's verification input fingerprint), `summarySha256` (null if absent) and `windowed`.
+The two SHAs must match the actual checkouts, the diff must include the policy, and the checked
+files must match the submitted Git blobs. `windowed.sourceSha256` hashes the original bytes,
+including line endings; `windowed.scheduleDigest` identifies the ordered expanded schedule.
+Run and attempt are in the result's `metadata`, outside the reproducible acknowledgment.
+
+Malformed or ineligible proposals are rejected. Git or binding failures are tool stops. Neither
+produces an acknowledgment. A local check without a base diff can report `windowed` alone.
+Treat all PR artifacts as untrusted diagnostics. An offline snapshot never authorizes a hosted action.
+
 ## Order-finding submissions and their PhaseProduct entry
 
 A new order-finding submission (a file with an order-finding design: the semiclassical readout, the HRS-PP-hybrid

@@ -1,10 +1,14 @@
 {
  "facts": {
-  "currentPin": "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2",
-  "currentRule": "88ee5a27a7b4cdcdf2456770453d9c8e45024b57003b61cf173634d00b26b2ab",
-  "ledgerSha256": "8e2c6782187bf66a268cc10fc46d765d4fbba8b234aa72797821ca7b4849ff8e",
-  "ledgerSize": 74,
+  "currentPin": "6230a6a4981a3395f9d195edd571e5e3b91863c9",
+  "currentRule": "ef3fcdf1f0f6b5ea5887527de840ee4444e0bdc9a127f9f8e85eefc9669b514e",
+  "ledgerSha256": "ea19f22510f969d6745356e6f5054884a5cd137c950c3f5ef8b3696efb480f06",
+  "ledgerSize": 75,
   "recordedPairs": [
+   [
+    "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2",
+    "88ee5a27a7b4cdcdf2456770453d9c8e45024b57003b61cf173634d00b26b2ab"
+   ],
    [
     "3a2b878c7e6194e182e10ad9bc06dec90e027a06",
     "892db5df3fba435e93509499862f804dc95d65faaa21aace116775f735f70903"
@@ -34,11 +38,11 @@
     "d766cdf7856f12caf763ae49bf12929bd11a260ca7b105cb3636fc766694e512"
    ]
   ],
-  "recordedSnapshot": "a2d62f388d282ea2e7f0213745d0da57b4c642bb"
+  "recordedSnapshot": "5d48a396a5dfc07dae0ef6b1ac73699f9f6b1dad"
  },
  "probe": {
-  "inLedger": 76,
-  "measuredEvidenceObjects": 83,
+  "inLedger": 77,
+  "measuredEvidenceObjects": 84,
   "missing": [
    "29662f5325a21a90d3a7cb468fb6d5b903f4dbde",
    "4e47de24e90bdf4d14b9e101e35f7a10c3ed5236",
@@ -52,6 +56,10 @@
    "154e4cb/cfd6b788": [
     0,
     6
+   ],
+   "183ae1c/88ee5a27": [
+    1,
+    0
    ],
    "3a2b878/892db5df": [
     21,

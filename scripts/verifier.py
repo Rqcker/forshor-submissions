@@ -1677,6 +1677,7 @@ def main() -> int:
     import policy_verifier
     if policy_verifier.applies(repo):
         return policy_verifier.run(repo, out_dir, get_changed_files=get_changed_files, preflight=args.preflight_only)
+    (out_dir / policy_verifier.WINDOWED_INTAKE).unlink(missing_ok=True)
     # The preflight runs no subprocesses, so it needs no budget.
     if not args.preflight_only:
         start_deadline()

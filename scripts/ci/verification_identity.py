@@ -24,11 +24,12 @@ INPUTS = ["TableGeneration", "TableGeneration.lean", "scripts/verifier.py",
           "scripts/memcap.py", "scripts/tree_copy.py", "scripts/PTPPolicyReport.lean", "scripts/BandedPolicyReport.lean",
           "scripts/policy_json_to_lean.py", "scripts/ptp_policy_json_to_lean.py", "scripts/ci/policy_source.py",
           "evaluation/policy-trees.json", "evaluation/intake_v2.py", "evaluation/starter/pack/harness/policy_options.py",
-          "evaluation/export_v2", "evaluation/export_v2/data/synthesis", "evaluation/engine", "evaluation/tree_route"]
-# Fingerprints of INPUTS whose verifications main still accepts: main's fingerprint -> earlier fingerprints. An entry
-# is added only by a change to the inputs shown not to alter any verdict the earlier inputs gave, so a head verified
-# under them keeps its verification (its marker, receipt and ciVerification stamp). It applies only while main's
-# fingerprint is exactly the key: the next change to any input ends it, and that change re-verifies as before.
+          "evaluation/harness", "evaluation/export_v2", "evaluation/export_v2/data/synthesis", "evaluation/engine", "evaluation/tree_route"]
+# Fingerprints of INPUTS whose PUBLISHED results main still accepts: main's fingerprint -> earlier fingerprints. A result
+# published under them keeps its publication (its receipt, archive record and ciVerification stamp) and is not verified
+# again. A new verification is never carried: its marker must be main's own identity (publication.js `archive`), and a
+# pull request whose base differs from main in INPUTS is refused before any work (submission_admission.js
+# `requireCurrentBase`). It applies only while main's fingerprint is exactly the key: the next change to any input ends it.
 # This file is not an input, so writing the table does not move the fingerprint it names: the key is the fingerprint of
 # the change's own tree and the values the fingerprints main had since the last change it did not carry (its merge
 # base first), and both are recomputed whenever the change is
@@ -37,15 +38,15 @@ INPUTS = ["TableGeneration", "TableGeneration.lean", "scripts/verifier.py",
 # verification (restart_submission.js) still compares the run's base with main on INPUTS: a failed run was never
 # verified, so there is nothing to carry, and a maintainer can allow a stale base there.
 CARRIED = {
-    # A tree record's verifier artifact carries no `login` (the trusted publish step binds the PR author to it), and the
-    # receipt-origin comparison named that as a difference, so every tree publication that carries a readout
-    # qualification was refused at stage origin. The change only stops treating that one key as a difference for a tree
-    # record; it adds no verdict and removes none, so a head verified under the earlier inputs keeps its verification.
-    # The fingerprint before it was carried by the change before (an order-finding design takes a PhaseProduct-board
-    # entry), so it stays carried: a head verified under either keeps its verification.
-    "2f565cd4817fdb18f58ce729ced82b4078aafdef36c67fb97e935f11eb2cc74d":
-        ("bce7e3cc798aad663c870c1d6b8dce450b61135fc3d22de03234903b444f4dc5",
-         "795009f05b1bbe3d6d09b46c523bcf8e60e4ac6109ff0d62fc2e80120629ffb1"),
+    # The operational ForShor pin moves (`evaluation/policy-trees.json` `forshor.ref`, 183ae1c -> its fast-forward
+    # 6230a6a) and the windowed order-finding route is added behind its own intake. The ForShor range adds one
+    # PhaseTripleProduct template obligation, `PTPPolicySubmission.grow_shift_check` (every shifted adder on the exact grow
+    # ladder keeps at least three wires): it holds by construction at `.shave`, and ForShor proves it at every width for the
+    # reference policy and the six policies of `Submission/Policies/Board` (`Shor.PTP.Witness.*_fit`). The theorems the shave
+    # boards cite are unchanged. A result published under main's fingerprint before this change stays published;
+    # a new verification, on any base, runs under the rules of this change.
+    "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced":
+        ("098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",),
 }
 
 

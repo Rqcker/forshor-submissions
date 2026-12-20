@@ -41,10 +41,11 @@ def load_archived(head12):
     return v, engine.load().tables.Policy.from_json(intake_v2.normalise(v["policy"]))
 
 
-def test_the_seven_recorded_pairs_exclude_the_operational_pin():
+def test_the_eight_recorded_pairs_exclude_the_operational_pin():
     # Fails if a pair is added or dropped without this literal (the 3ed5646 pair is covered in test_readout_pins_3e.py, the 99f671f pair in test_readout_pins_99.py).
     previous = ("ef6ae76d97062a3e91202e2aa4d1173ac68892d0", "d766cdf7856f12caf763ae49bf12929bd11a260ca7b105cb3636fc766694e512")
-    assert set(readout_pins.RECORDED_READOUT_PAIRS) == {OLD, CA, THREE, NINETY, SIXTWO, B5F, previous}
+    before_windowed = ("183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2", "88ee5a27a7b4cdcdf2456770453d9c8e45024b57003b61cf173634d00b26b2ab")
+    assert set(readout_pins.RECORDED_READOUT_PAIRS) == {OLD, CA, THREE, NINETY, SIXTWO, B5F, previous, before_windowed}
     assert readout_pins.current_pair() not in readout_pins.RECORDED_READOUT_PAIRS
 
 #: head -> (pull number used offline, canonical sha256 of `request["priced"]` as the publisher at forshor-submissions

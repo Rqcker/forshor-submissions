@@ -166,6 +166,21 @@ else:
                 bad.append(f"AGENT_RULES.md names the path {token!r}, which no harness file names")
         elif not ((pack / token).exists() or (REPO / token).exists()):
             bad.append(f"AGENT_RULES.md names the path {token!r}, which is not in the pack or the repository")
+# The windowed order-finding section ships in the skill: its heading, the declaration and every design selector, and the
+# local commands. The site serves this SKILL.md, so a pack without the section would drop it from the site as well.
+WINDOWED_SECTION = "### Windowed Order Finding and Composable Design"
+WINDOWED_NEEDS = ("namespace WindowedSubmission", "def submittedWindows : List (Nat × Nat)", "submittedPPProvider", "submittedPTPProvider",
+                  "submittedShiftedAdd", "submittedSynthesis", "submittedReadout", "R:window-width", "./forshor windowed-check --composable-price",
+                  "/#window-schedule")
+if WINDOWED_SECTION not in skill:
+    bad.append(f"SKILL.md has no {WINDOWED_SECTION!r} section")
+else:
+    section = skill.split(WINDOWED_SECTION, 1)[1]
+    for need in WINDOWED_NEEDS:
+        if need not in section:
+            bad.append(f"SKILL.md windowed section does not say {need!r}")
+if not (pack / "references" / "windowed-reference.json").is_file():
+    bad.append("references/windowed-reference.json (named by SKILL.md) is missing from the pack")
 print(f"{len(bad)} stale references")
 for b in bad:
     print("  ", b)

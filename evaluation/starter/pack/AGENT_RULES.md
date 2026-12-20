@@ -713,6 +713,16 @@ Table 14 lists the messages of the harness. A local message comes from `./forsho
 | `R:synthesis-malformed` | `synthesis` or a step backend is not in an accepted form. | Write `synthesis := some .m`, or a step as in Table 8. |
 | `R:synthesis-table` | The pinned table of a synthesis method has no entry for the precision. | Use another method. Or report the message to the maintainers. |
 | `R:tree-lowerer-proofs` | A tree does not take this selector. | Remove that selector from the tree. |
+| `R:window-budget` | The schedule misses the current conditional recovery or variation bound. | Use fewer windows while preserving 4096 bits. |
+| `R:window-design` | A composable selector in WindowedSubmission is unknown, duplicated, or malformed. | Declare only supported WindowedSubmission composable selectors with valid values. |
+| `R:window-file` | The proposal is not a regular file. | Use a regular Policy.lean file without symlinks. |
+| `R:window-form` | The window proposal has the wrong form. | Use the WindowedSubmission template with submittedWindows and supported composable selectors. |
+| `R:window-hardware` | A window width is outside the supported range. | Use widths 9 through 27. |
+| `R:window-pending` | The proposal lacks a same-run recovery proof and price. | Save a local intake record; this is not a verification verdict. |
+| `R:window-run` | A repetition or width is invalid. | Use positive decimal integer pairs. |
+| `R:window-size` | The proposal exceeds 65,536 bytes. | Shorten the run list or whitespace. |
+| `R:window-total` | The expanded widths do not sum to 4096. | Correct the repetition counts and widths. |
+| `R:window-width` | A PP or PTP provider does not cover the required site operand widths. | Select a PP provider covering 2106 by 2049 and a PTP provider covering 2049 by 2048 by 2106. |
 
 ## I. Quota and base freshness
 

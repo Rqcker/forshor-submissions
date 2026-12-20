@@ -235,7 +235,7 @@ OVERFLOW_SELECTOR = re.compile(r"(?<![\w'])submittedOverflow(?![\w'])")
 #: theorems that label an AF row's Q (`evaluation/export_v2/shave_provider.PROOF_LABELS` names which). An entry is added in the
 #: pin move that ships them. Design compatibility is checked by the selector rules below, including `_shave_beside`.
 SHAVE_PINS = {
-    "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2": {   # ForShor #102
+    "6230a6a4981a3395f9d195edd571e5e3b91863c9": {   # ForShor 6230a6a (windowed order-finding release, on #102): AF lowerer and shave_ir on all three boards; every theorem below is declared at this commit
         "boards": ["pp", "full", "ptp"],
         "theorems": [
             "Shor.PhaseProductLowerer.ofPolicyShaved_signedPhaseProductQubits",
@@ -2068,7 +2068,36 @@ def is_tree_source(source):
 
 #: A line that opens one of the three ForShor policy namespaces. The one pattern every router uses (the verifier's policy/tree
 #: dispatch, the intake's PhaseProduct/PhaseTripleProduct choice, the contributor CLI), applied to comment-stripped text only.
-_BOARD_NAMESPACE = re.compile(r'^\s*namespace\s+(PTPPolicySubmission|PolicySubmission|TreePolicySubmission)\b', re.M)
+_BOARD_NAMESPACE = re.compile(r'^[^\S\n]*namespace\s+(PTPPolicySubmission|PolicySubmission|TreePolicySubmission)\b', re.M)
+_WINDOW_NAMESPACE = re.compile(r'^[^\S\n]*namespace\s+WindowedSubmission\b', re.M)
+
+
+def is_windowed_source(source):
+    """Dispatch only; windowed order-finding submissions compete in the unified order-finding leaderboard (never a separate board)."""
+    return 'WindowedSubmission' in source and _WINDOW_NAMESPACE.search(strip_lean_comments(source)) is not None
+
+
+class WindowedIncomplete(ValueError):
+    """Keep validate() closed to ordinary intake, but distinguish a local stop."""
+
+
+INTAKE_STATE_PATH = Path(__file__).resolve().parent / 'intake-state.json'
+_WINDOW_COMPOSABLE_TOKENS = re.compile(
+    r'\b(?:submittedPPProvider|submittedPTPProvider|submittedShiftedAdd|'
+    r'submittedSynthesis|submittedReadout|submittedPPMaxWidth|submittedPTPMaxWidth)\b'
+)
+
+
+def read_windowing_intake(path=None):
+    """Read the auditable `windowingIntake` gate from intake-state.json; fail closed to 'closed'."""
+    target = Path(path) if path is not None else INTAKE_STATE_PATH
+    try:
+        data = json.loads(target.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 'closed'
+    if isinstance(data, dict) and data.get('windowingIntake') == 'open':
+        return 'open'
+    return 'closed'
 
 
 def declared_boards(source):
@@ -2139,7 +2168,7 @@ def validate_tree(text):
                          '`policy.…` would stand in for a field of `policy`')
 
 
-def validate(source, *, qualify_full_run=False):
+def validate(source, *, qualify_full_run=False, windowing_intake=None):
     if len(source.encode('utf-8')) > MAX_BYTES:
         raise ValueError(f'Policy.lean exceeds {MAX_BYTES} bytes')
     if (openers := len(_ATTRIBUTE_OPENER.findall(source))) > MAX_ATTRIBUTE_OPENERS:
@@ -2148,6 +2177,23 @@ def validate(source, *, qualify_full_run=False):
                          "ForShor's lexical gate rescans the file from every one, so a file with this many is refused "
                          'before it is checked, not left to run for hours')
     text = strip_lean_comments(source)
+    if _WINDOW_NAMESPACE.search(text):
+        # Sparse CI controls need not carry the proposal parser. Never admit a
+        # proposal there, and never parse comment-stripped text as the schedule.
+        if not (Path(__file__).resolve().parents[2] / 'evaluation/export_v2/windowed.py').is_file():
+            raise ValueError('R:window-pending: windowed schedules are local proposals only')
+        from evaluation.export_v2.windowed import participant_preflight
+        result = participant_preflight(source.encode('utf-8'))
+        mode = read_windowing_intake() if windowing_intake is None else windowing_intake
+        if mode != 'open':
+            raise WindowedIncomplete(result['reason'])
+        return
+    if re.search(r'\b(?:WindowedSubmission|submittedWindows|submittedWindowing)\b', text):
+        raise ValueError('R:window-pending: windowed schedules are local proposals only; use ./forshor windowed-check')
+    if (comp_hit := _WINDOW_COMPOSABLE_TOKENS.search(text)):
+        raise ValueError(
+            f'R:window-design: {comp_hit[0]} is accepted only inside namespace WindowedSubmission'
+        )
     # #[] array literals are data; every other hash command is outside the
     # policy surface. Escaped names must not hide namespace/command tokens.
     # The two are different edits, so they are reported as different causes.
@@ -2254,27 +2300,47 @@ def main():
     parser.add_argument('--stdin', action='store_true')
     parser.add_argument('--qualify-full-run', action='store_true', help='Use only in the local full-run qualification harness, which does not publish')
     parser.add_argument('--artifacts', type=Path, help='Update the trusted preflight report on a source-rule refusal')
+    parser.add_argument('--intake-state', type=Path, help='Path to trusted intake-state.json governing windowingIntake')
     args = parser.parse_args()
     if args.stdin == (args.source is not None):
         parser.error('Provide one policy file or --stdin')
     if args.qualify_full_run and args.artifacts is not None:
         parser.error('--qualify-full-run cannot be used for ordinary preflight artifacts')
     try:
-        validate(sys.stdin.read() if args.stdin else args.source.read_text(encoding='utf-8'),
-                 qualify_full_run=args.qualify_full_run)
+        # Keep original proposal bytes and normalize legacy policies identically
+        # for both transports. Even all-CRLF input can shrink by at most half.
+        limit = 2 * (MAX_BYTES + 1)
+        if args.stdin:
+            raw = sys.stdin.buffer.read(limit)
+        else:
+            with args.source.open('rb') as stream:
+                raw = stream.read(limit)
+        source = raw.decode('utf-8')
+        if is_windowed_source(source):
+            if not args.stdin and args.source.is_symlink():
+                raise ValueError('R:window-file: links are not allowed')
+        else:
+            source = source.replace('\r\n', '\n').replace('\r', '\n')
+        validate(source, qualify_full_run=args.qualify_full_run, windowing_intake=read_windowing_intake(args.intake_state))
     except ValueError as error:
+        incomplete = isinstance(error, WindowedIncomplete)
         if args.artifacts:
             report = args.artifacts / 'table-generation-submission-result.json'
             result = json.loads(report.read_text())
-            if result.get('kind') != 'policy' or result.get('phase') != 'preflight':
+            if result.get('kind') not in ('policy', 'windowed') or result.get('phase') != 'preflight':
                 raise RuntimeError('Expected a trusted policy preflight result')
             result['status'] = 'failure'
-            result.setdefault('checks', []).append({'name': 'policy-source', 'status': 'failure', 'details': str(error)})
+            name, details = 'policy-source', str(error)
+            if incomplete:
+                from scripts.policy_verifier import stop_detail
+                name, details = 'verification', stop_detail('deterministic', details)
+            result.setdefault('checks', []).append({'name': name, 'status': 'failure', 'details': details})
             report.write_text(json.dumps(result, indent=2) + '\n')
             summary = args.artifacts / 'table-generation-summary.md'
             with summary.open('a') as output:
-                output.write('\n## Policy source refused\n\n' + str(error) + '\n')
-        parser.exit(1, f'{error}\n')
+                title = 'Verification stopped' if incomplete else 'Policy source refused'
+                output.write(f'\n## {title}\n\n{details}\n')
+        parser.exit(2 if incomplete else 1, f'{error}\n')
     except OSError as error:
         parser.exit(1, f'{error}\n')
 

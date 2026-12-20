@@ -56,9 +56,9 @@ new epoch, which is a planned migration, not a routine edit (see [AGENTS.md](AGE
 
 **Ancilla-free challenge candidates:** [PhaseProduct](docs/references/ancilla-free-phase-product.lean) and [PhaseTripleProduct](docs/references/ancilla-free-phase-triple-product.lean). Each is a complete candidate `Policy.lean` with the overflow mode selected. Omission keeps the original lowering. Admission stays tied to the deployed verifier revision; a pending response is not a score.
 
-**Ancilla-free PhaseProduct with semiclassical readout:** in the [starter pack](evaluation/starter/pack/README.md), run `python starter.py price templates/pp_policy.json --ancilla-free --semiclassical`. For order finding, use the *same* policy as the matching published ancilla-free PhaseProduct row and pass its full ID to `template` with `--phase-product-entry`. If there is no matching row, first generate the PhaseProduct parent with `--ancilla-free` alone. This uses the standard measured order-finding route.
+**Ancilla-free PhaseProduct with semiclassical readout:** in the [starter pack](evaluation/starter/pack/README.md), run `python starter.py price templates/pp_policy.json --ancilla-free --semiclassical`. For order finding, use the *same* policy as the matching published ancilla-free PhaseProduct row and pass its full ID to `template` with `--phase-product-entry`. If there is no matching row, first generate the PhaseProduct parent with `--ancilla-free` alone. This uses the standard measured order-finding route. Window schedules remain [offline only](docs/CLI.md#windowed-order-finding-proposals).
 
-**Windowed order-finding:** [fixed reference data](docs/references/windowed-reference.json) and [challenge specification](docs/references/windowed-challenge.md). This comparison is outside the ranked submission population.
+**Windowed order-finding:** [fixed reference data](docs/references/windowed-reference.json) and [challenge specification](docs/references/windowed-challenge.md). Windowed order-finding submissions compete in the same unified order-finding leaderboard and same plots as standard order-finding submissions (never a separate board); hosted intake is governed by `scripts/ci/intake-state.json` (`windowingIntake`).
 
 | | |
 | --- | --- |
