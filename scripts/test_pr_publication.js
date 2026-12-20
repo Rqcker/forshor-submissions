@@ -502,3 +502,94 @@ test('accepted comment and check summary link to https://forshor.ai', () => fixt
   assert.ok(!f.comments[0].body.includes('forshor-services.web.app'));
   assert.ok(!f.checks[0].output.summary.includes('forshor-services.web.app'));
 }));
+
+function validWindowedSummary(overrides = {}) {
+  return {
+    schema: 'forshor.windowed-publication-summary/v1',
+    kind: 'windowed',
+    repository: REPO,
+    headSha: HEAD,
+    pullRequest: 12,
+    runId: '123',
+    runAttempt: 1,
+    artifactName: 'table-generation-submission-123-1',
+    engineEpoch: 'ab1f8887b1b50e56',
+    scheduleDigest: '1'.repeat(64),
+    sourceSha256: '2'.repeat(64),
+    windows: 157,
+    totalT: 7945488060,
+    livePeakQubits: 887083,
+    tKind: 'expected',
+    composableDesign: {
+      ppProvider: 'shaved-pp',
+      ptpProvider: 'ptp21',
+      shiftedAdd: true,
+      synthesis: 'mixed_fallback',
+      readout: 'semiclassical',
+    },
+    leanCheck: {
+      mode: 'forshor_windowed_policy_submission',
+      compiledSubmission: true,
+      verified: true,
+      forshor: 'c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04',
+    },
+    recoveryVerified: true,
+    gcsPublished: false,
+    leaderboardPolicy: 'unified-order-finding',
+    ...overrides,
+  };
+}
+
+test('windowed publication summary finishes check as success, comments verified metrics + unified leaderboard note, and keeps PR open', () => fixture(async f => {
+  fs.rmSync('evaluation-metadata.json');
+  fs.rmSync('publication-result.json');
+  f.write('windowed-publication-summary.json', validWindowedSummary());
+  await f.begin();
+  await lifecycle.report({ github: f.github, context: f.context, core: f.core, outcome: 'success', stages: {}, waitForRetry: async () => {} });
+  assert.deepEqual(f.errors, []);
+  assert.equal(f.checks[0].conclusion, 'success');
+  assert.equal(f.checks[0].output.title, 'Windowed order-finding submission verified');
+  assert.equal(f.pr.state, 'open', 'windowed Wave 2 must NOT close the PR automatically');
+  assert.equal(f.calls.filter(c => c[0] === 'update-pr').length, 0);
+  assert.equal(f.comments.length, 1);
+  const body = f.comments[0].body;
+  assert.match(body, /^<!-- forshor-publication:a{40} -->\n### Windowed order-finding submission verified/);
+  assert.match(body, /@contributor, /);
+  assert.match(body, /7,945,488,060/);
+  assert.match(body, /887,083/);
+  assert.match(body, /tKind = expected/);
+  assert.match(body, /ppProvider = shaved-pp/);
+  assert.match(body, /ptpProvider = ptp21/);
+  assert.match(body, /shiftedAdd = true/);
+  assert.match(body, /synthesis = mixed_fallback/);
+  assert.match(body, /readout = semiclassical/);
+  assert.match(body, /compiledSubmission = true/);
+  assert.match(body, /table-generation-submission-123-1/);
+  assert.match(body, /unified order-finding leaderboard/);
+  assert.match(body, /never a separate board/);
+  // Idempotent on retry: updates existing comment in place, still keeps PR open
+  await f.begin();
+  await lifecycle.report({ github: f.github, context: f.context, core: f.core, outcome: 'success', stages: {}, waitForRetry: async () => {} });
+  assert.equal(f.comments.length, 1);
+  assert.equal(f.calls.filter(c => c[0] === 'update-comment').length, 1);
+  assert.equal(f.pr.state, 'open');
+}));
+
+for (const [label, overrides] of [
+  ['mismatched headSha', { headSha: OTHER }],
+  ['unverified recovery', { recoveryVerified: false }],
+  ['hostile ppProvider mention', { composableDesign: { ...validWindowedSummary().composableDesign, ppProvider: '@victim' } }],
+  ['non-boolean compiledSubmission', { leanCheck: { mode: 'forshor_windowed_policy_submission', compiledSubmission: 'yes', verified: true } }],
+]) {
+  test(`forged windowed publication summary is rejected and leaves PR open: ${label}`, () => fixture(async f => {
+    fs.rmSync('evaluation-metadata.json');
+    fs.rmSync('publication-result.json');
+    f.write('windowed-publication-summary.json', validWindowedSummary(overrides));
+    await f.begin();
+    await lifecycle.report({ github: f.github, context: f.context, core: f.core, outcome: 'success', stages: {}, waitForRetry: async () => {} });
+    assert.equal(f.checks[0].conclusion, 'failure');
+    assert.equal(f.pr.state, 'open');
+    assert.equal(f.comments.length, 0);
+    assert.equal(f.errors.length, 1);
+  }));
+}

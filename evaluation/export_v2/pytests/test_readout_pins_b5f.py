@@ -28,7 +28,7 @@ def test_the_b5f9485_pair_is_recorded_and_is_not_the_current_pair():
     # Fails if the pair is dropped from the ledger, or is still the operational pin after the move.
     assert B5F in readout_pins.RECORDED_READOUT_PAIRS
     assert readout_pins.current_pair() != B5F
-    assert readout_pins.current_pair()[0] == "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2"
+    assert readout_pins.current_pair()[0] == "c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04"
 
 
 def test_evidence_under_the_recorded_pair_is_not_admitted_for_a_new_verification():

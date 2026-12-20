@@ -55,6 +55,21 @@ class PublishLane(unittest.TestCase):
         self.assertLess(publish.index("Test archive and recovery trust boundaries"), publish.index("Inspect the exact source attempt"))
         self.assertRegex(publish, r"(?m)^    if: \$\{\{ !cancelled\(\) && ")     # a skipped planner must not skip the publish job
 
+    def test_windowed_runs_skip_oidc_and_all_gcs_publishers(self):
+        publish = code(WORKFLOWS["publish-results.yml"]).split("\n  publish:\n", 1)[1]
+        for step_name in (
+            "Obtain short-lived publisher identity",
+            "Check whether this evaluation is already published",
+            "Checkout accepted archive only",
+            "Estimate and publish with conflict and transport recovery",
+        ):
+            matched = [s for s in steps(publish) if f"name: {step_name}" in s]
+            self.assertEqual(len(matched), 1, step_name)
+            self.assertIn("steps.publication.outputs.kind != 'windowed'", matched[0], step_name)
+        policy_pub = [s for s in steps(publish) if "name: Revalidate, archive and publish the verified policy" in s]
+        self.assertEqual(len(policy_pub), 1)
+        self.assertIn("steps.publication.outputs.kind == 'policy'", policy_pub[0])
+
 
 class PublishSilence(unittest.TestCase):
     """A publisher run that fails, is cancelled or times out must leave the author a reason (pr_publication.js `report`)."""

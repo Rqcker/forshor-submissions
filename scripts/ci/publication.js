@@ -11,13 +11,19 @@ const { retrying } = require('./github_retry.js');
 const policyPublication = require('./policy_publication.js');
 const REPOSITORY = 'zapatacomputing/forshor-submissions';
 const sha = value => /^[a-f0-9]{40}$/.test(value);
+const WINDOWED_RESULT_SCHEMA = 'forshor.windowed-submission-result/v1';
+const WINDOWED_SUMMARY_SCHEMA = 'forshor.windowed-publication-summary/v1';
+const SHA256 = /^[a-f0-9]{64}$/;
+const EPOCH16 = /^[a-f0-9]{16}$/;
+const SAFE_TOKEN = /^[A-Za-z0-9._-]+$/;
 
 function verificationIdentity(head) {
   return JSON.parse(execFileSync('python3', ['scripts/ci/verification_identity.py', '--head', head], { encoding: 'utf8' }));
 }
 
-// The identities a verification of `head` may carry: main's own first, then `head` under each fingerprint main carries
-// over (verification_identity.py CARRIED). A marker or receipt under any other identity is refused as before.
+// The identities under which a result of `head` may already be PUBLISHED: main's own first, then `head` under each
+// fingerprint main carries over (verification_identity.py CARRIED). Only a published receipt or archive record is looked up
+// under a carried identity; a new verification's marker must be main's own identity (`archive`).
 function acceptedIdentities(head) {
   return JSON.parse(execFileSync('python3', ['scripts/ci/verification_identity.py', '--head', head, '--accepted'], { encoding: 'utf8' }));
 }
@@ -154,6 +160,71 @@ function assertReceipt(receipt, identity) {
     throw new Error('Invalid trusted verification receipt');
 }
 
+function validateWindowedResult(doc, pr) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc))
+    throw new Error('Invalid windowed submission result artifact');
+  if (doc.schema !== WINDOWED_RESULT_SCHEMA)
+    throw new Error('Unexpected windowed submission result schema');
+  if (doc.status !== 'verified')
+    throw new Error('Windowed submission result is not verified');
+  const auth = doc.authenticatedScore;
+  if (!auth || typeof auth !== 'object' || auth.status !== 'authenticated-score'
+      || auth.recoveryVerified !== true || !auth.score || typeof auth.score !== 'object')
+    throw new Error('Windowed submission result lacks verified recovery score');
+  const subject = doc.subject;
+  if (!subject || typeof subject !== 'object' || subject.snapshot !== pr.headSha
+      || !SHA256.test(subject.scheduleDigest || '') || !SHA256.test(subject.sourceSha256 || ''))
+    throw new Error('Windowed submission result subject does not match verified PR head');
+  const score = auth.score;
+  const totalT = score.totalT, livePeakQubits = score.livePeakQubits, windows = score.windows, tKind = score.tKind;
+  if (!Number.isSafeInteger(totalT) || totalT <= 0
+      || !Number.isSafeInteger(livePeakQubits) || livePeakQubits <= 0
+      || !Number.isSafeInteger(windows) || windows <= 0
+      || !['exact', 'expected'].includes(tKind))
+    throw new Error('Windowed submission result has invalid score fields');
+  const pb = doc.pricingBreakdown;
+  if (!pb || typeof pb !== 'object' || pb.totalT !== totalT
+      || pb.livePeakQubits !== livePeakQubits || pb.tKind !== tKind)
+    throw new Error('Windowed submission pricingBreakdown disagrees with authenticatedScore');
+  const design = doc.composableDesign;
+  if (!design || typeof design !== 'object'
+      || !SAFE_TOKEN.test(design.ppProvider || '') || !SAFE_TOKEN.test(design.ptpProvider || '')
+      || typeof design.shiftedAdd !== 'boolean'
+      || !SAFE_TOKEN.test(design.synthesis || '') || !SAFE_TOKEN.test(design.readout || ''))
+    throw new Error('Windowed submission result has invalid composableDesign selectors');
+  const lean = doc.leanCheck;
+  if (!lean || typeof lean !== 'object' || lean.verified !== true
+      || !SAFE_TOKEN.test(lean.mode || ''))
+    throw new Error('Windowed submission result lacks verified leanCheck');
+  const ref = doc.unrankedSourceModelReference;
+  if (!ref || typeof ref !== 'object' || ref.ranked !== false || ref.conflatedWithParticipantScore !== false)
+    throw new Error('Windowed submission unranked source-model reference is corrupted');
+  if (!EPOCH16.test(doc.engineEpoch || '') || !SHA256.test(doc.verifierSeal || ''))
+    throw new Error('Windowed submission result is missing epoch or verifierSeal');
+  return {
+    totalT,
+    livePeakQubits,
+    windows,
+    tKind,
+    engineEpoch: doc.engineEpoch,
+    scheduleDigest: subject.scheduleDigest,
+    sourceSha256: subject.sourceSha256,
+    composableDesign: {
+      ppProvider: design.ppProvider,
+      ptpProvider: design.ptpProvider,
+      shiftedAdd: design.shiftedAdd,
+      synthesis: design.synthesis,
+      readout: design.readout,
+    },
+    leanCheck: {
+      mode: lean.mode,
+      compiledSubmission: lean.compiledSubmission === true,
+      verified: true,
+      forshor: sha(lean.forshor || '') ? lean.forshor : null,
+    },
+  };
+}
+
 async function archive({ github: client, context, core, identitiesOf = acceptedIdentities }) {
   const github = retrying(client, core);
   const { run, pr } = JSON.parse(fs.readFileSync('publication-source.json', 'utf8'));
@@ -167,8 +238,11 @@ async function archive({ github: client, context, core, identitiesOf = acceptedI
   if (!receipt) {
     if (fs.existsSync('artifacts/reused-verification.json')) throw new Error('No trusted verification to reuse');
     const marker = JSON.parse(fs.readFileSync('artifacts/verification-identity.json', 'utf8'));
-    // The identity this verification ran under: it keys the receipt and the evaluation, so a later lookup finds them through CARRIED.
-    identity = identities.find(accepted => Object.entries(accepted).every(([key, value]) => marker[key] === value));
+    // A new verification must have run under main's own identity (the first accepted identity). The carried identities
+    // (verification_identity.py CARRIED) are read only above, to find a result that was already published: a verification
+    // that ran on an earlier base is not published, and the participant re-submits from the current main.
+    const own = identities[0];
+    identity = Object.entries(own).every(([key, value]) => marker[key] === value) ? own : undefined;
     if (!identity) {
       // The PR notice (pr_publication.js) reads this to say that a re-run of the verification reuses the old base and cannot clear it.
       fs.writeFileSync('publication-stale.json', JSON.stringify({ schema: 'forshor.publication-stale/v1' }));
@@ -182,6 +256,44 @@ async function archive({ github: client, context, core, identitiesOf = acceptedI
       throw new Error('Artifact is not a complete successful verification of this source attempt');
     if (result.kind === 'policy') {
       await policyPublication.prepare({ github, context, core, run, pr, identity, result });
+      return;
+    }
+    if (result.kind === 'windowed') {
+      const windowedResult = JSON.parse(fs.readFileSync('artifacts/windowed-submission-result.json', 'utf8'));
+      const verified = validateWindowedResult(windowedResult, pr);
+      const runAttempt = Number(process.env.SOURCE_RUN_ATTEMPT);
+      const summaryDoc = {
+        schema: WINDOWED_SUMMARY_SCHEMA,
+        kind: 'windowed',
+        repository: REPOSITORY,
+        headSha: pr.headSha,
+        pullRequest: pr.number,
+        runId: String(run.id),
+        runAttempt,
+        artifactName: `table-generation-submission-${run.id}-${runAttempt}`,
+        engineEpoch: verified.engineEpoch,
+        scheduleDigest: verified.scheduleDigest,
+        sourceSha256: verified.sourceSha256,
+        windows: verified.windows,
+        totalT: verified.totalT,
+        livePeakQubits: verified.livePeakQubits,
+        tKind: verified.tKind,
+        composableDesign: verified.composableDesign,
+        leanCheck: verified.leanCheck,
+        recoveryVerified: true,
+        gcsPublished: false,
+        leaderboardPolicy: 'unified-order-finding',
+      };
+      fs.writeFileSync('windowed-publication-summary.json', JSON.stringify(summaryDoc, null, 2) + '\n');
+      core.setOutput('kind', 'windowed');
+      await core.summary.addHeading('Windowed order-finding submission verified')
+        .addLink('Verified source run', `https://github.com/${REPOSITORY}/actions/runs/${run.id}/attempts/${runAttempt}`)
+        .addRaw(`\n\nVerified **${verified.windows}** windows: \`totalT = ${verified.totalT.toLocaleString('en-US')}\` (\`${verified.tKind}\`), `
+          + `\`livePeakQubits = ${verified.livePeakQubits.toLocaleString('en-US')}\`, `
+          + `\`compiledSubmission = ${verified.leanCheck.compiledSubmission}\`.\n\n`
+          + 'No GCS write occurred in this Wave 2 run; GCS publication into the **unified order-finding leaderboard** '
+          + '(same unified order-finding leaderboard and same plots as standard ForShor order-finding submissions — no separate board) '
+          + 'is enabled in the follow-up PR.\n').write();
       return;
     }
     receipt = { ...identity, runId: String(run.id), runAttempt: Number(process.env.SOURCE_RUN_ATTEMPT), pullRequest: pr.number };
@@ -200,4 +312,4 @@ async function archive({ github: client, context, core, identitiesOf = acceptedI
     .addRaw('\n\nThe publication step can be retried independently of Lean verification.\n').write();
 }
 
-module.exports = { inspect, archive, verificationIdentity, acceptedIdentities, evaluationKey, assertReceipt, sourceEvent, validateRecoverySource, readJson };
+module.exports = { inspect, archive, validateWindowedResult, verificationIdentity, acceptedIdentities, evaluationKey, assertReceipt, sourceEvent, validateRecoverySource, readJson };

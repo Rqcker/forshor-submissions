@@ -23,7 +23,7 @@ DASHBOARD = 'https://forshor.ai'
 POLICY = 'TableGeneration/Submission/Policy.lean'
 SUMMARY = 'TableGeneration/Submission/summary.tex'
 HELPERS = 'TableGeneration/Submission/Policy/'
-POLICY_NAMESPACE = re.compile(r'^\s*namespace\s+(PTPPolicySubmission|PolicySubmission|TreePolicySubmission)\b', re.M)
+POLICY_NAMESPACE = re.compile(r'^[^\S\n]*namespace\s+(PTPPolicySubmission|PolicySubmission|TreePolicySubmission|WindowedSubmission)\b', re.M)
 TREES = 'evaluation/policy-trees.json'
 VERIFIER = '.github/workflows/table-generation-submission.yml'
 PUBLISHER = '.github/workflows/publish-results.yml'
@@ -168,9 +168,10 @@ def submission_branch():
     return f'submission/q{lane}/' + time.strftime('%Y%m%d-%H%M%S') + '-' + identifier[:8]
 
 
-def storage(root):
+def storage(root, *, create=True):
     path = Path(git(root, 'rev-parse', '--absolute-git-dir')) / 'forshor'
-    path.mkdir(exist_ok=True, mode=0o700)
+    if create:
+        path.mkdir(exist_ok=True, mode=0o700)
     return path
 
 
@@ -233,10 +234,61 @@ def check_summary(root, paths):
     return True
 
 
-def policy_format(root):
-    """True when the submission file is a ForShor policy (`namespace PolicySubmission`, `PTPPolicySubmission`, or a tree's `TreePolicySubmission`): the policy format, in which that file (and the optional summary.tex beside it) is the whole submission."""
+def policy_namespaces(root):
     path = Path(root) / POLICY
-    return path.is_file() and not path.is_symlink() and bool(POLICY_NAMESPACE.search(without_comments(path.read_text(errors='replace'))))
+    if path.is_symlink() or not path.is_file():
+        return set()
+    with path.open(errors='replace') as source:
+        text = source.read(1_000_001)  # policy_source.MAX_BYTES plus one
+    return set(POLICY_NAMESPACE.findall(without_comments(text)))
+
+
+def policy_format(root):
+    return bool(policy_namespaces(root))
+
+
+def check_windowed(path, *, forshor=None, witness=False, composable_price=False):
+    try:
+        from evaluation.export_v2.windowed import participant_preflight, read_source
+    except ImportError:
+        print(json.dumps({'status': 'incomplete', 'ranked': False, 'publishable': False,
+                          'reason': 'R:window-tools: run from a complete submissions checkout; '
+                                    'the standalone CLI lacks the windowed verifier. This is not a verdict.'}))
+        return 2
+    raw = read_source(path)
+    result = participant_preflight(raw)
+    if composable_price:
+        try:
+            from evaluation.harness.windowed_auth import price_composable_windowed_design
+        except ImportError:
+            result['reason'] = 'R:window-tools: composable windowed pricer unavailable; use a complete checkout'
+        else:
+            priced = price_composable_windowed_design(raw, forshor_path=forshor)
+            print(json.dumps(priced, sort_keys=True))
+            return 0
+    if forshor is not None:
+        try:
+            from evaluation.harness.windowed_verify import lean_witness, preview, ProposalRefused
+        except ImportError:
+            result['reason'] = 'R:window-tools: source-model preview unavailable; use a complete checkout'
+        else:
+            try:
+                if witness:
+                    print(lean_witness(raw, forshor), end='')
+                    return 0
+                estimate = preview(raw, forshor)
+            except ProposalRefused:
+                raise
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                result['reason'] = str(error)
+            else:
+                estimate.update(participantStatus=result['status'],
+                                certificateScreen=result['certificateScreen'],
+                                priceScope='research source-model estimate only; not a submission score')
+                print(json.dumps(estimate, sort_keys=True))
+                return 0
+    print(json.dumps(result, sort_keys=True))
+    return 2
 
 
 def without_comments(text):
@@ -252,7 +304,9 @@ def without_comments(text):
     return module.strip_lean_comments(text)
 
 
-def validate_changes(root, base):
+def validate_changes(root, base, *, proposal=False):
+    if not proposal and 'WindowedSubmission' in policy_namespaces(root):
+        raise UserError('R:window-pending: local proposals cannot be submitted or verified')
     # Check committed and staged/unstaged/untracked changes, including deletions.
     committed = git(root, 'diff', '--no-renames', '--name-only', '-z', f'{base}...HEAD').split('\0')
     raw = run(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'], cwd=root).stdout
@@ -846,6 +900,81 @@ def watch(root, args):
         time.sleep(10)
 
 
+def local_window(root, args):
+    try:
+        from scripts import windowed_intake as intake
+    except ImportError as error:
+        raise UserError('R:window-tools: use the complete submissions checkout for local intake.') from error
+    state = read_state(root)
+    inbox = storage(root) / 'window-proposals'
+    if args.command == 'score':
+        if not isinstance(state, dict):
+            raise UserError('Unreadable local state.')
+        key = args.id if args.id is not None else state.get('localWindow')
+        try:
+            result = intake.score_readiness(root, inbox, key, args.forshor)
+        except intake.InvalidReceipt as error:
+            print(f'Invalid local receipt: {error}', file=sys.stderr)
+            return 1
+        if any(getattr(args, opt, None) is not None for opt in ('attestation', 'ledger', 'tape', 'verifier_key_file')):
+            from evaluation.harness.windowed_auth import authenticated_accounting
+            code, auth_result = authenticated_accounting(
+                result['binding']['snapshot'],
+                args.ledger or '',
+                args.tape or '',
+                attestation_path=args.attestation,
+                verifier_key_path=args.verifier_key_file,
+                forshor_path=args.forshor,
+            )
+            auth_result['binding'] = result['binding']
+            auth_result['bindingDigest'] = result['bindingDigest']
+            sys.stdout.buffer.write(intake.encode(auth_result))
+            return code
+        sys.stdout.buffer.write(intake.encode(result))
+        return 2
+    if args.command == 'submit':
+        base = git(root, 'rev-parse', 'HEAD')
+        paths = validate_changes(root, base, proposal=True)
+        if POLICY not in paths:
+            raise UserError(f'Edit {POLICY} relative to HEAD before local submission.')
+        data = intake.proposal(root)
+        binding = intake.verify_snapshot(root, base, data, verifier=Path(__file__).resolve().parent)
+        if (git(root, 'rev-parse', 'HEAD') != base or validate_changes(root, base, proposal=True) != paths
+                or intake.proposal(root) != data):
+            raise UserError('Submission changed during intake. Submit the new revision again.')
+        entry = intake.record(binding, data)
+        intake.save(inbox, entry)
+        state['localWindow'] = entry['id']
+        write_state(root, state)
+    else:
+        entry = intake.load(inbox, args.id if args.id is not None else state.get('localWindow'))
+    if args.command == 'report':
+        sys.stdout.buffer.write(intake.encode(intake.report(root, entry, args.forshor)))
+        return 0
+    if args.command == 'receipt':
+        if args.replay:
+            intake.replay(root, entry)
+        sys.stdout.buffer.write(intake.encode(entry))
+        return 0
+    try:
+        current = (git(root, 'rev-parse', 'HEAD') == entry['base'] and
+                   intake.matches_checkout(root, entry))
+    except (ValueError, OSError, subprocess.SubprocessError):
+        current = False
+    if args.json:
+        print(json.dumps({'id': entry['id'], 'base': entry['base'], 'snapshot': entry['snapshot'],
+                          'local': True, 'current': current, **entry['screen']}))
+    else:
+        print(f"Local proposal: {entry['id']}\n{entry['screen']['windows']} windows. Saved locally; no PR opened.")
+        if 'applicationRequest' not in entry:
+            print('Legacy record without an application manifest. Submit again locally.')
+        elif not current:
+            print('The saved proposal differs from this checkout.')
+        print(entry['screen']['reason'])
+        print('Retrieve and reproduce: ./forshor receipt --local --replay')
+    return 0
+
+
 def submit(args):
     authenticate()
     root = repository()
@@ -911,12 +1040,40 @@ def submit(args):
     return watch(root, args)
 
 
+def score_id(value):
+    if not re.fullmatch('[0-9a-f]{64}', value):
+        raise argparse.ArgumentTypeError('expected 64 lowercase hexadecimal characters')
+    return value
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Prepare, verify, and submit ForShor policies.')
     commands = parser.add_subparsers(dest='command', required=True)
+    windowed = commands.add_parser('windowed-check', help='Check a proposed window schedule offline; no scoring or submission.')
+    windowed.add_argument('source', nargs='?', type=Path, default=Path(POLICY))
+    windowed.add_argument('--forshor', type=Path, help='Use the pinned local ForShor Git objects for an unranked schedule estimate.')
+    windowed.add_argument('--lean-witness', action='store_true', help='Print a Lean resource check for the selected schedule (requires --forshor).')
+    windowed.add_argument('--composable-price', action='store_true', help='Price composable windowing design selectors with Qualtran replay and W07 resolver checks.')
     setup_parser = commands.add_parser('setup', help='Prepare pinned Lean and the trusted checker.')
     setup_parser.add_argument('directory', nargs='?', help='Clone a fresh checkout into this new directory first.')
     check_parser = commands.add_parser('check', help='Fully verify the edited policy locally, without committing your working files.')
+    receipt = commands.add_parser('receipt', help='Print a window intake record, not a verification verdict.')
+    receipt.add_argument('--local', action='store_true', required=True)
+    receipt.add_argument('--id', help='Saved proposal ID (default: most recent).')
+    receipt.add_argument('--replay', action='store_true', help='Re-run preflight and compare with the saved record.')
+    report = commands.add_parser('report', help='Replay a saved window proposal and print an unranked JSON estimate.')
+    report.add_argument('--local', action='store_true', required=True)
+    report.add_argument('--forshor', type=Path, required=True, help='Pinned local ForShor checkout.')
+    report.add_argument('--id', help='Saved proposal ID (default: most recent).')
+    score = commands.add_parser('score', allow_abbrev=False, help='Assess local window score readiness offline.')
+    score.add_argument('--local', action='store_true', required=True)
+    score.add_argument('--forshor', type=Path, required=True, help='Pinned local ForShor checkout.')
+    score.add_argument('--id', type=score_id, help='Saved proposal ID (default: most recent).')
+    score.add_argument('--json', action='store_true', required=True, help='Print the private JSON handoff.')
+    score.add_argument('--attestation', type=Path, help='Trusted verifier attestation envelope JSON.')
+    score.add_argument('--ledger', type=Path, help='Canonical native-run ledger JSON.')
+    score.add_argument('--tape', type=Path, help='Canonical native JSONL gate tape.')
+    score.add_argument('--verifier-key-file', type=Path, help='Verifier-held HMAC key file (outside submission tree).')
     check_parser.add_argument('--hosted-limits', action='store_true',
                               help="Stop at the hosted check's time budgets (read from the trusted workflow). Default: no limit, stage seconds are printed.")
     for name in ('submit', 'status'):
@@ -924,14 +1081,50 @@ def main(argv=None):
         p.add_argument('--timeout', type=int, default=3600, help='Seconds to wait (default 3600).')
         p.add_argument('--json', action='store_true', help='Also print a JSON status record.')
         if name == 'submit':
+            p.add_argument('--local', action='store_true', help='Process and save a window proposal offline. No push.')
             p.add_argument('--title', default='Submit a ForShor policy')
             p.add_argument('--no-wait', dest='watch', action='store_false', default=True)
         else:
+            p.add_argument('--local', action='store_true', help='Show a saved window proposal without contacting GitHub.')
+            p.add_argument('--id', help='Local proposal ID (default: most recent).')
             p.add_argument('--watch', action='store_true')
     args = parser.parse_args(argv)
     try:
         if sys.version_info < (3, 12):
             raise UserError('Use Python 3.12 or newer to run ForShor.')
+        if args.command == 'windowed-check':
+            if args.lean_witness and not args.forshor:
+                raise UserError('--lean-witness requires --forshor PATH')
+            return check_windowed(args.source, forshor=args.forshor, witness=args.lean_witness,
+                                  composable_price=args.composable_price)
+        if args.command in ('status', 'receipt') and args.id and not args.local:
+            raise UserError('--id requires --local')
+        if getattr(args, 'local', False):
+            if args.command == 'status' and args.watch:
+                raise UserError('Local proposals have no hosted job to watch.')
+            if args.command in ('report', 'score'):
+                # Read only the requested local repositories, even in a partial clone.
+                sys.dont_write_bytecode = True
+                for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+                            'GIT_ALTERNATE_OBJECT_DIRECTORIES'):
+                    os.environ.pop(key, None)
+                os.environ.update(GIT_ALLOW_PROTOCOL='', GIT_NO_LAZY_FETCH='1')
+            root = Path(git(Path.cwd(), 'rev-parse', '--show-toplevel'))
+            if args.command in ('report', 'score') and not (storage(root, create=False) / 'window-proposals').is_dir():
+                raise UserError('No saved proposal ID. Run ./forshor submit --local first.')
+            with repository_lock(root):
+                return local_window(root, args)
+        if args.command in ('check', 'submit'):
+            # Resolve only the local root, before authentication, setup or receipt reuse.
+            root = Path.cwd()
+            if not (root / POLICY).exists() and shutil.which('git'):
+                top = run(['git', 'rev-parse', '--show-toplevel'], check=False)
+                if not top.returncode:
+                    root = Path(top.stdout.strip())
+            if (root / POLICY).is_symlink():
+                raise UserError(f'Submission symlinks are not supported: {POLICY}')
+            if 'WindowedSubmission' in policy_namespaces(root):
+                return check_windowed(root / POLICY)
         if not shutil.which('git'):
             raise UserError('Install Git first: https://git-scm.com/downloads')
         if args.command == 'setup':
@@ -949,8 +1142,16 @@ def main(argv=None):
                     watch(root, args)
         return 0
     except (UserError, OSError, ValueError, KeyError) as error:
+        if args.command == 'score':
+            print(f'Local scoring stopped (not a policy verdict): {error}', file=sys.stderr)
+            return 2
         print(f'ForShor: {error}', file=sys.stderr)
+        if isinstance(error, OSError) and getattr(args, 'local', False):
+            return 2
         return 1
+    except subprocess.TimeoutExpired:
+        print('Local intake timed out. This is not a verdict on your policy.', file=sys.stderr)
+        return 2
     except KeyboardInterrupt:
         print('\nStopped watching locally. Hosted jobs continue; resume with ./forshor status --watch.', file=sys.stderr)
         return 130

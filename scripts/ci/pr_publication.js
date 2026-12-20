@@ -11,6 +11,10 @@ const STATE = 'publication-check.json';
 const REPOSITORY = 'zapatacomputing/forshor-submissions';
 const DASHBOARD = 'https://forshor.ai';
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const WINDOWED_SUMMARY_FILE = 'windowed-publication-summary.json';
+const WINDOWED_SUMMARY_SCHEMA = 'forshor.windowed-publication-summary/v1';
+const SAFE_TOKEN = /^[A-Za-z0-9._-]+$/;
+const ARTIFACT_NAME = /^table-generation-submission-[1-9][0-9]*-[1-9][0-9]*$/;
 
 function workflowUrl(context) {
   const attempt = Number(process.env.GITHUB_RUN_ATTEMPT || 1);
@@ -98,6 +102,71 @@ function acceptedBody(state, result, metadata, author) {
     + 'Accepted submission PRs are closed without merging; their results and source remain in the archive. '
     + `Use a new submission PR for your next ${isPolicy ? 'policy' : 'table'}.`
     + (isPolicy && citation({ state, result, metadata }) ? `\n\n${citation({ state, result, metadata })}` : '');
+}
+
+function windowedSummary(source, doc) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)
+      || doc.schema !== WINDOWED_SUMMARY_SCHEMA || doc.kind !== 'windowed'
+      || doc.repository !== REPOSITORY || doc.headSha !== source.pr.headSha
+      || doc.pullRequest !== source.pr.number
+      || String(doc.runId) !== String(source.run.id)
+      || Number(doc.runAttempt) !== Number(source.run.run_attempt)
+      || doc.recoveryVerified !== true
+      || !Number.isSafeInteger(doc.totalT) || doc.totalT <= 0
+      || !Number.isSafeInteger(doc.livePeakQubits) || doc.livePeakQubits <= 0
+      || !Number.isSafeInteger(doc.windows) || doc.windows <= 0
+      || !['exact', 'expected'].includes(doc.tKind)
+      || !digest(doc.scheduleDigest) || !digest(doc.sourceSha256)
+      || !ARTIFACT_NAME.test(doc.artifactName || '')
+      || !doc.composableDesign || typeof doc.composableDesign !== 'object'
+      || !SAFE_TOKEN.test(doc.composableDesign.ppProvider || '')
+      || !SAFE_TOKEN.test(doc.composableDesign.ptpProvider || '')
+      || typeof doc.composableDesign.shiftedAdd !== 'boolean'
+      || !SAFE_TOKEN.test(doc.composableDesign.synthesis || '')
+      || !SAFE_TOKEN.test(doc.composableDesign.readout || '')
+      || !doc.leanCheck || typeof doc.leanCheck !== 'object'
+      || doc.leanCheck.verified !== true
+      || typeof doc.leanCheck.compiledSubmission !== 'boolean'
+      || !SAFE_TOKEN.test(doc.leanCheck.mode || ''))
+    throw new Error('Windowed publication summary does not match the verified PR');
+  return doc;
+}
+
+/** The comment for a verified windowed order-finding submission (Wave 2: zero GCS writes yet; unified order-finding leaderboard follow-up). */
+function windowedVerifiedBody(state, summary, author) {
+  const marker = `<!-- forshor-publication:${state.pr.headSha} -->`;
+  const verification = `https://github.com/${REPOSITORY}/actions/runs/${state.run.id}/attempts/${state.run.attempt}`;
+  const who = notify.mention(author);
+  const ds = summary.composableDesign;
+  const lc = summary.leanCheck;
+  return `${marker}\n### Windowed order-finding submission verified\n\n`
+    + `${who ? `${who}, ` : ''}verification passed for windowed order-finding commit \`${state.pr.headSha}\`.\n\n`
+    + `- **totalT:** \`${summary.totalT.toLocaleString('en-US')}\` (\`${summary.totalT}\`, \`tKind = ${summary.tKind}\`)\n`
+    + `- **livePeakQubits:** \`${summary.livePeakQubits.toLocaleString('en-US')}\` (\`${summary.livePeakQubits}\`)\n`
+    + `- **Windows:** \`${summary.windows}\` (\`scheduleDigest = ${summary.scheduleDigest.slice(0, 12)}\`)\n`
+    + `- **Composable design:** \`ppProvider = ${ds.ppProvider}\`, \`ptpProvider = ${ds.ptpProvider}\`, `
+    + `\`shiftedAdd = ${ds.shiftedAdd}\`, \`synthesis = ${ds.synthesis}\`, \`readout = ${ds.readout}\`\n`
+    + `- **Lean check:** \`compiledSubmission = ${lc.compiledSubmission}\` (\`mode = ${lc.mode}\`)\n`
+    + `- **Signed artifact:** [\`${summary.artifactName}\`](${verification}) (\`windowed-submission-result.json\`) · [Publisher workflow](${state.detailsUrl})\n\n`
+    + 'No GCS write occurred in this run. GCS publication into the **unified order-finding leaderboard** '
+    + '(windowed order-finding submissions compete in the same unified order-finding leaderboard and same plots as '
+    + 'standard ForShor order-finding submissions — never a separate board) is enabled in the follow-up PR. '
+    + 'This pull request remains open and is not closed automatically.\n';
+}
+
+async function commentWindowedOnce(github, context, state, summary, author) {
+  const body = windowedVerifiedBody(state, summary, author);
+  const marker = `<!-- forshor-publication:${state.pr.headSha} -->`;
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    ...context.repo, issue_number: state.pr.number, per_page: 100,
+  });
+  const existing = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker));
+  if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+  else await github.rest.issues.createComment({ ...context.repo, issue_number: state.pr.number, body });
+}
+
+function commentWindowed(github, context, state, summary, author) {
+  return withRetry(() => commentWindowedOnce(github, context, state, summary, author), { label: 'windowed verified comment' });
 }
 
 function comment(github, context, state, result, metadata, author) {
@@ -246,6 +315,22 @@ async function finalize({ github: client, context, core, outcome,
       await tellPublicationIncomplete({ github, context, core, state, author: current.user?.login, reason: outcome === 'cancelled' ? incompleteReason(outcome) : undefined });
       return;
     }
+    if (fs.existsSync(WINDOWED_SUMMARY_FILE)) {
+      const summary = windowedSummary(source, JSON.parse(fs.readFileSync(WINDOWED_SUMMARY_FILE, 'utf8')));
+      await commentWindowed(github, context, state, summary, current.user?.login);
+      const pr = await currentPullRequest(github, context, state);
+      if (!sameHead(pr, state)) {
+        await finishCheck(github, context, state, 'cancelled', 'Superseded submission', 'A newer commit needs its own checks. The PR remains open.');
+        return;
+      }
+      await finishCheck(github, context, state, 'success', 'Windowed order-finding submission verified',
+        `Verified **${summary.windows}** windows: \`totalT = ${summary.totalT.toLocaleString('en-US')}\` (\`${summary.tKind}\`), `
+        + `\`livePeakQubits = ${summary.livePeakQubits.toLocaleString('en-US')}\`, `
+        + `\`compiledSubmission = ${summary.leanCheck.compiledSubmission}\`. `
+        + 'GCS publication into the unified order-finding leaderboard (same unified order-finding leaderboard and same plots as standard ForShor order-finding submissions — no separate board) is enabled in the follow-up PR. '
+        + 'The PR remains open.');
+      return;
+    }
     const metadata = JSON.parse(fs.readFileSync('evaluation-metadata.json', 'utf8'));
     const result = receipt(source, metadata, JSON.parse(fs.readFileSync('publication-result.json', 'utf8')));
     await comment(github, context, state, result, metadata, current.user?.login);
@@ -335,4 +420,4 @@ async function report(args) {
   return reportBeforeBegin(args);
 }
 
-module.exports = { NAME, begin, finalize, report, reportBeforeBegin, incompleteReason, receipt, acceptedBody, duplicateOf, duplicateBody };
+module.exports = { NAME, begin, finalize, report, reportBeforeBegin, incompleteReason, receipt, acceptedBody, windowedSummary, windowedVerifiedBody, duplicateOf, duplicateBody };

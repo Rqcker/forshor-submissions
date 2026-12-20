@@ -14,7 +14,7 @@ class ForShorBuildListTests(unittest.TestCase):
         build = configuration(ROOT)["forshor_build"]
         for target in ("PolicySubmission", "PTPPolicySubmission", "forshor_policy_submission", "forshor_ptp_policy_submission",
                        "forshor_policy_submission_core", "TreePolicySubmission", "forshor_tree_policy_submission",
-                       "forshor_tree_policy_submission_core"):
+                       "forshor_tree_policy_submission_core", "WindowedPolicySubmission", "forshor_windowed_policy_submission"):
             self.assertEqual(build.count(target), 1, target)
         self.assertEqual(len(set(build)), len(build))
         self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9_.]+", target) for target in build))

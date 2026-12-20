@@ -469,7 +469,7 @@ class Data(unittest.TestCase):
         self.assertEqual(fpf.validate_flips(live), [])
         plan = {r["row"]: r for r in json.loads(fc.PLAN.read_text(encoding="utf-8"))["rows"]}
         for r in live["rows"]:
-            if r["row"] in ("INT", "AF"):      # freeing:integration -- the integration row only records the resulting refusal sites;
+            if r["row"] in ("INT", "AF", "WIN"):      # freeing:integration -- the integration row only records the resulting refusal sites;
                 # AF (the ancilla-free PhaseProduct) is no freeing row: it flips nothing and declares its new ids only
                 self.assertEqual((r["flips"], r["textChanges"], r["newSources"]), ([], [], []))
                 continue

@@ -14,7 +14,7 @@ intake and the overlays refuse today and turns every later change into a named, 
      nobody declared. A row may only flip refusals on its own list; an unready row is dropped by deleting its list entry.
   4. ENTRY KIND. `archive_policy.entry_kind` (and `entry_boards`, `entry_route`) of every archived index entry (104 at the
      snapshot), frozen as hashes by policy id, plus the axis defaults.
-  5. READOUT LEDGER PROBE. The four recorded readout pairs, the current pair (pin 183ae1c, `ruleSha256` 88ee5a27...), the
+  5. READOUT LEDGER PROBE. The four recorded readout pairs, the current pair (pin c5c1a0f, `ruleSha256` 6bcf7fd2...), the
      ledger snapshot and the size of the evidence ledger, and, over a `submission-results` snapshot, that every measured
      evidence object is in the ledger or names the current pair.
 
@@ -48,10 +48,10 @@ sys.path[:0] = [str(ROOT), str(HERE), str(ROOT / "evaluation"), str(ROOT / "scri
 import source_gate_surface as sgs  # noqa: E402
 
 #: The two readout facts the task pins: four recorded pairs, and the current pair.
-CURRENT_PIN = "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2"
-CURRENT_RULE_PREFIX = "88ee5a27"
+CURRENT_PIN = "c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04"
+CURRENT_RULE_PREFIX = "6bcf7fd2"
 RECORDED_PAIR_PINS = ("3a2b878c7e6194e182e10ad9bc06dec90e027a06", "ca934108f733b51cd5c5098cb131074c346cf6ca",
-                      "3ed5646037137fe27be2c25c07d350c784424fb1", "99f671f8f1d08b25c78e2b51b736c3524e3f9998", "624ea86ce73cf508fa0906be05190beb9d5f8570", "b5f9485a850a89c046c5c73a21929c4d4a000a2b", "ef6ae76d97062a3e91202e2aa4d1173ac68892d0")
+                      "3ed5646037137fe27be2c25c07d350c784424fb1", "99f671f8f1d08b25c78e2b51b736c3524e3f9998", "624ea86ce73cf508fa0906be05190beb9d5f8570", "b5f9485a850a89c046c5c73a21929c4d4a000a2b", "ef6ae76d97062a3e91202e2aa4d1173ac68892d0", "183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2")
 
 
 def h(text) -> str:

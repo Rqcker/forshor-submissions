@@ -1,5 +1,42 @@
 # Contributor CLI
 
+## Windowed order-finding proposals
+
+Use the complete submissions checkout with Python 3.12+ and Git. Start with the schedule editor's download or `docs/references/windowed.Policy.lean`. Back up your policy and replace `TableGeneration/Submission/Policy.lean` with the proposal. Only that file and optional `TableGeneration/Submission/summary.tex` may differ. Leave the edit uncommitted for local intake.
+
+```sh
+./forshor check
+./forshor submit --local --json
+./forshor status --local --json
+./forshor receipt --local --replay
+```
+
+Run these separately. `check` returns 2 with `R:window-pending` if the conditional budget fits; that is the expected prerequisite for saving a proposal. A refusal returns 1. `submit --local` makes a disposable Git snapshot, runs the standard verifier preflight, and saves the exact source, summary, schedule digest, base, snapshot and verifier fingerprint in the checkout’s private Git directory. A successful **save** exits 0. It does not push, open a PR, or change the working files, index or current branch. Repeating the same submission returns the same ID. `status --local` reports whether the saved files still match. `receipt --local` prints the record as JSON including your source. Add `--id ID` to either command to select an earlier submission. `--replay` requires the original base and compares the regenerated record. Do not save output in the checkout before submitting again.
+
+To estimate a saved proposal offline, point `--forshor` at a local ForShor checkout at `c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04`:
+
+```sh
+./forshor report --local --forshor PATH [--id ID]
+```
+
+Omit `--id ID` for the latest save. The command replays that record, then reads the pinned Git objects at `PATH` and estimates the saved source even if your working files have changed. A missing or mismatched input stops the command without printing a report. Success prints deterministic `forshor.local-window-report/v1` JSON to stdout only: `receipt` is the complete local record (including source and summary), `preview` contains the ordered `plan.rows` and `plan.sourceModel` estimates, and `ranked` and `publishable` are both false. This is not a score or a proof of recovery.
+
+For a private score-readiness handoff using the same checkout and saved ID:
+
+```sh
+./forshor score --local --forshor PATH [--id ID] --json
+```
+
+An intact replay **exits 2** with `forshor.local-window-score/v1` JSON: `status: incomplete`, `score: null`, `ranked: false`, `publishable: false`. `bindingDigest` hashes the canonical JSON `binding` (receipt ID, submission base and snapshot, verifier and file hashes, ordered widths and schedule digest, pinned revision and tree, plan digest, source-model estimate and conditional recovery screen). Even the reference schedule lacks an executed physical recovery proof and emitted price from the same run here. The digest is for comparison, not authentication. No external score, proof or price files are accepted.
+
+The same `bindingDigest` covers `binding.requiredApplications`: counts by role and an `ordered` list of U1 (PTP), U2 (PP), U5 (PTP) for each window. Each ID hashes canonical JSON `["forshor.required-application/v1", context, site]`, where `context` hashes the binding without `requiredApplications` and `site` is the list entry without `id`. Window and ordinal are zero-based. The multiplier digest covers the plan slice starting at `exponentOffset` for `width` powers. These are requirements; `missing` includes provider installation, physical leases and rate proof.
+
+`--id` requires 64 lowercase hexadecimal characters. A malformed ID is a usage error (exit 2). A missing latest ID, unavailable record, or tool or pin failure stops scoring (exit 2). A corrupt or inconsistent receipt exits 1. All these errors leave stdout empty; check stderr. Only exit 2 **with handoff JSON** means incomplete. None is a policy verdict.
+
+`status --local --json` reports `current: true` only when the base, files, reconstructed snapshot, verifier fingerprint and regenerated ordered application manifest match. Legacy records without a manifest remain readable but never current. Submit again locally to create a new record. Status does not rerun verifier preflight; use `receipt --local --replay` for that.
+
+**Hosted window proposal intake is controlled by `windowingIntake` in `scripts/ci/intake-state.json` (initially `closed`).** When opened, verified windowed order-finding submissions compete in the same unified order-finding leaderboard and same plots as standard ForShor order-finding submissions (never a separate board). While `windowingIntake` is `closed`, plain `submit` on this proposal type screens only and exits 2 for an eligible schedule. No PR is opened. The local record is a reproducibility aid, not a queue position or a verification receipt. Ordinary policy submission is unchanged.
+
 `forshor` is a standalone Python 3.12+ executable in this repository. It has no
 third-party Python dependencies. Run it as `./forshor` in the checkout, or copy
 the executable into a directory already on your PATH and use `forshor`.

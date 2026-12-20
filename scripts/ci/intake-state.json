@@ -1,5 +1,6 @@
 {
-  "state": "open",
-  "reason": "Hosted submission intake is paused pending release readback and opening approval.",
-  "updatedAt": null
+  "state": "paused",
+  "reason": "Scheduled maintenance: the verifier build cache is being refreshed. Hosted verification resumes when it completes.",
+  "updatedAt": null,
+  "windowingIntake": "closed"
 }

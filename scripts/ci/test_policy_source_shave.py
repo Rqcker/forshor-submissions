@@ -39,7 +39,7 @@ def design(fields):
 #: The operational pin before the local lift (upstream #317: ForShor ef6ae76): no `SHAVE_PINS` entry.
 FORMER_PIN = 'ef6ae76d97062a3e91202e2aa4d1173ac68892d0'
 #: Merged ForShor #102.
-LIVE_PIN = '183ae1cec4b2fc27a1a115dcbf8b2b74638e8cc2'
+LIVE_PIN = 'c5c1a0fc9c9284d80be5788d0b41892f4fd9bb04'
 
 
 class CoherentMethods(unittest.TestCase):

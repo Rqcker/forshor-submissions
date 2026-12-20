@@ -113,6 +113,7 @@ jobs:
       - name: Run verifier preflight
         working-directory: submission
         env:
+          FORSHOR_INTAKE_STATE: ${{ github.event_name == 'pull_request' && format('{0}/admission-controls/scripts/ci/intake-state.json', github.workspace) || format('{0}/verifier/scripts/ci/intake-state.json', github.workspace) }}
           TABLE_GEN_LOGIN: ${{ github.event.pull_request.user.login || 'local-check' }}
           TABLE_GEN_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
           TABLE_GEN_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
@@ -131,11 +132,12 @@ jobs:
           import sys
           from pathlib import Path
           result = json.loads(Path('submission/artifacts/table-generation-submission-result.json').read_text())
-          kind = 'policy' if result.get('kind') == 'policy' else 'table'
+          raw_kind = result.get('kind')
+          kind = 'windowed' if raw_kind == 'windowed' else ('policy' if raw_kind == 'policy' else 'table')
           print('kind=' + kind)
           # `route` only decides whether the STO build is needed. It uses the verifier's own is_tree_file; any doubt (an older
           # verifier without it, an unreadable file) leaves 'band', which builds everything as before.
-          route = 'band'
+          route = 'windowed' if kind == 'windowed' else 'band'
           if kind == 'policy':
               try:
                   sys.path.insert(0, 'verifier')
@@ -183,6 +185,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/pp_entry.py fetch --source ../submission/TableGeneration/Submission/Policy.lean --out "$RUNNER_TEMP/pp-entry" || true
 
+      - name: Check windowed source before compilation or replay
+        if: steps.format.outputs.kind == 'windowed'
+        working-directory: verifier
+        env:
+          FORSHOR_INTAKE_STATE: ${{ github.event_name == 'pull_request' && format('{0}/admission-controls/scripts/ci/intake-state.json', github.workspace) || format('{0}/verifier/scripts/ci/intake-state.json', github.workspace) }}
+        run: |
+          python3 -B scripts/ci/policy_source.py ../submission/TableGeneration/Submission/Policy.lean \
+            --artifacts ../submission/artifacts \
+            --intake-state "$FORSHOR_INTAKE_STATE"
+
       # The publisher compares this marker with main's verification identity (publication.js `archive`): it is the check that main's rules did not change
       # while the submission was verified. Policy submissions write no receipt, so nothing is looked up.
       # `verifier` is the pull request's BASE commit, and a pull request keeps the base it was opened at: one opened before the new flag existed carries the
@@ -204,18 +216,18 @@ jobs:
 
       - name: Restore policy resource engine
         timeout-minutes: 20
-        if: steps.format.outputs.kind == 'policy'
+        if: steps.format.outputs.kind == 'policy' || steps.format.outputs.kind == 'windowed'
         uses: ./verifier/.github/actions/policy-engine-environment
         with:
           source: verifier
 
       - name: Prepare policy Lean checkers
         timeout-minutes: 75
-        if: steps.format.outputs.kind == 'policy'
+        if: steps.format.outputs.kind == 'policy' || steps.format.outputs.kind == 'windowed'
         uses: ./verifier/.github/actions/policy-lean-environment
         with:
-          # A tree submission reads only three files of the STO checkout (lean-toolchain, lake-manifest.json, PROVENANCE.md).
-          build-sto: ${{ steps.format.outputs.route != 'tree' }}
+          # Tree and windowed routes skip restoring and building the STO checkout.
+          build-sto: ${{ steps.format.outputs.route != 'tree' && steps.format.outputs.route != 'windowed' }}
 
       # Restore the build cache produced by `lean-build-cache.yml` on `main`.
       #
@@ -307,6 +319,25 @@ jobs:
         if: steps.format.outputs.kind == 'table'
         working-directory: submission
         run: python3 ../verifier/scripts/test_submission_syntax_gate.py
+
+      - name: Prepare windowed verifier key and checker environment
+        timeout-minutes: 10
+        if: steps.format.outputs.kind == 'windowed'
+        env:
+          FORSHOR_INTAKE_STATE: ${{ github.event_name == 'pull_request' && format('{0}/admission-controls/scripts/ci/intake-state.json', github.workspace) || format('{0}/verifier/scripts/ci/intake-state.json', github.workspace) }}
+        run: |
+          set -euo pipefail
+          key_dir="$RUNNER_TEMP/windowed-verifier"
+          mkdir -p "$key_dir"
+          chmod 700 "$key_dir"
+          key_file="$key_dir/verifier-hmac.key"
+          python3 -B -c 'import os, pathlib, sys; p = pathlib.Path(sys.argv[1]); p.write_text(os.urandom(32).hex() + "\n"); p.chmod(0o600)' "$key_file"
+          echo "FORSHOR_WINDOWED_VERIFIER_KEY_FILE=$key_file" >> "$GITHUB_ENV"
+          echo "FORSHOR_INTAKE_STATE=$FORSHOR_INTAKE_STATE" >> "$GITHUB_ENV"
+          echo "FORSHOR_WINDOWED_REQUIRE_QUALTRAN=1" >> "$GITHUB_ENV"
+          if [ -x policy-forshor/.lake/build/bin/forshor_windowed_policy_submission ]; then
+            echo "FORSHOR_WINDOWED_BIN=$PWD/policy-forshor/.lake/build/bin/forshor_windowed_policy_submission" >> "$GITHUB_ENV"
+          fi
 
       # Run telemetry, for capacity planning. A background sampler (lowest priority, outside the uploaded results directory) appends one line every two seconds: free
       # memory and swap, the load, and the five largest processes with their command lines. The cache sizes are measured once here and once after the verifier. It reads
@@ -514,6 +545,17 @@ jobs:
           name: policy-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
           path: policy-bootstrap.json
           if-no-files-found: ignore
+
+      - name: Verify signed windowed submission artifact
+        timeout-minutes: 5
+        if: steps.format.outputs.kind == 'windowed'
+        working-directory: verifier
+        run: |
+          set -euo pipefail
+          python3 -B evaluation/harness/windowed_auth.py verify-staging-result \
+            --result ../submission/artifacts/windowed-submission-result.json \
+            --verifier-key-file "$FORSHOR_WINDOWED_VERIFIER_KEY_FILE"
+          rm -f "$FORSHOR_WINDOWED_VERIFIER_KEY_FILE"
 
       - name: Upload verification artifacts
         if: always()
