@@ -23,6 +23,9 @@ def proposal(runs):
     return RAW.replace(b'(14, 27), (143, 26)', runs)
 
 
+#: The shipped scripts/ci/intake-state.json decides whether a whole windowed submission passes the source gate.
+WINDOWING_OPEN = policy_source.read_windowing_intake() == 'open'
+
 class WindowedProposal(unittest.TestCase):
     def test_source_gate_file_and_stdin_use_the_same_crlf_limits(self):
         gate = ROOT / 'scripts/ci/policy_source.py'
@@ -30,7 +33,7 @@ class WindowedProposal(unittest.TestCase):
         cases = [
             (ordinary + (b'--' + b'x'*996 + b'\r\n')*1000, 0, b''),
             (ordinary + b' ' * 980000 + b'\r\n' * 35000, 1, b'exceeds 1000000 bytes'),
-            (RAW.replace(b'\n', b'\r\n'), 2, b'R:window-pending'),
+            (RAW.replace(b'\n', b'\r\n'), *((0, b'') if WINDOWING_OPEN else (2, b'R:window-pending'))),
             (RAW + b'\r\n'*33000, 1, b'R:window-size'),
         ]
         with tempfile.TemporaryDirectory() as folder:
@@ -180,7 +183,13 @@ class WindowedProposal(unittest.TestCase):
                 windowed.read_source(large)
 
     def test_ordinary_verifier_refuses_an_unpriced_selector(self):
-        for text in [RAW.decode(), 'def submittedWindowing : Bool := true', 'def submittedWindows : List Nat := [27]']:
+        # A whole windowed submission follows the shipped windowingIntake; stray selectors are refused either way.
+        if WINDOWING_OPEN:
+            policy_source.validate(RAW.decode())
+        else:
+            with self.assertRaisesRegex(ValueError, 'R:window-pending'):
+                policy_source.validate(RAW.decode())
+        for text in ['def submittedWindowing : Bool := true', 'def submittedWindows : List Nat := [27]']:
             with self.assertRaisesRegex(ValueError, 'R:window-pending'):
                 policy_source.validate(text)
 
