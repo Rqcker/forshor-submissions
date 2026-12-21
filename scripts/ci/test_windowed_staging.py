@@ -57,17 +57,20 @@ SCHED_WIDTH8 = "(512, 8)"
 
 
 class WindowedStagingTests(unittest.TestCase):
-    def test_shipped_intake_state_defaults_closed_and_refuses_windowed(self):
+    def test_shipped_intake_state_decides_windowed_admission(self):
         state_doc = json.loads((ROOT / "scripts/ci/intake-state.json").read_text(encoding="utf-8"))
         # Wave 2 ships with Track 1 hosted intake paused for the cache warm; resuming it and opening windowing are later
-        # one-line flips of this file. Either Track 1 state is valid here; windowing stays closed until its own flip.
+        # one-line flips of this file. Either state is valid here; the shipped windowing state decides the refusal.
         self.assertIn(state_doc.get("state"), ("open", "paused"))
         if state_doc.get("state") != "open":
             self.assertTrue(str(state_doc.get("reason", "")).strip())
-        self.assertEqual(state_doc.get("windowingIntake"), "closed")
-        self.assertEqual(policy_source.read_windowing_intake(), "closed")
+        self.assertIn(state_doc.get("windowingIntake"), ("open", "closed"))
+        self.assertEqual(policy_source.read_windowing_intake(), state_doc["windowingIntake"])
         src = _make_policy(SCHED_25_FIRST)
-        with self.assertRaisesRegex(policy_source.WindowedIncomplete, "R:window-pending"):
+        if state_doc["windowingIntake"] == "closed":
+            with self.assertRaisesRegex(policy_source.WindowedIncomplete, "R:window-pending"):
+                policy_source.validate(src)
+        else:
             policy_source.validate(src)
 
     def test_open_intake_accepts_legal_schedules_and_refuses_illegal_pre_lean(self):

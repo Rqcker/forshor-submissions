@@ -353,7 +353,7 @@ test('a paused Track 1 intake with windowing closed is valid, and admit refuses 
   assert.throws(() => intakeStateOf({ ...pausedClosed, windowingIntake: 'paused' }), /Invalid submission intake state/);
   const shipped = readIntakeState('scripts/ci/intake-state.json');
   assert.ok(['open', 'paused'].includes(shipped.state));
-  assert.equal(shipped.windowingIntake, 'closed');
+  assert.ok(['open', 'closed'].includes(shipped.windowingIntake));
   const r = rig();
   let historyCalls = 0;
   r.github.rest.actions.listWorkflowRuns = async () => { historyCalls++; return { data: { total_count: 0, workflow_runs: [] } }; };
