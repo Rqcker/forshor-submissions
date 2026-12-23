@@ -2194,6 +2194,76 @@ class CompiledPolicy:
 
 
 # ---------------------------------------------------------------- live forshor --clean runner
+class ForShorRefusal(RuntimeError):
+    """A refusal the pinned ForShor-Rust binary returned for a well-formed request (`ok: false`).
+
+    `refusal_class` is the binary's `forshor_schema::RefusalClass`: `REJECTION` and `UNSUPPORTED` are verdicts on the
+    submission; `LIMIT` and `STOP` are stops that say nothing about it. The message keeps the historical
+    `forshor refused request: ` / `forshor inner result not ok: ` prefixes and the JSON, so existing readers of `str(exc)`
+    (the secondary-delta budget skip) see the same text.
+    """
+
+    VERDICT_CLASSES = ("REJECTION", "UNSUPPORTED")
+
+    def __init__(self, message: str, *, code: str, refusal_class: str, reason: str, detail: Optional[str],
+                 board: Optional[str], delta: Optional[str]) -> None:
+        super().__init__(message)
+        self.code = code
+        self.refusal_class = refusal_class
+        self.reason = reason
+        self.detail = detail
+        self.board = board
+        self.delta = delta
+
+    @property
+    def is_verdict(self) -> bool:
+        return self.refusal_class in self.VERDICT_CLASSES
+
+    def sentence(self) -> str:
+        """The participant-facing reason: where the binary refused, its reason (and detail), and its stable code."""
+        where = f" on board {self.board}" if self.board else ""
+        if self.delta:
+            where += f" at delta {self.delta}"
+        text = self.reason
+        if self.detail and self.detail not in text:
+            text = f"{text}: {self.detail}"
+        return f"ForShor-Rust refused the policy{where}: {text} ({self.code})"
+
+    @classmethod
+    def _build(cls, prefix: str, doc: dict[str, Any], refusal: Any, payload: dict[str, Any]) -> "ForShorRefusal":
+        ref = refusal if isinstance(refusal, dict) else {}
+        reason = ref.get("reason") if isinstance(ref.get("reason"), str) else doc.get("reason")
+        reason = reason if isinstance(reason, str) and reason else "refused"
+        code = ref.get("code") if isinstance(ref.get("code"), str) else doc.get("refusal_code")
+        if not isinstance(code, str) or not code:
+            code = reason if reason.startswith("E:") else f"E:{reason}"
+        klass = ref.get("class") if isinstance(ref.get("class"), str) else doc.get("class")
+        if not isinstance(klass, str) or klass.upper() not in ("REJECTION", "UNSUPPORTED", "LIMIT", "STOP"):
+            state = doc.get("state")
+            klass = {"resource_limit": "LIMIT", "execution_error": "STOP", "unsupported": "UNSUPPORTED"}.get(
+                state if isinstance(state, str) else "", "REJECTION")
+        detail = ref.get("detail") if isinstance(ref.get("detail"), str) else doc.get("detail")
+        board = payload.get("board") if isinstance(payload, dict) else None
+        delta = payload.get("delta") if isinstance(payload, dict) else None
+        return cls(
+            prefix + json.dumps(doc, sort_keys=True),
+            code=code,
+            refusal_class=klass.upper(),
+            reason=reason,
+            detail=detail if isinstance(detail, str) and detail else None,
+            board=board if isinstance(board, str) else None,
+            delta=delta if isinstance(delta, str) else None,
+        )
+
+    @classmethod
+    def from_envelope(cls, envelope: dict[str, Any], payload: dict[str, Any]) -> "ForShorRefusal":
+        return cls._build("forshor refused request: ", envelope, envelope.get("refusal"), payload)
+
+    @classmethod
+    def from_inner(cls, result: dict[str, Any], payload: dict[str, Any]) -> "ForShorRefusal":
+        return cls._build("forshor inner result not ok: ", result, result.get("refusal"), payload)
+
+
 def run_forshor_clean(
     binary: Path,
     payload: dict[str, Any],
@@ -2221,9 +2291,11 @@ def run_forshor_clean(
         raise RuntimeError(f"expected 1 JSON line from forshor, got {len(lines)}")
     envelope = json.loads(lines[0])
     if not envelope.get("ok"):
-        raise RuntimeError(f"forshor refused request: {json.dumps(envelope, sort_keys=True)}")
+        raise ForShorRefusal.from_envelope(envelope, payload)
     result = envelope.get("result")
     if not isinstance(result, dict) or not result.get("ok"):
+        if isinstance(result, dict):
+            raise ForShorRefusal.from_inner(result, payload)
         raise RuntimeError(f"forshor inner result not ok: {json.dumps(result, sort_keys=True)}")
     return envelope, result
 

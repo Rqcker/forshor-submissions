@@ -672,7 +672,7 @@ def check(root=None, base=None, hosted=False, legacy_compat=False):
     summary.unlink(missing_ok=True)
     # The script, config, adapters and model come from the fetched main commit.
     try:
-        logged(root, 'Checking the submission in Lean', [sys.executable, 'scripts/verifier.py',
+        logged(root, 'Checking the submission', [sys.executable, 'scripts/verifier.py',
                '--out-dir', str(artifacts)], cache, env)
     except UserError as error:
         line = stage_seconds(artifacts, limits)
@@ -971,7 +971,7 @@ def inspect_status(submission, inspected):
                 stale = read_check_result(Path(directory) / 'publication-stale.json')
                 return publication_result(candidate, source, result, submission, verification, stale=stale)
         inspected.add(key)
-    return {'stage': 'Lean passed; waiting for resource estimation and publication',
+    return {'stage': 'Verification passed; waiting for resource estimation and publication',
             'verification': verification['html_url'], 'pr': submission['url']}
 
 

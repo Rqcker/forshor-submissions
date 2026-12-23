@@ -15,6 +15,7 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -80,6 +81,15 @@ _RATIONAL_RE = re.compile(r"^([1-9][0-9]*)/([1-9][0-9]*)$")
 _MODULE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
 _POS_DEC_RE = re.compile(r"^[1-9][0-9]{0,1233}$")
 DELTA_PRESETS = ("1e-2", "3e-4", "1e-4", "1e-6")
+
+# Participant-facing refusal sentences (stable codes first). A refusal is reported as `Rejected: <sentence>`.
+A2Z_REFUSAL = (
+    "ptp_squarer_a2z_refused: ptp_squarer_a2z builds an A^2 Z squarer circuit, which is not the circuit any board scores "
+    "(PhaseTripleProduct multiplies three registers A, B and Z); remove ptp_squarer_a2z"
+)
+NOT_PRICED_CODE = "not_priced"
+# Result states that carry no complete price: never verified, archived or published.
+UNPRICED_STATES = frozenset({"needs_derivation", "archived_reference"})
 
 ALLOWED_BOARDS = frozenset({"pp", "ptp", "full", "compose"})
 WRAPPER_ONLY_KEYS = frozenset({"schema", "title", "legacyCompat"})
@@ -728,11 +738,9 @@ def _validate_request_object(
     if pp_modmul_score and triple:
         raise StrictSubmissionError("pp_modmul_requires_pp: pp_modmul_score is only allowed on PhaseProduct")
 
-    ptp_squarer_a2z = _require_strict_bool(req.get("ptp_squarer_a2z", False), f"{where}.ptp_squarer_a2z")
-    if ptp_squarer_a2z and not triple:
-        raise StrictSubmissionError("ptp_squarer_requires_ptp: ptp_squarer_a2z is only allowed on PhaseTripleProduct")
-    if ptp_squarer_a2z and mixed_overflow:
-        raise StrictSubmissionError("ptp_squarer_mixed_overflow: ptp_squarer_a2z cannot use per-node overflow list")
+    # An A^2 Z squarer is a different circuit from every board's circuit: refused on every board and in every module.
+    if _require_strict_bool(req.get("ptp_squarer_a2z", False), f"{where}.ptp_squarer_a2z"):
+        raise StrictSubmissionError(A2Z_REFUSAL)
 
     norm_req: Dict[str, Any] = {
         "mode": mode,
@@ -745,8 +753,6 @@ def _validate_request_object(
         norm_req["sliced_add"] = True
     if pp_modmul_score:
         norm_req["pp_modmul_score"] = True
-    if ptp_squarer_a2z:
-        norm_req["ptp_squarer_a2z"] = True
 
     if "tree" in req:
         t_val = req["tree"]
@@ -789,10 +795,6 @@ def _validate_request_object(
                 if not (1 <= wi <= 65536):
                     raise StrictSubmissionError(f"{where}.{w_key}[{j}]: width {wi} out of range 1..65536")
                 norm_ws.append(wi)
-            if ptp_squarer_a2z and norm_ws[0] != norm_ws[1]:
-                raise StrictSubmissionError(
-                    f"ptp_squarer_unequal_ab: ptp_squarer_a2z requires equal A/B widths (got {norm_ws[0]} != {norm_ws[1]})"
-                )
             norm_req[w_key] = norm_ws
 
     # Ancilla-free node options.
@@ -2458,6 +2460,74 @@ def _build_cli_request(
     return cli_req
 
 
+def _not_priced(where: str, why: str) -> StrictSubmissionError:
+    return StrictSubmissionError(
+        f"{NOT_PRICED_CODE}: the ForShor-Rust result {where} is not priced ({why}); "
+        "only a result with a complete bill (Q, T and the Qualtran cross-check) is verified or published"
+    )
+
+
+def _is_positive_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool) and val > 0
+
+
+def _is_positive_number(val: Any) -> bool:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return False
+    return math.isfinite(float(val)) and val > 0
+
+
+def _require_priced_bill(bill: Dict[str, Any], where: str) -> None:
+    """Refuse a bill that claims acceptance without a price: Q and T present and positive, and a priced state."""
+    state = bill.get("state")
+    if isinstance(state, str) and state in UNPRICED_STATES:
+        raise _not_priced(where, f"state {state}")
+    missing = [k for k, ok in (("Q", _is_positive_int(bill.get("Q"))), ("T", _is_positive_number(bill.get("T")))) if not ok]
+    if missing:
+        raise _not_priced(where, "no " + " and no ".join(missing))
+
+
+def _find_a2z_marker(node: Any, depth: int = 0) -> bool:
+    """True when a CLI result's binding/product/composition says it built an A^2 Z squarer circuit."""
+    if depth > 12:
+        return False
+    if isinstance(node, dict):
+        for key, val in node.items():
+            if key == "ptp_squarer_a2z" and val is True:
+                return True
+            if key in ("route_scope", "basis") and isinstance(val, str) and "squarer_a2z" in val:
+                return True
+            if key == "squarer_a2z" and val:
+                return True
+            if isinstance(val, (dict, list)) and _find_a2z_marker(val, depth + 1):
+                return True
+    elif isinstance(node, list):
+        return any(_find_a2z_marker(v, depth + 1) for v in node[:4096])
+    return False
+
+
+def _refuse_a2z_result(res: Dict[str, Any]) -> None:
+    if any(_find_a2z_marker(res.get(k)) for k in ("binding", "product", "composition", "bill")):
+        raise StrictSubmissionError(A2Z_REFUSAL)
+
+
+def require_publishable_record(v: Dict[str, Any]) -> None:
+    """Defense in depth before archiving: every recorded bill priced and the Qualtran cross-check present and agreeing."""
+    bills = v.get("bills")
+    if not isinstance(bills, dict) or not bills:
+        raise _not_priced("in this verification", "no bill")
+    for key, bill in bills.items():
+        if not isinstance(bill, dict):
+            raise _not_priced(f"for {key}", "no bill")
+        _require_priced_bill(bill, f"for {key}")
+    qt = v.get("qualtranCheck")
+    if not isinstance(qt, dict) or qt.get("checked") is not True or qt.get("agree") is not True:
+        raise _not_priced("in this verification", "no Qualtran cross-check")
+    canonical = v.get("canonicalSubmission")
+    if _find_a2z_marker(canonical):
+        raise StrictSubmissionError(A2Z_REFUSAL)
+
+
 # ---------------------------------------------------------------- verify-only
 def verify_only(
     *,
@@ -2585,6 +2655,7 @@ def verify_only(
                 if delta != "1e-2" and any(tok in msg for tok in _SECONDARY_BUDGET_REFUSALS):
                     continue
                 raise
+            _refuse_a2z_result(res)
             if first_env is None:
                 first_env = env
             if circuit_ir_doc is None and isinstance(res.get("circuit_ir"), dict):
@@ -2605,6 +2676,7 @@ def verify_only(
             }
             if metrics["Q_disjoint"] is not None:
                 bill_rec["Q_disjoint"] = metrics["Q_disjoint"]
+            _require_priced_bill(bill_rec, f"for board {cli_req['board']} at delta {delta}")
             bills[f"{b}/{delta}"] = bill_rec
 
     assert first_env is not None
@@ -2626,27 +2698,9 @@ def verify_only(
             "deltaT": qt_sum["delta_t"],
             "circuitIr": circuit_ir_doc,
         }
-    elif require_circuit_ir:
-        raise qualtran_crosscheck.QualtranCrosscheckError(
-            "E:ir-missing",
-            "circuit_ir was required for Qualtran cross-check but absent from CLI response",
-        )
     else:
-        fallback_ir_sha = epoch_rust.sha256_canonical({
-            "policyDigest": policy_digest,
-            "bills": bills,
-            "edition": first_env.get("edition") or pin["edition"],
-        })
-        qualtran_check = {
-            "checked": False,
-            "agree": None,
-            "verifierBackend": "none-emitted",
-            "circuitIrSha256": fallback_ir_sha,
-            "deltaQ": None,
-            "deltaToffoliAnd": None,
-            "deltaRot": None,
-            "deltaT": None,
-        }
+        # `require_circuit_ir` is kept for callers; the cross-check is now always required (an unchecked bill is unpriced).
+        raise _not_priced("for this policy", "no circuit IR, so no Qualtran cross-check")
 
     bin_sha = export_site_v2.sha256_file(binary) if binary.is_file() else hashlib.sha256(str(binary).encode()).hexdigest()
     canonical_sub_sha = epoch_rust.sha256_canonical(canonical_sub)
@@ -2821,32 +2875,8 @@ def publish_from(
             if recorded_bill.get(rat_k) is not None and cold_bill.get(rat_k) != recorded_bill.get(rat_k):
                 raise ValueError(f"cold re-verify {rat_k} mismatch on {bd_key}")
 
-    # Append-only archive write (preserves all 207 historical entries untouched!).
-    if local_archive_only:
-        archive_policy.write_rust_policy(
-            archive_checkout,
-            v,
-            login=login,
-            pull=pull,
-            head_sha=head_sha,
-            run_id=str(run_id),
-            source=source_text,
-            summary=summary_text,
-        )
-        archive_commit = "0" * 40
-    else:
-        arch_res = archive_policy.archive_rust_policy(
-            archive_checkout,
-            v,
-            login=login,
-            pull=pull,
-            head_sha=head_sha,
-            run_id=str(run_id),
-            source=source_text,
-            summary=summary_text,
-            token=archive_token or os.environ.get("GH_TOKEN"),
-        )
-        archive_commit = arch_res["commit"]
+    # Defense in depth: an unpriced or unchecked record is never archived or published.
+    require_publishable_record(v)
 
     pin = epoch_rust.load_pin(pin_path)
     if mode_profile == "rust_v21":
@@ -2874,6 +2904,7 @@ def publish_from(
     }
 
     sidecar_holder: Dict[str, Any] = {}
+    archive_holder: Dict[str, Any] = {}
 
     def _price_once() -> Dict[str, Any]:
         legacy_prov = (
@@ -2900,7 +2931,7 @@ def publish_from(
             circuit_ir_sha256=qt_record.get("circuitIrSha256"),
             qualtran_summary=qt_summary,
             legacy_provenance=legacy_prov,
-            archive_commit=archive_commit,
+            archive_commit=archive_holder.get("commit"),
         )
         sidecar_holder["sidecar"] = sidecar
         return pub_req
@@ -2916,17 +2947,63 @@ def publish_from(
         send_request = send_request or (lambda payload: request_json(base_url + "/v2/publish", token, payload))
     assert send_request is not None
 
+    # Publishability preflight BEFORE the append-only archive write: a retired submission, the reserved handle, or a
+    # live epoch built for another model is refused with nothing archived (an archived-but-unpublished entry would
+    # otherwise count as a prior submission when the same policy is submitted again). The request is priced here too,
+    # so an export refusal also leaves nothing archived; the recovery loop re-reads the state and refreshes the
+    # archive view and `archiveCommit` on every send.
+    pre_state = fetch_state()
+    already = publish_v2.already_published(pre_state, metadata)
+    template: Optional[Dict[str, Any]] = None
+    if not already:
+        publish_v2.policy_name(pre_state, metadata["githubLogin"])
+        publish_v2.check_model(pre_state, model)
+        template = _price_once()
+
+    # Append-only archive write (preserves all 207 historical entries untouched!). It comes after the publisher's
+    # state was read and the request was priced, so a request the live epoch cannot take is never archived. It is
+    # idempotent for the same head commit and policy, so an already-published evaluation re-runs it harmlessly.
+    if local_archive_only:
+        archive_policy.write_rust_policy(
+            archive_checkout,
+            v,
+            login=login,
+            pull=pull,
+            head_sha=head_sha,
+            run_id=str(run_id),
+            source=source_text,
+            summary=summary_text,
+        )
+        archive_commit = "0" * 40
+    else:
+        arch_res = archive_policy.archive_rust_policy(
+            archive_checkout,
+            v,
+            login=login,
+            pull=pull,
+            head_sha=head_sha,
+            run_id=str(run_id),
+            source=source_text,
+            summary=summary_text,
+            token=archive_token or os.environ.get("GH_TOKEN"),
+        )
+        archive_commit = arch_res["commit"]
+    archive_holder["commit"] = archive_commit
+
     if refresh_archive_fn is None:
         if local_archive_only:
             refresh_archive_fn = lambda: (sorted(set(archive_policy.policy_ids(archive_checkout))), archive_commit)
         else:
             refresh_archive_fn = lambda: publish_v2._archive_view(archive_checkout)
 
+    def _priced_template() -> Dict[str, Any]:
+        return template if template is not None else _price_once()
+
     pub_result = publish_v2.publish_v2_with_recovery(
         metadata,
         model,
         fetch_state,
-        _price_once,
+        _priced_template,
         refresh_archive_fn,
         send_request,
     )
@@ -2952,6 +3029,15 @@ def publish_from(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return receipt
+
+
+_REASON_CODE_RE = re.compile(r"^([a-z][a-z0-9_]{2,63}|E:[A-Za-z0-9_.:-]{1,80}): ")
+
+
+def _reason_code(reason: str) -> Optional[str]:
+    """The stable code a refusal sentence leads with (`not_priced: ...`, `E:ir-missing: ...`), if any."""
+    m = _REASON_CODE_RE.match(reason)
+    return m.group(1) if m else None
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -3028,9 +3114,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     except (StrictSubmissionError, legacy_lean_bridge.LegacyBridgeRejected, qualtran_crosscheck.QualtranCrosscheckError) as err:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps({"refused": True, "stage": "rust-intake", "reason": str(err)}, indent=2) + "\n", encoding="utf-8")
+        doc = {"refused": True, "fault": "verdict", "stage": "rust-intake", "reason": str(err)}
+        code = getattr(err, "code", None) or _reason_code(str(err))
+        if code:
+            doc["code"] = code
+        args.out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         print(str(err), file=sys.stderr)
         return 1
+    except export_site_v2.ForShorRefusal as err:
+        # The pinned binary answered: a REJECTION/UNSUPPORTED is a verdict on the policy (`Rejected: <reason>`); a
+        # LIMIT/STOP is a deterministic stop of the same binary on the same input, never a verdict.
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        if err.is_verdict:
+            doc = {"refused": True, "fault": "verdict", "stage": "rust-policy", "reason": err.sentence(), "code": err.code}
+            ret = 1
+        else:
+            doc = {"failed": True, "fault": "deterministic", "deterministic": True, "stage": "rust-policy",
+                   "error": err.sentence(), "code": err.code}
+            ret = 2
+        args.out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        print(str(err), file=sys.stderr)
+        return ret
+    except subprocess.TimeoutExpired as err:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps({"failed": True, "fault": "limit", "stage": "timeout",
+                                        "error": f"time limit reached: forshor did not answer within {err.timeout} s"}, indent=2) + "\n", encoding="utf-8")
+        print(f"timeout: {err}", file=sys.stderr)
+        return 2
     except Exception as err:  # noqa: BLE001
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps({"failed": True, "stage": "rust-intake", "error": f"{type(err).__name__}: {err}"}, indent=2) + "\n", encoding="utf-8")

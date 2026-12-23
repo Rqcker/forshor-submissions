@@ -39,7 +39,7 @@ async function begin({ github: client, context, run, pr }) {
   const body = { ...context.repo, name: NAME, details_url: detailsUrl, external_id: externalId,
     status: 'in_progress', started_at: new Date().toISOString(),
     output: { title: 'Waiting for resource estimation and publication',
-      summary: `[Publisher workflow](${detailsUrl}). Lean verification is being inspected. This check succeeds only after results are published.` } };
+      summary: `[Publisher workflow](${detailsUrl}). The verification is being inspected. This check succeeds only after results are published.` } };
   const { data: check } = existing
     ? await github.rest.checks.update({ ...body, check_run_id: existing.id })
     : await github.rest.checks.create({ ...body, head_sha: pr.headSha });
@@ -59,8 +59,8 @@ function receipt(source, metadata, result) {
   if (metadata.repository !== REPOSITORY || metadata.headSha !== source.pr.headSha
       || metadata.pullRequestUrl !== expectedPr || !/^[1-9][0-9]*$/.test(metadata.runId)
       || !digest(metadata.evaluationKey)) throw new Error('Publication metadata does not match the verified PR');
-  if (metadata.kind === 'policy') {
-    if (result.schema !== 'forshor.publication/v2' || result.kind !== 'policy'
+  if (metadata.kind === 'policy' || metadata.kind === 'rust-policy') {
+    if (result.schema !== 'forshor.publication/v2' || result.kind !== metadata.kind
         || result.policy?.headSha !== metadata.headSha || result.policy?.login !== metadata.githubLogin
         || result.policy?.pull !== source.pr.number || result.policy?.digest !== metadata.policyDigest
         || !digest(metadata.policyDigest) || !/^[a-f0-9]{16}$/.test(metadata.epoch))
@@ -90,14 +90,15 @@ function sameHead(pr, state) {
 function acceptedBody(state, result, metadata, author) {
   const marker = `<!-- forshor-publication:${state.pr.headSha} -->`;
   const verification = `https://github.com/${REPOSITORY}/actions/runs/${state.run.id}/attempts/${state.run.attempt}`;
-  const isPolicy = metadata.kind === 'policy';
+  const rust = metadata.kind === 'rust-policy';
+  const isPolicy = metadata.kind === 'policy' || rust;   // both are archived under policy-submissions and published to the v2 boards
   const archive = `https://github.com/${REPOSITORY}/tree/submission-results/results/${isPolicy ? 'policy-submissions' : 'policies'}/${state.pr.headSha}`;
   const snapshotPath = isPolicy ? `/results/v2/e/${metadata.epoch}/s/${result.snapshotId}/dashboard.json` : `/results/snapshots/${result.snapshotId}/dashboard.json`;
   const snapshot = result.snapshotId ? `\nSnapshot: [\`${result.snapshotId.slice(0, 12)}\`](${DASHBOARD}${snapshotPath}).` : '';
   const who = notify.mention(author);
   return `${marker}\n### Submission accepted and published\n\n`
-    + `${who ? `${who}, ` : ''}Lean verification passed and Google confirmed publication for commit \`${state.pr.headSha}\`.\n\n`
-    + `[Lean verification](${verification}) · [Qualtran and publication](${state.detailsUrl}) · [Archived ${isPolicy ? 'policy' : 'table'}](${archive}) · [Published dashboard](${DASHBOARD})${snapshot}\n\n`
+    + `${who ? `${who}, ` : ''}${notify.PASSED[rust ? 'rust' : 'lean']} and Google confirmed publication for commit \`${state.pr.headSha}\`.\n\n`
+    + `[${rust ? 'ForShor-Rust verification' : 'Lean verification'}](${verification}) · [Qualtran and publication](${state.detailsUrl}) · [Archived ${isPolicy ? 'policy' : 'table'}](${archive}) · [Published dashboard](${DASHBOARD})${snapshot}\n\n`
     + (isPolicy ? `Refresh the dashboard to see ${result.name ? `\`${result.name}\`` : 'your policy'}. A valid policy need not take first place. ` : 'Refresh the dashboard to see the latest results. A valid table need not change the winning plan. ')
     + 'Accepted submission PRs are closed without merging; their results and source remain in the archive. '
     + `Use a new submission PR for your next ${isPolicy ? 'policy' : 'table'}.`
@@ -191,11 +192,17 @@ async function commentOnce(github, context, state, result, metadata, author) {
  */
 async function tellPublicationIncomplete({ github, context, core, state, author, cause = 'publication', stage, reason }) {
   try {
+    const route = publicationRoute();
     await notify.upsert({ github, context, prNumber: state.pr.number, marker: notify.markerOf(state.pr.headSha, 'incomplete'),
-      body: notify.buildComment({ outcome: 'incomplete', cause, stage, reason, login: author, headSha: state.pr.headSha, runUrl: state.detailsUrl }) });
+      body: notify.buildComment({ outcome: 'incomplete', cause, stage, reason, login: author, headSha: state.pr.headSha, runUrl: state.detailsUrl, route }) });
   } catch (error) {
     core.warning?.(`Could not post the notification: ${error.message}`);
   }
+}
+
+/** 'rust' when this publication's trusted metadata (publication.js / policy_publication.js) names a ForShor-Rust policy, else 'lean'. */
+function publicationRoute() {
+  try { return JSON.parse(fs.readFileSync('evaluation-metadata.json', 'utf8')).kind === 'rust-policy' ? 'rust' : 'lean'; } catch { return 'lean'; }
 }
 
 /** The earlier submission a refused duplicate repeats, from the trusted publisher's result; null unless every field is plain (a 40-hex commit, a small positive pull number, a date). */
@@ -310,7 +317,7 @@ async function finalize({ github: client, context, core, outcome,
     if (outcome !== 'success') {
       await finishCheck(github, context, state, outcome === 'cancelled' ? 'cancelled' : 'failure',
         'Resource estimation or publication did not finish',
-        `Publication could not complete (not a verdict on your policy). The PR remains open and published results are unchanged. A maintainer can [inspect and re-run the publisher](${state.detailsUrl}); the accepted verification is reused, so Lean does not run again.`);
+        `Publication could not complete (not a verdict on your policy). The PR remains open and published results are unchanged. A maintainer can [inspect and re-run the publisher](${state.detailsUrl}); the accepted verification is reused, so ${publicationRoute() === 'rust' ? 'the ForShor-Rust verification' : 'Lean'} does not run again.`);
       // A cancelled job (the 40-minute job limit, a lost runner, a maintainer's cancel) is told to the author as well: the verification comment sent them here.
       await tellPublicationIncomplete({ github, context, core, state, author: current.user?.login, reason: outcome === 'cancelled' ? incompleteReason(outcome) : undefined });
       return;

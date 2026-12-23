@@ -31,7 +31,7 @@ Both `python3 starter.py emit` and `ForShor-Rust` enforce these rules before any
 |---|---|---|
 | `schema` | all | Optional string: `"forshor-rust.submission/v1"`. Emitted by the browser builder and accepted by `starter.py` and hosted intake (any other value is refused). |
 | `board` | all | Required: `"pp"` (PhaseProduct), `"ptp"` (PhaseTripleProduct), `"full"` (full order finding), or `"compose"` (composable extended order finding). |
-| `request` | `pp`, `ptp`, `full` | Required (except on `board: "full"` when inheriting an unchanged `phaseProductEntry` policy): the product policy object (`mode`, `bands`, optional `tree`, `forest`, `trees`, `exact_widths`, `scratch_negation`, `sliced_add`, `overflow`, `slice_policy`, `widths`, `pp_modmul_score`, `ptp_squarer_a2z`, and ancilla-free node options). |
+| `request` | `pp`, `ptp`, `full` | Required (except on `board: "full"` when inheriting an unchanged `phaseProductEntry` policy): the product policy object (`mode`, `bands`, optional `tree`, `forest`, `trees`, `exact_widths`, `scratch_negation`, `sliced_add`, `overflow`, `slice_policy`, `widths`, `pp_modmul_score`, and ancilla-free node options). |
 | `submitted` | `pp`, `ptp`, `full` | Object of typed circuit-design overlays (`{}` for plain/default design). |
 | `phaseProductEntry` | `full`, `compose` | 40 lowercase hex digits naming a published PhaseProduct board submission ID. Required for hosted `board: "full"` design submissions (section 2). |
 | `experiment` | `full`, `compose` | Optional boolean `true` for **local exploration only** (cannot be combined with `phaseProductEntry`, refused by hosted intake and `starter.py verify --hosted`). |
@@ -63,7 +63,6 @@ Both `python3 starter.py emit` and `ForShor-Rust` enforce these rules before any
 | `sliced_add` | Optional boolean `true` to price each shifted `addScaled` as a bit-sliced adder of width `w2 - sh` (omit when `false`; refused with `scratch_negation` or `shave`). |
 | `overflow` | `"grow"` (default), `"shave"` (ancilla-free internal borrowing: `4,096` live qubits for plain 2,048-bit PP, $\le 6{,}144$ for PTP), or a per-node list of `"grow"`/`"shave"` for mixed trees. |
 | `pp_modmul_score` | Optional boolean `true` on `PhaseProduct` to emit the additive single-product modular-multiplication score $T_{\mathrm{pp}} = T_1 + T_2 + 2T_4 + T_5$ alongside standalone PP metrics (refused on PTP as `pp_modmul_requires_pp`). |
-| `ptp_squarer_a2z` | Optional boolean `true` on `PhaseTripleProduct` for the 2-operand symmetric $A^2 Z$ squarer mode (requires equal $A, B$ widths; refuses unequal widths as `ptp_squarer_unequal_ab`, PP as `ptp_squarer_requires_ptp`, and mixed overflow as `ptp_squarer_mixed_overflow`). |
 | `widths` / `operand_widths`, `controlled`, `control`, `masked`, `slice_policy`, `tap_merge`, `cnot_taps`, `external_borrow`, `kick_form` | Optional extended product options: explicit operand widths (`2` for PP, `3` for PTP), control wires (`0..64`), custom PTP `shave` slice policy, and ancilla-free node controls (AF node options refuse on grow-only overflow as `shave_node_options`). |
 
 ### Canonical Native Examples

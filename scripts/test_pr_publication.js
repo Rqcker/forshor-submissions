@@ -593,3 +593,29 @@ for (const [label, overrides] of [
     assert.equal(f.errors.length, 1);
   }));
 }
+
+// ForShor-Rust route: no Lean ran, so no notice says it did (owner ruling 2026-12-23).
+test('a published ForShor-Rust policy says what ran, links its policy archive, and never claims Lean', () => fixture(async f => {
+  f.write('evaluation-metadata.json', { kind: 'rust-policy', repository: REPO, headSha: HEAD, runId: '123', evaluationKey: KEY,
+    pullRequestUrl: `https://github.com/${REPO}/pull/12`, githubLogin: 'contributor', policyDigest: KEY, epoch: '7a11b2b8b6d68718' });
+  f.write('publication-result.json', { schema: 'forshor.publication/v2', kind: 'rust-policy', snapshotId: 'd'.repeat(64),
+    updatedAt: '2026-11-09T00:00:00Z', name: 'contributor_sub1',
+    policy: { headSha: HEAD, login: 'contributor', pull: 12, digest: KEY } });
+  await f.begin(); await f.finish();
+  assert.equal(f.checks[0].conclusion, 'success');
+  const body = f.comments[0].body;
+  assert.match(body, /Verification passed \(ForShor-Rust\) and Google confirmed publication/);
+  assert.match(body, /\[ForShor-Rust verification\]\(/);
+  assert.match(body, /results\/policy-submissions\/a{40}/);
+  assert.doesNotMatch(body, /Lean/);
+}));
+
+test('a ForShor-Rust publication that did not finish never says Lean passed or runs again', () => fixture(async f => {
+  f.write('evaluation-metadata.json', { kind: 'rust-policy', repository: REPO, headSha: HEAD, runId: '123', evaluationKey: KEY,
+    pullRequestUrl: `https://github.com/${REPO}/pull/12`, githubLogin: 'contributor', policyDigest: KEY, epoch: '7a11b2b8b6d68718' });
+  fs.rmSync('publication-result.json', { force: true });
+  await f.begin(); await f.finish('failure');
+  assert.match(f.comments[0].body, /passed verification \(ForShor-Rust\), but publishing the result did not finish/);
+  assert.doesNotMatch(f.comments[0].body, /Lean/);
+  assert.doesNotMatch(f.checks[0].output.summary, /Lean/);
+}));

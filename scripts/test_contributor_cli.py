@@ -963,7 +963,7 @@ class PublicationIdentity(unittest.TestCase):
         with patch.object(cli, 'api', side_effect=responses.__getitem__), \
                 patch.object(cli, 'gh_json', return_value=[{'workflow_runs': untrusted}]):
             outcome = cli.inspect_status(self.submission, set())
-        self.assertEqual(outcome['stage'], 'Lean passed; waiting for resource estimation and publication')
+        self.assertEqual(outcome['stage'], 'Verification passed; waiting for resource estimation and publication')
 
 
 class VerificationFeedback(unittest.TestCase):

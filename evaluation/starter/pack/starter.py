@@ -700,10 +700,11 @@ def _validate_request(req: Any, board: Optional[str], *, allow_high_k: bool = Tr
         raise StarterError("shave_options: shave requires exact_widths = true")
     if pp_modmul and triple:
         raise StarterError("pp_modmul_requires_pp: pp_modmul_score is only allowed on PhaseProduct")
-    if ptp_squarer and not triple:
-        raise StarterError("ptp_squarer_requires_ptp: ptp_squarer_a2z is only allowed on PhaseTripleProduct")
-    if ptp_squarer and mixed_ov:
-        raise StarterError("ptp_squarer_mixed_overflow: ptp_squarer_a2z cannot use per-node overflow list")
+    if ptp_squarer:
+        raise StarterError(
+            "ptp_squarer_a2z_refused: ptp_squarer_a2z builds an A^2 Z squarer circuit, which is not the circuit any board scores "
+            "(PhaseTripleProduct multiplies three registers A, B and Z); remove ptp_squarer_a2z"
+        )
 
     bands = r.get("bands")
     if not isinstance(bands, list) or not (1 <= len(bands) <= MAX_POLICY_BANDS):
@@ -747,8 +748,6 @@ def _validate_request(req: Any, board: Optional[str], *, allow_high_k: bool = Tr
             for j, wv in enumerate(ws):
                 if not _is_strict_int(wv) or not (1 <= wv <= 65536):
                     raise StarterError(f"{where}.{w_key}[{j}]: expected integer width in 1..65536")
-            if ptp_squarer and ws[0] != ws[1]:
-                raise StarterError(f"ptp_squarer_unequal_ab: ptp_squarer_a2z requires equal A/B widths ({ws[0]} != {ws[1]})")
 
     tap_m = r.get("tap_merge")
     u4_m = r.get("u4_merge")

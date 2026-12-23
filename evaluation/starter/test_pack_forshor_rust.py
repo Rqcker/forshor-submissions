@@ -439,7 +439,6 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
     for name, ok_doc in (
         ("pp_modmul", {**pp_base, "request": {**pp_base["request"], "pp_modmul_score": True}}),
         ("pp_scan", {**pp_base, "request": {**pp_base["request"], "exact_widths": False}}),
-        ("ptp_squarer", {**ptp_base, "request": {**ptp_base["request"], "ptp_squarer_a2z": True}}),
         ("ptp_uniform", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "uniform"}}}),
         ("ptp_b3", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}),
     ):
@@ -453,7 +452,8 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("sliced_scratch", {**pp_base, "request": {**pp_base["request"], "sliced_add": True, "scratch_negation": True}}, "sliced_options"),
         ("shave_sliced", {**pp_base, "request": {**pp_base["request"], "overflow": "shave", "sliced_add": True}}, "shave_options"),
         ("shave_scratch", {**pp_base, "request": {**pp_base["request"], "overflow": "shave", "scratch_negation": True}}, "shave_options"),
-        ("ptp_unequal_ab", {**ptp_base, "request": {**ptp_base["request"], "ptp_squarer_a2z": True, "widths": [128, 64, 128]}}, "ptp_squarer_unequal_ab"),
+        ("ptp_squarer", {**ptp_base, "request": {**ptp_base["request"], "ptp_squarer_a2z": True}}, "ptp_squarer_a2z_refused"),
+        ("ptp_unequal_ab", {**ptp_base, "request": {**ptp_base["request"], "ptp_squarer_a2z": True, "widths": [128, 64, 128]}}, "ptp_squarer_a2z_refused"),
         ("hwp_meas_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}, "measure_under_control"),
         ("lf_seed_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("hrs_mult_bad", {**full_ppe, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),

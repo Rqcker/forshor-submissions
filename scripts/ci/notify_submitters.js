@@ -79,6 +79,8 @@ const STAGES = {
   'submission syntax gate': 'The file was refused by the submission syntax gate.',
   'axiom dependencies': 'The submission depends on an axiom that is not allowed.',
   'target metrics': 'The submission did not meet the metrics check.',
+  'rust-policy': 'The pinned ForShor-Rust verifier refused the policy (the reason and its code are below).',
+  'rust-intake': 'The ForShor-Rust intake refused the submission before or after pricing (the reason and its code are below).',
 };
 
 const sha7 = value => String(value).slice(0, 7);
@@ -167,6 +169,22 @@ const again = (staleBase, runUrl) => (staleBase === false
 const markerOf = (headSha, outcome) => `<!-- forshor-notify:${headSha}:${outcome} -->`;
 const statusMarkerOf = headSha => `<!-- forshor-status:${headSha} -->`;
 
+// Which verifier a run used, from the trusted run's own job steps (never the artifact): the ForShor-Rust route has a
+// successful "Prepare ForShor-Rust binary" step and skips Lean. Unknown (no steps, an API failure) reads as the Lean route.
+const RUST_STEP = 'Prepare ForShor-Rust binary';
+async function routeOf(github, context, run) {
+  try {
+    const { data } = await github.rest.actions.listJobsForWorkflowRunAttempt({
+      ...context.repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100,
+    });
+    const rust = (data?.jobs || []).some(j => j?.name === 'Verify submission with Lean' && Array.isArray(j.steps)
+      && j.steps.some(st => st?.name === RUST_STEP && st.conclusion === 'success'));
+    return rust ? 'rust' : 'lean';
+  } catch {
+    return 'lean';
+  }
+}
+
 async function progressOf(github, context, run) {
   if (run.status === 'completed') return run.conclusion === 'success' ? 'verified' : null;
   const { data } = await github.rest.actions.listJobsForWorkflowRunAttempt({
@@ -248,7 +266,15 @@ const ADMISSION_WHY = {
  * The comment for a rejected submission or a run that could not complete. Nothing here is taken from the artifact except the
  * sanitised stage label and reason (see neutralize); the run link is built from trusted identifiers.
  */
-function buildComment({ outcome, login, headSha, runUrl, stage, reason, cause, staleBase }) {
+// What ran. The ForShor-Rust route (Submission/policy.json) runs no Lean, so its notices never say Lean did; the Lean
+// wording is kept for the Policy.lean route only.
+const PASSED = { lean: 'Lean verification passed', rust: 'Verification passed (ForShor-Rust)' };
+const PASSED_LOWER = { lean: 'passed Lean verification', rust: 'passed verification (ForShor-Rust)' };
+const NOT_AGAIN = { lean: 'Lean does not run again', rust: 'the ForShor-Rust verification does not run again' };
+const routeName = route => (route === 'rust' ? 'rust' : 'lean');
+
+function buildComment({ outcome, login, headSha, runUrl, stage, reason, cause, staleBase, route }) {
+  const how = routeName(route);
   const who = mention(login);
   const hello = who ? `${who}, ` : '';
   const marker = markerOf(headSha, outcome);
@@ -260,7 +286,7 @@ function buildComment({ outcome, login, headSha, runUrl, stage, reason, cause, s
     const messages = {
       queued: 'your submission is waiting for an available verification slot. No action is needed.',
       verifying: 'your submission is being prepared and checked.',
-      verified: 'Lean verification passed. Follow the **Estimate resources with Qualtran and publish results** check on this PR for publication status.',
+      verified: `${PASSED[how]}. Follow the **Estimate resources with Qualtran and publish results** check on this PR for publication status.`,
     };
     return `${marker}\n### ${titles[outcome]}\n\n${hello}${messages[outcome]}\n\nCommit: \`${sha7(headSha)}\`. `
       + `Follow progress here or with \`./forshor status --watch\`.\n\n[Verification run](${runUrl})\n`;
@@ -312,7 +338,7 @@ function buildComment({ outcome, login, headSha, runUrl, stage, reason, cause, s
   if (cause === 'refused') {
     const label = cleanName(stage);
     return `${marker}\n### Publication refused\n\n`
-      + `${hello}Lean verification passed for commit \`${sha7(headSha)}\`, but the publisher refused to publish it${label === 'unknown' ? '' : ` (stage: ${label})`}. `
+      + `${hello}${PASSED[how]} for commit \`${sha7(headSha)}\`, but the publisher refused to publish it${label === 'unknown' ? '' : ` (stage: ${label})`}. `
       + '**This is not a verdict on your proofs.**\n'
       + `${fenced}\nIf the reason names something in your policy, such as its error budget or format, fix it and ${staleBase === false ? PUSH : NEW_PR}. `
       + 'If it names the platform (a pin, evidence or the publisher), there is nothing for you to change; '
@@ -321,13 +347,13 @@ function buildComment({ outcome, login, headSha, runUrl, stage, reason, cause, s
   }
   if (cause === 'publication') {
     return `${marker}\n### Publication could not complete\n\n`
-      + `${hello}commit \`${sha7(headSha)}\` passed Lean verification, but publishing the result did not finish. **This is not a verdict on your policy.**\n`
-      + `${fenced}\nThe accepted verification is reused: a maintainer re-runs the Publish Verified Results run; Lean does not run again. `
+      + `${hello}commit \`${sha7(headSha)}\` ${PASSED_LOWER[how]}, but publishing the result did not finish. **This is not a verdict on your policy.**\n`
+      + `${fenced}\nThe accepted verification is reused: a maintainer re-runs the Publish Verified Results run; ${NOT_AGAIN[how]}. `
       + `There is nothing for you to change. Published results are unchanged.\n\n[Publication run](${runUrl})\n`;
   }
   if (cause === 'stale') {
     return `${marker}\n### Verification out of date\n\n`
-      + `${hello}commit \`${sha7(headSha)}\` passed Lean verification, but the platform's verification rules changed on \`main\` while it was being checked, `
+      + `${hello}commit \`${sha7(headSha)}\` ${PASSED_LOWER[how]}, but the platform's verification rules changed on \`main\` while it was being checked, `
       + 'so the result cannot be published as it stands. **This is not a verdict on your policy.**\n\n'
       + 'To verify against the current `main`, open a new submission pull request (a new commit on this pull request keeps the base it was opened from, so it would be out of date again). '
       + `Nothing in your policy needs to change. Published results are unchanged.\n\n[Publication run](${runUrl})\n`;
@@ -440,9 +466,11 @@ async function inspect({ github: client, context, core, sleep = ms => new Promis
   }
   const staleBase = await baseMoved(github, context, pull);
   const progress = refusal ? null : await progressOf(github, context, run);
+  // Only a passed run needs the route here (its notice is built without the artifact); a stop or verdict reads it from the artifact's `kind`.
+  const route = progress === 'verified' ? await routeOf(github, context, run) : 'lean';
   const admission = refusal || progress ? null : await admissionStop(github, context, core, run, sleep);
   fs.writeFileSync(SOURCE_FILE, JSON.stringify({
-    run: { id: run.id, run_attempt: run.run_attempt, conclusion: run.conclusion }, pr, author: pull.user?.login ?? null, refusal, staleBase,
+    run: { id: run.id, run_attempt: run.run_attempt, conclusion: run.conclusion }, pr, author: pull.user?.login ?? null, refusal, staleBase, ...(route === 'rust' ? { route } : {}),
     ...(progress ? { progress } : {}),
     ...(admission ? { admission } : {}),
   }));
@@ -463,7 +491,8 @@ function readResult(core) {
 
 /** The comment for what `inspect` bound, built from trusted identifiers and the verifier's result as data. */
 function compose({ source, result }) {
-  const base = { login: source.author, headSha: source.pr.headSha, runUrl: attemptUrl(source.run), staleBase: source.staleBase !== false };
+  const route = source.route === 'rust' || result?.kind === 'rust-policy' ? 'rust' : 'lean';
+  const base = { login: source.author, headSha: source.pr.headSha, runUrl: attemptUrl(source.run), staleBase: source.staleBase !== false, route };
   if (source.refusal) return buildComment({ ...base, outcome: 'rejected', stage: 'changed files', reason: source.refusal });
   if (source.progress) return buildComment({ ...base, outcome: source.progress });
   if (source.admission) {
@@ -529,4 +558,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { mention, neutralize, cleanName, classify, NOT_A_VERDICT_TEXT, buildComment, markerOf, statusMarkerOf, progressOf, upsert, inspect, post, compose, attemptUrl, REPORTED };
+module.exports = { routeOf, PASSED, mention, neutralize, cleanName, classify, NOT_A_VERDICT_TEXT, buildComment, markerOf, statusMarkerOf, progressOf, upsert, inspect, post, compose, attemptUrl, REPORTED };

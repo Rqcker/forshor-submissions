@@ -1404,24 +1404,22 @@ def test_intake_rust_verify_only_and_publish_from_end_to_end(tmp_path: Path):
             runner=runner,
         )
 
-    # When Qualtran did NOT run (no circuit_ir emitted), never falsely claim agree=True!
+    # When Qualtran did NOT run (no circuit_ir emitted), the bill has no cross-check: refused as not priced,
+    # and no verification record is written.
     no_ir_runner = _mock_forshor_runner(include_circuit_ir=False)
     no_ir_ver = tmp_path / "no_ir_ver.json"
     no_ir_res_path = tmp_path / "no_ir_res.json"
-    no_ir_res = intake_rust.verify_only(
-        source_path=sub_file,
-        binary=dummy_bin,
-        login="alice",
-        verification_out=no_ir_ver,
-        result_out=no_ir_res_path,
-        require_circuit_ir=False,
-        runner=no_ir_runner,
-    )
-    assert no_ir_res["policy"]["qualtranChecked"] is False
-    assert no_ir_res["policy"]["qualtranAgree"] is None
-    no_ir_vdoc = json.loads(no_ir_ver.read_text(encoding="utf-8"))
-    assert no_ir_vdoc["qualtranCheck"]["checked"] is False
-    assert no_ir_vdoc["qualtranCheck"]["agree"] is None
+    with pytest.raises(intake_rust.StrictSubmissionError, match=r"^not_priced: .*no Qualtran cross-check"):
+        intake_rust.verify_only(
+            source_path=sub_file,
+            binary=dummy_bin,
+            login="alice",
+            verification_out=no_ir_ver,
+            result_out=no_ir_res_path,
+            require_circuit_ir=False,
+            runner=no_ir_runner,
+        )
+    assert not no_ir_ver.exists() and not no_ir_res_path.exists()
 
 
 def test_unified_submission_schema_between_starter_and_intake_rust(tmp_path: Path):
@@ -2560,11 +2558,14 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
     assert intake_rust.validate_submission_doc(pp_scan, allow_experiment=False)["request"]["exact_widths"] is False
     assert starter.validate_native_submission(pp_scan, allow_experiment=False)["request"]["exact_widths"] is False
 
+    # An A^2 Z squarer is not the board's circuit: refused by both intake and the starter pack.
     ptp_sq = _sample_ptp_submission()
     ptp_sq["request"]["ptp_squarer_a2z"] = True
     ptp_sq["request"]["widths"] = [80, 80, 66]
-    assert intake_rust.validate_submission_doc(ptp_sq, allow_experiment=False)["request"]["ptp_squarer_a2z"] is True
-    assert starter.validate_native_submission(ptp_sq, allow_experiment=False)["request"]["ptp_squarer_a2z"] is True
+    with pytest.raises(intake_rust.StrictSubmissionError, match="^ptp_squarer_a2z_refused: "):
+        intake_rust.validate_submission_doc(ptp_sq, allow_experiment=False)
+    with pytest.raises(starter.StarterError, match="^ptp_squarer_a2z_refused: "):
+        starter.validate_native_submission(ptp_sq, allow_experiment=False)
 
     for lf_form in ("uniform", "adaptive_b3"):
         ptp_lf = _sample_ptp_submission()
@@ -2667,9 +2668,10 @@ def test_extended_principled_refusals_fail_closed():
         ("grow_af_node_opt", {**pp, "request": {**pp["request"], "tap_merge": True}}, "shave_node_options"),
         ("mixed_ov_kick_form", {**pp, "request": {**pp["request"], "overflow": ["grow", "shave"], "kick_form": "b2u"}}, "mixed_overflow_kick_form"),
         ("pp_modmul_on_ptp", {**ptp, "request": {**ptp["request"], "pp_modmul_score": True}}, "pp_modmul_requires_pp"),
-        ("ptp_squarer_on_pp", {**pp, "request": {**pp["request"], "ptp_squarer_a2z": True}}, "ptp_squarer_requires_ptp"),
-        ("ptp_squarer_unequal_ab", {**ptp, "request": {**ptp["request"], "ptp_squarer_a2z": True, "widths": [128, 64, 128]}}, "ptp_squarer_unequal_ab"),
-        ("ptp_squarer_mixed_ov", {**ptp, "request": {**ptp["request"], "ptp_squarer_a2z": True, "overflow": ["grow", "shave"]}}, "ptp_squarer_mixed_overflow"),
+        ("ptp_squarer_on_pp", {**pp, "request": {**pp["request"], "ptp_squarer_a2z": True}}, "ptp_squarer_a2z_refused"),
+        ("ptp_squarer_on_ptp", {**ptp, "request": {**ptp["request"], "ptp_squarer_a2z": True}}, "ptp_squarer_a2z_refused"),
+        ("ptp_squarer_unequal_ab", {**ptp, "request": {**ptp["request"], "ptp_squarer_a2z": True, "widths": [128, 64, 128]}}, "ptp_squarer_a2z_refused"),
+        ("ptp_squarer_mixed_ov", {**ptp, "request": {**ptp["request"], "ptp_squarer_a2z": True, "overflow": ["grow", "shave"]}}, "ptp_squarer_a2z_refused"),
         ("hwp_measured_uncompute_full", {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}, "measure_under_control"),
         ("load_free_seed_not_fresh_full", {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("hrs_plus_quotient_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
@@ -2712,7 +2714,6 @@ def test_extended_live_forshor_rust_binary_parity(tmp_path: Path):
         ("pp_modmul_score", {**pp_tpl, "request": {**pp_tpl["request"], "pp_modmul_score": True}}, 4),
         ("pp_exact_widths_false", {**pp_tpl, "request": {**pp_tpl["request"], "exact_widths": False}}, 4),
         ("pp_shave_4d", {**pp_tpl, "request": {**pp_tpl["request"], "overflow": "shave"}}, 8),
-        ("ptp_squarer_a2z", {**ptp_tpl, "request": {**ptp_tpl["request"], "ptp_squarer_a2z": True}}, 4),
         ("ptp_uniform_4d", {**ptp_tpl, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "uniform"}}}, 4),
         ("ptp_shave_b2u", {**ptp_tpl, "request": {**ptp_tpl["request"], "overflow": "shave", "kick_form": "b2u"}}, 4),
         ("ptp_shave_b3_small", {**ptp_tpl, "request": {**ptp_tpl["request"], "overflow": "shave", "kick_form": "b3", "widths": [16, 16, 16]}}, 4),
@@ -3315,3 +3316,280 @@ def test_prevalidator_alignment_intake_and_starter():
     with pytest.raises(starter.StarterError, match="1e-60"):
         starter._parse_delta_arg("1e-61")
 
+
+
+# ---------------------------------------------------------------- owner rulings 2026-12-23
+def _fake_forshor_bin(tmp_path: Path, envelope: Dict[str, Any], name: str = "forshor-fake") -> Path:
+    """An executable that answers every request with one fixed `forshor.envelope/v2` line (exit 0)."""
+    exe = tmp_path / name
+    exe.write_text(
+        "#!" + sys.executable + "\nimport sys\nsys.stdin.read()\nsys.stdout.write("
+        + repr(json.dumps(envelope, sort_keys=True) + "\n") + ")\n",
+        encoding="utf-8",
+    )
+    exe.chmod(0o755)
+    return exe
+
+
+def _refusal_envelope(klass: str, code: str, reason: str) -> Dict[str, Any]:
+    return {
+        "schema": "forshor.envelope/v2", "ok": False, "status": "refused", "board": "pp", "result": None,
+        "refusal": {"class": klass, "code": code, "reason": reason},
+        "assurance_grade": "UNGRADED", "c_post": "UNPRICED", "cost_basis": "UNPRICED",
+        "edition": "e" * 64, "input_sha256": "f" * 64, "profile": "ForShor-Rust/v1.0.0", "used_fallback": False,
+    }
+
+
+def _run_rust_verifier(tmp_path: Path, fake_bin: Path) -> Dict[str, Any]:
+    repo = tmp_path / "repo"
+    (repo / "Submission").mkdir(parents=True)
+    (repo / "Submission/policy.json").write_text(json.dumps(_sample_pp_submission()), encoding="utf-8")
+    out = tmp_path / "out"
+    rc = rust_verifier.run(
+        repo,
+        out,
+        get_changed_files=lambda _r: (True, ["Submission/policy.json"], "1 file"),
+        env={**os.environ, "FORSHOR_RUST_BIN": str(fake_bin), "TABLE_GEN_LOGIN": "alice"},
+    )
+    assert rc == 1
+    return json.loads((out / "table-generation-submission-result.json").read_text(encoding="utf-8"))
+
+
+def test_binary_rejection_is_reported_as_rejected_with_reason_and_code(tmp_path: Path):
+    """A ForShor-Rust REJECTION is a verdict: `Rejected: <reason> (<code>)`, never "a tool failed"."""
+    fake = _fake_forshor_bin(tmp_path, _refusal_envelope("REJECTION", "E:inv_cert", "inv_cert"))
+    sub = tmp_path / "policy.json"
+    sub.write_text(json.dumps(_sample_pp_submission()), encoding="utf-8")
+    out = tmp_path / "intake-result.json"
+    rc = intake_rust.main(["--verify-only", "--policy", str(sub), "--binary", str(fake), "--login", "alice",
+                           "--verification-out", str(tmp_path / "v.json"), "--out", str(out)])
+    assert rc == 1
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["refused"] is True and doc["fault"] == "verdict" and doc["code"] == "E:inv_cert"
+    assert doc["reason"] == "ForShor-Rust refused the policy on board pp at delta 1e-2: inv_cert (E:inv_cert)"
+    assert not (tmp_path / "v.json").exists()
+
+    result = _run_rust_verifier(tmp_path, fake)
+    failed = [c for c in result["checks"] if c["status"] != "success"]
+    assert len(failed) == 1 and failed[0]["name"] == "rust-policy"
+    assert failed[0]["details"].startswith("Rejected: ForShor-Rust refused the policy on board pp")
+    assert "(E:inv_cert)" in failed[0]["details"]
+    assert not failed[0]["details"].startswith(rust_verifier.TOOL_FAILED)
+    assert not failed[0]["details"].startswith(rust_verifier.NOT_A_VERDICT)
+
+
+def test_binary_unsupported_is_a_verdict_limit_and_stop_are_not(tmp_path: Path):
+    for klass, want_verdict in (("UNSUPPORTED", True), ("LIMIT", False), ("STOP", False)):
+        sub_dir = tmp_path / klass
+        sub_dir.mkdir()
+        fake = _fake_forshor_bin(sub_dir, _refusal_envelope(klass, f"E:{klass.lower()}-x", f"{klass.lower()}_x"))
+        result = _run_rust_verifier(sub_dir, fake)
+        failed = [c for c in result["checks"] if c["status"] != "success"][0]
+        if want_verdict:
+            assert failed["name"] == "rust-policy" and failed["details"].startswith("Rejected: "), klass
+        else:
+            assert failed["name"] == "verification", klass
+            assert failed["details"].startswith(rust_verifier.FAULT_SENTENCES["deterministic"]), klass
+
+
+def test_forshor_refusal_keeps_secondary_budget_skip_text():
+    """`ForShorRefusal` stays a RuntimeError whose text carries the refusal JSON (secondary-delta budget skip)."""
+    err = export_site_v2.ForShorRefusal.from_envelope(
+        _refusal_envelope("REJECTION", "E:error_limit", "error_limit"), {"board": "full", "delta": "1e-6"})
+    assert isinstance(err, RuntimeError) and "error_limit" in str(err)
+    assert str(err).startswith("forshor refused request: ")
+    assert err.is_verdict and err.sentence() == "ForShor-Rust refused the policy on board full at delta 1e-6: error_limit (E:error_limit)"
+
+
+def test_unpriced_binary_result_is_refused_before_any_record(tmp_path: Path):
+    """`verified` never goes with a bill that lacks Q or T (e.g. state needs_derivation)."""
+    base = _mock_forshor_runner(include_circuit_ir=True)
+
+    def unpriced(binary, payload, catalog=None):
+        env, res = base(binary, payload, catalog)
+        res = copy.deepcopy(res)
+        res["state"] = "needs_derivation"
+        res["bill"] = None
+        return env, res
+
+    sub = tmp_path / "policy.json"
+    sub.write_text(json.dumps(_sample_pp_submission()), encoding="utf-8")
+    dummy = tmp_path / "forshor"
+    dummy.write_bytes(b"mock")
+    with pytest.raises(intake_rust.StrictSubmissionError, match=r"^not_priced: .*state needs_derivation"):
+        intake_rust.verify_only(source_path=sub, binary=dummy, login="alice", verification_out=tmp_path / "v.json",
+                                result_out=tmp_path / "r.json", runner=unpriced)
+    assert not (tmp_path / "v.json").exists() and not (tmp_path / "r.json").exists()
+
+    def no_t(binary, payload, catalog=None):
+        env, res = base(binary, payload, catalog)
+        res = copy.deepcopy(res)
+        res["bill"] = {k: v for k, v in res["bill"].items() if k not in ("T", "T_num", "T_den", "T_ceil")}
+        return env, res
+
+    with pytest.raises(intake_rust.StrictSubmissionError, match=r"^not_priced: .*no T"):
+        intake_rust.verify_only(source_path=sub, binary=dummy, login="alice", verification_out=tmp_path / "v.json",
+                                result_out=tmp_path / "r.json", runner=no_t)
+
+
+def test_require_publishable_record_refuses_unpriced_or_unchecked():
+    good = {"bills": {"pp/1e-2": {"Q": 4096, "T": 1.5e7, "state": "native_product"}},
+            "qualtranCheck": {"checked": True, "agree": True}, "canonicalSubmission": {"board": "pp"}}
+    intake_rust.require_publishable_record(good)
+    for mutate, want in (
+        (lambda d: d["bills"]["pp/1e-2"].update(Q=None, T=None, state="needs_derivation"), "state needs_derivation"),
+        (lambda d: d["bills"]["pp/1e-2"].update(T=None), "no T"),
+        (lambda d: d["bills"]["pp/1e-2"].update(Q=True), "no Q"),
+        (lambda d: d.update(bills={}), "no bill"),
+        (lambda d: d["qualtranCheck"].update(checked=False, agree=None), "no Qualtran cross-check"),
+    ):
+        bad = copy.deepcopy(good)
+        mutate(bad)
+        with pytest.raises(intake_rust.StrictSubmissionError, match=f"^not_priced: .*{want}"):
+            intake_rust.require_publishable_record(bad)
+    bad = copy.deepcopy(good)
+    bad["canonicalSubmission"] = {"board": "ptp", "request": {"ptp_squarer_a2z": True}}
+    with pytest.raises(intake_rust.StrictSubmissionError, match="^ptp_squarer_a2z_refused: "):
+        intake_rust.require_publishable_record(bad)
+
+
+def test_a2z_refused_in_schema_modules_and_binary_result(tmp_path: Path):
+    for doc in (
+        {**_sample_ptp_submission(), "request": {**_sample_ptp_submission()["request"], "ptp_squarer_a2z": True}},
+        {**_sample_pp_submission(), "request": {**_sample_pp_submission()["request"], "ptp_squarer_a2z": True}},
+    ):
+        with pytest.raises(intake_rust.StrictSubmissionError, match="^ptp_squarer_a2z_refused: "):
+            intake_rust.validate_submission_doc(doc)
+    # `false` is the default circuit and stays accepted (dropped from the canonical form).
+    ok = {**_sample_ptp_submission(), "request": {**_sample_ptp_submission()["request"], "ptp_squarer_a2z": False}}
+    assert "ptp_squarer_a2z" not in intake_rust.validate_submission_doc(ok)["request"]
+
+    base = _mock_forshor_runner(include_circuit_ir=True)
+
+    def a2z_result(binary, payload, catalog=None):
+        env, res = base(binary, payload, catalog)
+        res = copy.deepcopy(res)
+        res["product"] = {"route_scope": "ptp_squarer_a2z"}
+        return env, res
+
+    sub = tmp_path / "policy.json"
+    sub.write_text(json.dumps(_sample_ptp_submission()), encoding="utf-8")
+    dummy = tmp_path / "forshor"
+    dummy.write_bytes(b"mock")
+    with pytest.raises(intake_rust.StrictSubmissionError, match="^ptp_squarer_a2z_refused: "):
+        intake_rust.verify_only(source_path=sub, binary=dummy, login="alice", verification_out=tmp_path / "v.json",
+                                result_out=tmp_path / "r.json", runner=a2z_result)
+
+
+def test_inv_cert_survives_intake_in_bands_and_compose_modules():
+    """`inv_cert` is allowed (product bands and compose modules): never refused or stripped by intake."""
+    cert5 = {"inv_t_flat": [1 if i % 6 == 0 else 0 for i in range(25)], "scale_d": 1}   # k = 3 -> 5 x 5
+    pp = _sample_pp_submission()
+    assert pp["request"]["bands"][0]["k"] == 3
+    pp["request"]["bands"][0]["inv_cert"] = cert5
+    got = intake_rust.validate_submission_doc(pp)
+    assert got["request"]["bands"][0]["inv_cert"] == cert5
+
+    comp = json.loads((REPO_ROOT / "evaluation/starter/pack/templates/compose_extended_submission.json").read_text(encoding="utf-8"))
+    mod = comp["modules"]["kmy3_scratch"]
+    assert mod["bands"][0]["k"] == 3
+    mod["bands"][0]["inv_cert"] = cert5
+    got_c = intake_rust.validate_submission_doc(comp)
+    assert got_c["modules"]["kmy3_scratch"]["bands"][0]["inv_cert"] == cert5
+    cli = intake_rust.build_compose_cli_request(got_c, "1e-2")
+    assert json.dumps(cert5, sort_keys=True) in json.dumps(cli, sort_keys=True)
+
+
+def test_publish_from_checks_publishability_before_archiving(tmp_path: Path):
+    """A live epoch built for another model is refused with NOTHING archived (no orphan entry)."""
+    runner = _mock_forshor_runner(include_circuit_ir=True)
+    dummy_bin = tmp_path / "forshor"
+    dummy_bin.write_bytes(b"mock-binary")
+    sub_file = tmp_path / "policy.json"
+    sub_file.write_text(json.dumps(_sample_pp_submission()), encoding="utf-8")
+    ver_out = tmp_path / "verification.json"
+    intake_rust.verify_only(source_path=sub_file, binary=dummy_bin, login="alice", verification_out=ver_out,
+                            result_out=tmp_path / "r.json", runner=runner)
+    arch_dir = tmp_path / "archive"
+    (arch_dir / "leaderboard").mkdir(parents=True)
+    index_path = arch_dir / "leaderboard/policy-submissions.json"
+    index_path.write_text(json.dumps({"schema": "forshor.policy-archive/v1", "policies": []}) + "\n", encoding="utf-8")
+    before = index_path.read_bytes()
+    sent: list = []
+
+    def other_model_state() -> Dict[str, Any]:
+        return {"epoch": "deadbeef", "model": {"not": "this checkout's model"}, "baseGeneration": "1",
+                "completedEvaluations": {}, "retiredSubmissionIds": [], "nextNumbers": {},
+                "publication": {"updatedAt": "2026-12-22T12:00:00.000Z"}}
+
+    import publish_v2
+    with pytest.raises(publish_v2.ModelMismatch):
+        intake_rust.publish_from(verification_path=ver_out, binary=dummy_bin, login="alice", pull=5, head_sha="e" * 40,
+                                 run_id="7", archive_checkout=arch_dir, out_path=tmp_path / "pub.json",
+                                 runner=runner, fetch_state=other_model_state, send_request=sent.append,
+                                 local_archive_only=True)
+    assert index_path.read_bytes() == before
+    assert not (arch_dir / f"results/policy-submissions/{'e' * 40}").exists()
+    assert sent == []
+
+    def retired_state() -> Dict[str, Any]:
+        st = other_model_state()
+        st["retiredSubmissionIds"] = ["e" * 40]
+        return st
+
+    with pytest.raises(ValueError, match="retired"):
+        intake_rust.publish_from(verification_path=ver_out, binary=dummy_bin, login="alice", pull=5, head_sha="e" * 40,
+                                 run_id="7", archive_checkout=arch_dir, out_path=tmp_path / "pub.json",
+                                 runner=runner, fetch_state=retired_state, send_request=sent.append,
+                                 local_archive_only=True)
+    assert index_path.read_bytes() == before
+
+
+def test_already_archived_unpublished_entry_resumes_after_epoch_migration(tmp_path: Path):
+    """Idempotent resume: an entry archived for the same head + verification identity (stranded by a refused publish)
+    publishes on the maintainer's recovery once the epoch matches, without a resubmission and without a second entry."""
+    runner = _mock_forshor_runner(include_circuit_ir=True)
+    dummy_bin = tmp_path / "forshor"
+    dummy_bin.write_bytes(b"mock-binary")
+    sub_file = tmp_path / "policy.json"
+    sub_file.write_text(json.dumps(_sample_pp_submission()), encoding="utf-8")
+    ver_out = tmp_path / "verification.json"
+    intake_rust.verify_only(source_path=sub_file, binary=dummy_bin, login="alice", verification_out=ver_out,
+                            result_out=tmp_path / "r.json", runner=runner)
+    v = json.loads(ver_out.read_text(encoding="utf-8"))
+    head = "f" * 40
+    # What the trusted workflow (policy_publication.js prepareRust) adds before intake: the CI verification identity.
+    v["ciVerification"] = {"schema": "forshor-verification/v1", "key": "1" * 64, "headSha": head,
+                           "fingerprint": "2" * 64, "runId": "41", "runAttempt": 1, "pullRequest": 9}
+    ver_out.write_text(json.dumps(v), encoding="utf-8")
+
+    arch_dir = tmp_path / "archive"
+    (arch_dir / "leaderboard").mkdir(parents=True)
+    index_path = arch_dir / "leaderboard/policy-submissions.json"
+    index_path.write_text(json.dumps({"schema": "forshor.policy-archive/v1", "policies": []}) + "\n", encoding="utf-8")
+    # The stranded state: archived by the earlier ordering, never published.
+    assert archive_policy.write_rust_policy(arch_dir, v, login="alice", pull=9, head_sha=head, run_id="41",
+                                            source=v["sourceText"], summary=None) is True
+    stranded = {p: p.read_bytes() for p in sorted(arch_dir.rglob("*")) if p.is_file()}
+
+    pin = epoch_rust.load_pin()
+    model = epoch_rust.forshor_rust_model(pin, commit=v["forshorRust"]["commit"], edition=v["forshorRust"]["edition"],
+                                          binary_sha256=v["forshorRust"]["binarySha256"])
+    sent: list = []
+
+    def migrated_state() -> Dict[str, Any]:
+        return {"epoch": epoch_rust.epoch_of(model), "model": model, "baseGeneration": "7", "completedEvaluations": {},
+                "retiredSubmissionIds": [], "nextNumbers": {"alice": 2},
+                "publication": {"updatedAt": "2026-12-24T00:00:00.000Z"}}
+
+    def send(payload: Dict[str, Any]) -> Dict[str, Any]:
+        sent.append(payload)
+        return {"snapshotId": "c" * 64, "updatedAt": "2026-12-24T00:00:01.000Z"}
+
+    receipt = intake_rust.publish_from(verification_path=ver_out, binary=dummy_bin, login="alice", pull=9, head_sha=head,
+                                       run_id="41", archive_checkout=arch_dir, out_path=tmp_path / "pub.json",
+                                       runner=runner, fetch_state=migrated_state, send_request=send,
+                                       local_archive_only=True)
+    assert receipt["snapshotId"] == "c" * 64 and len(sent) == 1
+    assert sent[0]["priced"][0]["row"]["name"] == "alice_sub2"
+    assert {p: p.read_bytes() for p in sorted(arch_dir.rglob("*")) if p.is_file()} == stranded, "no second archive entry"

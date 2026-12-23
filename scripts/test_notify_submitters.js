@@ -53,6 +53,21 @@ for (const stage of VERDICT_STAGES) test(`a failed ${stage} check is a verdict o
   assert.deepEqual(c, { outcome: 'rejected', stage, reason: 'detail text' });
 });
 
+test('a ForShor-Rust binary rejection is a verdict named after its check, with its reason and code; its deterministic stop is not', () => {
+  const detail = 'Rejected: ForShor-Rust refused the policy on board pp at delta 1e-2: inv_cert (E:inv_cert)';
+  const c = notify.classify({ conclusion: 'failure', result: result(failed('rust-policy', detail)) });
+  assert.deepEqual(c, { outcome: 'rejected', stage: 'rust-policy', reason: detail });
+  const b = notify.buildComment({ outcome: 'rejected', login: 'contributor', headSha: HEAD, runUrl: RUN_URL, stage: 'rust-policy', reason: detail });
+  assert.match(b, /### Rejected: submission not accepted/);
+  assert.match(b, /pinned ForShor-Rust verifier refused the policy/);
+  assert.match(b, /E:inv_cert/);
+  assert.doesNotMatch(b, /a tool failed|could not complete/);
+  const unpriced = notify.classify({ conclusion: 'failure', result: result(failed('rust-intake', 'Rejected: not_priced: the ForShor-Rust result for board ptp at delta 1e-2 is not priced (state needs_derivation)')) });
+  assert.equal(unpriced.outcome, 'rejected');
+  const stop = notify.classify({ conclusion: 'failure', result: result(failed('verification', 'the verification could not complete (not a verdict on the policy): [deterministic: running the same submission again gives the same result; it is not a verdict on the policy, report it to the maintainers] ForShor-Rust refused the policy on board pp at delta 1e-2: sym_expr_overflow (E:sym-expr-overflow)')) });
+  assert.deepEqual([stop.outcome, stop.cause], ['incomplete', 'deterministic']);
+});
+
 test('changed files: a forbidden extra file is a verdict, an unavailable comparison is not', () => {
   const verdict = 'only TableGeneration/Submission/Policy.lean may change; also changed: TableGeneration/Submission/Policy/X.lean';
   assert.equal(notify.classify({ conclusion: 'failure', result: result([{ name: 'changed files', status: 'failure', details: verdict }]) }).outcome, 'rejected');
@@ -830,4 +845,23 @@ test('inspect/post: intake_closed posts clean non-verdict closed wording and nev
   assert.match(comment, /does not count against your submission limits/);
   assert.match(comment, /`\.\/forshor check`/);
   assert.doesNotMatch(comment, /submission limit reached|ended without a result|Rejected|re-run/i);
+}));
+
+test('a passed ForShor-Rust run says what ran (no Lean); a passed Lean run keeps its Lean wording', () => inTemp(async () => {
+  for (const [steps, want, not] of [
+    [[{ name: 'Prepare ForShor-Rust binary', conclusion: 'success' }, { name: 'Install Lean', conclusion: 'skipped' }], /Verification passed \(ForShor-Rust\)\. Follow/, /Lean/],
+    [[{ name: 'Prepare ForShor-Rust binary', conclusion: 'skipped' }, { name: 'Install Lean', conclusion: 'success' }], /Lean verification passed\. Follow/, /ForShor-Rust/],
+  ]) {
+    const w = world({ conclusion: 'success', action: 'completed', runOverride: { status: 'completed' } });
+    w.jobs.push({ name: 'Verify submission with Lean', status: 'completed', steps });
+    await notify.inspect(w); await notify.post(w);
+    assert.equal(w.outputs.download, 'false');
+    const b = w.comments.comments[0].body;
+    assert.match(b, /### Verification passed/); assert.match(b, want); assert.doesNotMatch(b, not);
+  }
+  for (const cause of ['publication', 'stale', 'refused']) {
+    const b = notify.buildComment({ outcome: 'incomplete', cause, stage: 'publisher', reason: 'x', login: 'contributor', headSha: HEAD, runUrl: RUN_URL, route: 'rust' });
+    assert.doesNotMatch(b, /Lean/, cause);
+    assert.match(b, /\(ForShor-Rust\)/, cause);
+  }
 }));
