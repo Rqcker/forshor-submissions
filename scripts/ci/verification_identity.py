@@ -38,12 +38,12 @@ INPUTS = ["TableGeneration", "TableGeneration.lean", "scripts/verifier.py",
 # verification (restart_submission.js) still compares the run's base with main on INPUTS: a failed run was never
 # verified, so there is nothing to carry, and a maintainer can allow a stale base there.
 CARRIED = {
-    # Additive ForShor-Rust intake (`scripts/rust_verifier.py`, `evaluation/rust_v2/`): zero edits to any frozen
-    # Lean/engine path or verdict rule; results published under main's earlier fingerprints stay published while
-    # new verifications run under this tree's identity.
-    "b746d14f89d4ad5cd60e125884f178852557beb87c081c54b89e617babbaa655": (
-        "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
-        "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
+    # ForShor-Rust intake rulings (Rejected verdicts, priced-only results, no A^2 Z, archive after the publisher
+    # preflight, compose designs on the Order Finding board): stricter refusals only, no change to any published
+    # score. Carries main's fingerprint at 9c41fb98 so a verification archived under it (e.g. one whose publication
+    # was refused before the epoch migration) is found again and published by the maintainer's recovery.
+    "2193362405d86258a71348f952c2c75667ffc61967a182caa9e5e76100f3fa9c": (
+        "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
     ),
 }
 
