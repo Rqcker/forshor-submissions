@@ -24,6 +24,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 -m pip install pytest==9.1.1
+      - run: python3 -B scripts/ci/price_surface.py
+      - run: python3 -B -m pytest -p no:cacheprovider evaluation/rust_v2/pytests -q
       - run: python3 -m pytest scripts/test_check_banded_policy_fast.py -q
       - run: python3 -m pytest evaluation/test_archive_policy.py -q
       - run: python3 -m pytest evaluation/test_tree_sto_tree_reads.py -q

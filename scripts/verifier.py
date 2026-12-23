@@ -1655,6 +1655,14 @@ def main() -> int:
             "or the dependency pins move."
         ),
     )
+    parser.add_argument(
+        "--legacy-compat",
+        action="store_true",
+        help=(
+            "Verify a canonical legacy TableGeneration/Submission/Policy.lean "
+            "through the zero-Lean ForShor-Rust lexical bridge."
+        ),
+    )
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
@@ -1672,6 +1680,17 @@ def main() -> int:
         result = verify_axiom_dependencies(repo, out_dir)
         print(f"{result['status']}: {result['details']}")
         return 0 if result["status"] == "success" else 1
+    # A native ForShor-Rust JSON submission (`Submission/policy.json`) or an explicit
+    # `--legacy-compat` Policy.lean run goes through the zero-Lean Rust verifier.
+    import rust_verifier
+    if args.legacy_compat or rust_verifier.applies(repo, get_changed_files=get_changed_files):
+        return rust_verifier.run(
+            repo,
+            out_dir,
+            get_changed_files=get_changed_files,
+            preflight=args.preflight_only,
+            legacy_compat=args.legacy_compat,
+        )
     # A submitted `Policy.lean` that declares a ForShor policy namespace is the policy format: it has its own checks (scripts/policy_verifier.py), run from
     # this same trusted checkout. Anything else is a table-generator submission and goes on below, unchanged.
     import policy_verifier

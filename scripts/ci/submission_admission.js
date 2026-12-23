@@ -27,7 +27,9 @@ const pollDelay = (i) => (i < 24 ? 5000 : 15000);
 const CODES = ['quota_hour', 'quota_day', 'quota_active', 'intake_paused', 'intake_closed', 'unavailable', 'cancelled', 'busy', 'stale', 'api_error', 'refused'];
 const INTAKE_STATES = new Set(['open', 'paused', 'closed']);
 const WINDOWING_INTAKE_STATES = new Set(['open', 'closed']);
-const INTAKE_KEYS = new Set(['state', 'reason', 'updatedAt', 'windowingIntake']);
+const RUST_INTAKE_STATES = new Set(['staged', 'open', 'closed']);
+const LEGACY_COMPAT_STATES = new Set(['open', 'deprecated', 'closed']);
+const INTAKE_KEYS = new Set(['state', 'reason', 'updatedAt', 'windowingIntake', 'rustIntake', 'legacyLeanCompat']);
 const coded = (code, message) => Object.assign(new Error(`[admission:${code}] ${message}`), { code });
 const keyOf = (id, attempt) => `${id}:${attempt}`;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
@@ -45,11 +47,15 @@ function intakeStateOf(value) {
       || (value.state !== 'open' && !value.reason.trim())
       || (value.updatedAt !== undefined && value.updatedAt !== null
           && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))))
-      || (value.windowingIntake !== undefined && !WINDOWING_INTAKE_STATES.has(value.windowingIntake))) {
+      || (value.windowingIntake !== undefined && !WINDOWING_INTAKE_STATES.has(value.windowingIntake))
+      || (value.rustIntake !== undefined && !RUST_INTAKE_STATES.has(value.rustIntake))
+      || (value.legacyLeanCompat !== undefined && !LEGACY_COMPAT_STATES.has(value.legacyLeanCompat))) {
     throw new Error('Invalid submission intake state; refusing expensive work');
   }
   const result = { state: value.state, reason: value.reason.trim(), updatedAt: value.updatedAt ?? null };
   if (value.windowingIntake !== undefined) result.windowingIntake = value.windowingIntake;
+  if (value.rustIntake !== undefined) result.rustIntake = value.rustIntake;
+  if (value.legacyLeanCompat !== undefined) result.legacyLeanCompat = value.legacyLeanCompat;
   return result;
 }
 
@@ -112,11 +118,11 @@ function decision(records, active, limits, now) {
 // be checked under rules main no longer uses: it is refused before any work starts, and the participant updates the branch to main.
 const VERIFICATION_INPUTS = ['TableGeneration', 'TableGeneration.lean', 'scripts/verifier.py', 'scripts/leaderboard.py',
   'scripts/ci/export_benchmark_config.py', 'leaderboard/config.json', 'lakefile.lean', 'lake-manifest.json', 'lean-toolchain',
-  'scripts/policy_verifier.py', 'scripts/trusted', 'scripts/check_banded_policy.py', 'scripts/check_ptp_policy.py', 'scripts/exact_width.py',
+  'scripts/policy_verifier.py', 'scripts/rust_verifier.py', 'scripts/trusted', 'scripts/check_banded_policy.py', 'scripts/check_ptp_policy.py', 'scripts/exact_width.py',
   'scripts/ptp_exact_width.py', 'scripts/memcap.py', 'scripts/tree_copy.py', 'scripts/PTPPolicyReport.lean', 'scripts/BandedPolicyReport.lean',
   'scripts/policy_json_to_lean.py', 'scripts/ptp_policy_json_to_lean.py', 'scripts/ci/policy_source.py', 'evaluation/policy-trees.json',
   'evaluation/intake_v2.py', 'evaluation/starter/pack/harness/policy_options.py', 'evaluation/harness', 'evaluation/export_v2',
-  'evaluation/export_v2/data/synthesis', 'evaluation/engine', 'evaluation/tree_route'];
+  'evaluation/export_v2/data/synthesis', 'evaluation/engine', 'evaluation/tree_route', 'evaluation/rust_v2'];
 const STALE_BASE = 'This pull request is based on an earlier main whose verification rules have since changed. Update your branch to the '
   + 'current main (merge or rebase onto it) and push again, or open a new submission pull request from the current main.';
 

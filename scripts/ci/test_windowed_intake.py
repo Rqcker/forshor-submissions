@@ -14,8 +14,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 SOURCE = (ROOT / 'docs/references/windowed.Policy.lean').read_bytes()
 POLICY = Path('TableGeneration/Submission/Policy.lean')
-TRUSTED = ('scripts/verifier.py', 'scripts/policy_verifier.py', 'scripts/leaderboard.py',
-           'scripts/ci/policy_source.py', 'scripts/ci/verification_identity.py', 'evaluation/summary_tex.py',
+TRUSTED = ('scripts/verifier.py', 'scripts/policy_verifier.py', 'scripts/rust_verifier.py', 'scripts/leaderboard.py',
+           'scripts/ci/policy_source.py', 'scripts/ci/verification_identity.py', 'scripts/ci/rust_environment.py',
+           'evaluation/summary_tex.py', 'evaluation/archive_policy.py', 'evaluation/publish.py', 'evaluation/publish_v2.py',
+           'evaluation/rust_v2/__init__.py', 'evaluation/rust_v2/intake_rust.py', 'evaluation/rust_v2/epoch_rust.py',
+           'evaluation/rust_v2/export_site_v2.py', 'evaluation/rust_v2/legacy_lean_bridge.py',
+           'evaluation/rust_v2/qualtran_crosscheck.py', 'evaluation/rust_v2/forshor-rust.pin.json',
            'evaluation/export_v2/__init__.py', 'evaluation/export_v2/attempt.py',
            'evaluation/export_v2/canon.py', 'evaluation/export_v2/windowed.py')
 

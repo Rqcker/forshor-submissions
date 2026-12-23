@@ -30,7 +30,7 @@ const REPORTED = new Set(['success', 'failure', 'timed_out', 'cancelled', 'start
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SHA = /^[a-f0-9]{40}$/;
 // How the verifier words a changed-files rule it enforced (a verdict on the pull request). Any other failure of that check is a tool failure.
-const CHANGED_FILES_VERDICTS = ['only TableGeneration/Submission/Policy.lean', 'a submission needs a policy'];
+const CHANGED_FILES_VERDICTS = ['only TableGeneration/Submission/Policy.lean', 'only Submission/policy.json', 'a submission needs a policy'];
 
 // The verification step that applies the per-account admission limits (.github/workflows/table-generation-submission.yml).
 const QUOTA_STEP = 'Check submission quota before setup';

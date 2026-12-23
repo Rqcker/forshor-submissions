@@ -42,8 +42,8 @@ class Table13(unittest.TestCase):
         self.assertEqual(set(ft.ROW_KEYS) - {k for keys in ft.CLASSES.values() for k in keys}, set())
 
     def test_the_pack_restates_every_exact_row_verbatim(self):
-        self.assertEqual(ft.check_pack_restatements(ft.SKILL.read_text()), [])
-        restated = ft.skill_restatements(ft.SKILL.read_text())
+        self.assertEqual(ft.check_pack_restatements(ft.LEGACY_TRUST.read_text()), [])
+        restated = ft.skill_restatements(ft.LEGACY_TRUST.read_text())
         self.assertTrue(all(v for v in restated.values()), restated)
 
     #: Rows whose Table 13 string the pack does not carry verbatim (a local finding for the pack owner, not a failure here).
@@ -54,7 +54,7 @@ class Table13(unittest.TestCase):
         self.assertIn("the PhaseTripleProduct board's Q plus any extra qubits the option adds (none for the sliced adder), a priced count", row["say"])
         self.assertIn("is counted in Python (Qualtran), not proved in Lean", row["say"])
         self.assertEqual(ft.unsupported_claims(row["say"], strict=True), [])
-        self.assertIn("the row's Q is the PhaseTripleProduct board's Q", ft.SKILL.read_text())
+        self.assertIn("the row's Q is the PhaseTripleProduct board's Q", ft.LEGACY_TRUST.read_text())
 
     def test_the_sliced_tree_row_says_priced_not_proved_and_not_kernel_checked(self):
         """A sliced tree's Q is priced (`SLICED_TREE_Q_PROVED` is False): the row says so in the owner's words, the plain-tree rows
@@ -70,8 +70,8 @@ class Table13(unittest.TestCase):
         for key in ("tree_plain", "tree_parts"):
             self.assertIn("has no sliced adder", rows[key]["case"], key)
         self.assertNotIn("sliced", rows["tree_leaf"]["case"] + rows["tree_b2"]["case"])
-        self.assertIn(ft.SKILL_PROSE["tree_sliced_q"], " ".join(ft.SKILL.read_text().split()))
-        self.assertEqual(ft.check_pack_restatements(ft.SKILL.read_text()), [])
+        self.assertIn(ft.SKILL_PROSE["tree_sliced_q"], " ".join(ft.LEGACY_TRUST.read_text().split()))
+        self.assertEqual(ft.check_pack_restatements(ft.LEGACY_TRUST.read_text()), [])
 
     def test_the_sliced_tree_class_carries_no_proof_words_of_another_tree_row(self):
         wording = " ".join(ft.required("tree_sliced") + [ft.frozen()["rows"][-1]["say"]])
@@ -84,12 +84,12 @@ class Table13(unittest.TestCase):
         self.assertFalse(sliced.SLICED_TREE_Q_PROVED)
 
     def test_the_pack_gaps_are_exactly_the_recorded_ones(self):
-        self.assertEqual(ft.pack_gaps(ft.SKILL.read_text()), self.KNOWN_PACK_GAPS)
+        self.assertEqual(ft.pack_gaps(ft.LEGACY_TRUST.read_text()), self.KNOWN_PACK_GAPS)
 
     def test_wording_produced_for_each_existing_option_class_carries_its_rows(self):
         """The wording offered for a class: the pack's own words where the pack restates a row verbatim, the Table 13 string
         otherwise (the gap above). It must carry every string of its rows and none of another class's exclusive wording."""
-        restated = ft.skill_restatements(ft.SKILL.read_text())
+        restated = ft.skill_restatements(ft.LEGACY_TRUST.read_text())
         exact = ft.all_exact()
         for name, keys in ft.CLASSES.items():
             offered = " ".join(restated[k] if restated.get(k) else " ".join(exact[k]) for k in keys)
@@ -191,7 +191,7 @@ class NegativeControls(unittest.TestCase):
 
     def test_unmutated_inputs_pass_the_same_checks(self):
         self.assertEqual(ft.check_document(ft.RULES.read_text()), [])
-        self.assertEqual(ft.check_pack_restatements(ft.SKILL.read_text()), [])
+        self.assertEqual(ft.check_pack_restatements(ft.LEGACY_TRUST.read_text()), [])
         self.assertEqual(ft.unsupported_claims("T counted in Python (Qualtran), not proved in Lean."), [])
         self.assertEqual(ft.check_trust_object({"stoMirror": "accepted", "forshorPolicy": "none", "cost": "python-not-proved-in-lean"}), [])
 

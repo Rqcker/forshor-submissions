@@ -25,6 +25,7 @@ ROOT = HERE.parents[1]
 DATA = HERE / "freeing_data" / "trust_table13.json"
 RULES = ROOT / "evaluation" / "starter" / "pack" / "AGENT_RULES.md"
 SKILL = ROOT / "evaluation" / "starter" / "pack" / "SKILL.md"
+LEGACY_TRUST = ROOT / "evaluation" / "starter" / "pack" / "harness" / "LEAN_CHECKS.md"
 TITLE = "Trust words"
 #: Table order. The count is asserted, so a row added to or dropped from the document cannot pass unnoticed.
 ROW_KEYS = ("any_t", "any_q", "any_q_fallback", "pp_checked", "ptp_checked", "ptp_option_q", "full_run", "qft_design", "catalytic_step",
@@ -209,7 +210,7 @@ def check_trust_object(trust: dict) -> list:
 def mutants(table: dict | None = None):
     """Negative controls: `(name, check, args)` where `check(*args)` must return problems. Each mutates ONE word."""
     table = table or frozen()
-    rules, skill = RULES.read_text(), SKILL.read_text()
+    rules, skill = RULES.read_text(), LEGACY_TRUST.read_text()
     weak = "priced, not proved in Lean"
     strong = "priced, proved in Lean"
     assert weak in rules and weak in skill
@@ -246,7 +247,7 @@ def main(argv=None) -> int:
                                     "baseCommit": "3fb02c0d255366a9273272b5ef5e7778fa993aad", "rows": rows}, indent=1, ensure_ascii=False) + "\n")
         print(f"recorded {len(rows)} rows to {DATA}")
         return 0
-    problems = check_document(RULES.read_text()) + check_pack_restatements(SKILL.read_text())
+    problems = check_document(RULES.read_text()) + check_pack_restatements(LEGACY_TRUST.read_text())
     print("\n".join(problems) or "Table 13 wording: exact")
     return 1 if problems else 0
 

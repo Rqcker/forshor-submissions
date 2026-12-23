@@ -22,6 +22,9 @@ REPO = 'zapatacomputing/forshor-submissions'
 DASHBOARD = 'https://forshor.ai'
 POLICY = 'TableGeneration/Submission/Policy.lean'
 SUMMARY = 'TableGeneration/Submission/summary.tex'
+RUST_POLICY = 'Submission/policy.json'
+RUST_SUMMARY = 'Submission/summary.tex'
+RUST_PIN = 'evaluation/rust_v2/forshor-rust.pin.json'
 HELPERS = 'TableGeneration/Submission/Policy/'
 POLICY_NAMESPACE = re.compile(r'^[^\S\n]*namespace\s+(PTPPolicySubmission|PolicySubmission|TreePolicySubmission|WindowedSubmission)\b', re.M)
 TREES = 'evaluation/policy-trees.json'
@@ -217,20 +220,38 @@ def summary_rules():
     return module
 
 
-def check_summary(root, paths):
+def rust_policy_format(root, paths=None):
+    path = Path(root) / RUST_POLICY
+    if not (path.is_symlink() or path.is_file()):
+        return False
+    if paths is not None and paths:
+        touches_rust = any(p in (RUST_POLICY, RUST_SUMMARY) for p in paths)
+        touches_legacy = any(
+            p == POLICY or p == SUMMARY or p.startswith('TableGeneration/Submission/')
+            for p in paths
+        )
+        if touches_legacy and not touches_rust:
+            return False
+    return True
+
+
+def check_summary(root, paths, *, rust=False):
     """The optional `summary.tex`: absent is fine; present it must be a regular UTF-8 text file within the limits (checked here exactly as the hosted check will, never compiled).
     It goes with a policy only. Returns True when there is a summary to submit."""
-    path = Path(root) / SUMMARY
+    summary_rel = RUST_SUMMARY if rust else SUMMARY
+    policy_rel = RUST_POLICY if rust else POLICY
+    path = Path(root) / summary_rel
     if os.path.lexists(path):
         _, why = summary_rules().inspect_file(path)
         if why:
             raise UserError(why)
-    elif SUMMARY in paths:
+    elif summary_rel in paths:
         raise UserError('summary.tex was deleted or renamed; a submission may only add it or edit it.')
     else:
         return False
-    if not policy_format(root) or (paths and POLICY not in paths):
-        raise UserError(f'A summary goes with a policy: {SUMMARY} cannot be submitted alone. Write your policy in {POLICY} first.')
+    has_policy = rust_policy_format(root) if rust else policy_format(root)
+    if not has_policy or (paths and policy_rel not in paths):
+        raise UserError(f'A summary goes with a policy: {summary_rel} cannot be submitted alone. Write your policy in {policy_rel} first.')
     return True
 
 
@@ -312,6 +333,18 @@ def validate_changes(root, base, *, proposal=False):
     raw = run(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'], cwd=root).stdout
     working = [entry[3:] for entry in raw.split('\0') if entry]
     paths = set(filter(None, committed + working))
+    if rust_policy_format(root, paths) or RUST_SUMMARY in paths or os.path.lexists(root / RUST_SUMMARY):
+        if RUST_SUMMARY in paths or os.path.lexists(root / RUST_SUMMARY):
+            check_summary(root, paths, rust=True)
+        bad = sorted(path for path in paths if path not in (RUST_POLICY, RUST_SUMMARY))
+        if bad:
+            raise UserError(f'Only {RUST_POLICY} and the optional {RUST_SUMMARY} may change in a ForShor-Rust submission. Restore or move: ' + ', '.join(bad))
+        for path in paths:
+            if (root / path).is_symlink():
+                raise UserError(f'Submission symlinks are not supported: {path}')
+        if not (root / RUST_POLICY).is_file():
+            raise UserError(f'The required file is missing: {RUST_POLICY}')
+        return sorted(paths)
     if SUMMARY in paths or os.path.lexists(root / SUMMARY):
         check_summary(root, paths)
     if policy_format(root):
@@ -330,7 +363,10 @@ def validate_changes(root, base, *, proposal=False):
     return sorted(paths)
 
 
-def source_files(root):
+def source_files(root, paths=None):
+    if rust_policy_format(root, paths):
+        summary = root / RUST_SUMMARY
+        return [root / RUST_POLICY] + ([summary] if summary.is_file() and not summary.is_symlink() else [])
     if policy_format(root):
         summary = root / SUMMARY
         return [root / POLICY] + ([summary] if summary.is_file() and not summary.is_symlink() else [])
@@ -347,9 +383,9 @@ def source_files(root):
     return sorted(files)
 
 
-def fingerprint(root, base):
+def fingerprint(root, base, paths=None):
     digest = hashlib.sha256(base.encode())
-    for path in source_files(root):
+    for path in source_files(root, paths):
         digest.update(str(path.relative_to(root)).encode() + b'\0' + path.read_bytes() + b'\0')
     return digest.hexdigest()
 
@@ -463,6 +499,21 @@ def prepare_policy(root, base, cache, env):
     return {'FORSHOR_TREE': str(forshor), 'STO_TREE': str(sto), 'ENGINE_PYTHON': str(venv / 'bin' / 'python')}
 
 
+def prepare_rust_binary(root, cache):
+    """Install or verify the pinned ForShor-Rust binary under .git/forshor/forshor-rust (zero Lean)."""
+    pin = cache / RUST_PIN
+    helper = cache / 'scripts/ci/rust_environment.py'
+    if not pin.is_file() or not helper.is_file():
+        raise UserError('This checkout does not include the ForShor-Rust pin or installer. Fetch the latest main first.')
+    override = os.environ.get('FORSHOR_RUST_BIN', '').strip()
+    if override:
+        run([sys.executable, '-B', str(helper), 'verify-binary', '--pin', str(pin), '--binary', override], cwd=cache)
+        return {'FORSHOR_RUST_BIN': override}
+    dest = storage(root) / 'forshor-rust'
+    run([sys.executable, '-B', str(helper), 'install', '--pin', str(pin), '--dest', str(dest)], cwd=cache)
+    return {'FORSHOR_RUST_BIN': str(dest / 'forshor')}
+
+
 def setup(args):
     authenticate()
     if args.directory:
@@ -475,6 +526,13 @@ def setup(args):
     with repository_lock(root):
         base = refresh_base(root)
         validate_changes(root, base)
+        if getattr(args, 'rust_only', False):
+            cache = trusted_checkout(root, base)
+            prepare_rust_binary(root, cache)
+            print(f'Ready. Edit {RUST_POLICY}, then run ./forshor check.')
+            if args.directory:
+                print(f'Checkout: {root}\nRun subsequent commands inside that directory.')
+            return
         env = lean_environment(root, base)
         cache = prepare(root, base, env)
         if (cache / TREES).is_file():
@@ -523,12 +581,57 @@ def stage_seconds(artifacts, limits):
     return line
 
 
-def check(root=None, base=None, hosted=False):
+def check(root=None, base=None, hosted=False, legacy_compat=False):
     authenticate()
     root = root or repository()
     base = base or refresh_base(root)
-    validate_changes(root, base)
-    digest = fingerprint(root, base)
+    paths = validate_changes(root, base)
+    is_rust = rust_policy_format(root, paths)
+    digest = fingerprint(root, base, paths)
+    if is_rust or legacy_compat:
+        cache = trusted_checkout(root, base)
+        env = dict(os.environ)
+        env['PYTHONDONTWRITEBYTECODE'] = '1'
+        env.update(prepare_rust_binary(root, cache))
+        for path in source_files(root, paths):
+            target = cache / path.relative_to(root)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(path.read_bytes())
+        add_dir = 'Submission' if is_rust else 'TableGeneration/Submission'
+        git(cache, 'add', '--', add_dir)
+        run(['git', '-c', 'user.name=ForShor local checker', '-c', 'user.email=local-check@invalid',
+             'commit', '--allow-empty', '-m', 'Local ForShor-Rust submission verification'], cwd=cache)
+        env.update(TABLE_GEN_BASE_SHA=base, TABLE_GEN_HEAD_SHA=git(cache, 'rev-parse', 'HEAD'),
+                   TABLE_GEN_BASE_REPOSITORY=REPO, TABLE_GEN_LOGIN=gh_json('api', 'user')['login'])
+        artifacts = root / 'artifacts' / 'forshor' / 'verification'
+        outcome = artifacts / 'table-generation-submission-result.json'
+        summary = artifacts / 'table-generation-summary.md'
+        outcome.unlink(missing_ok=True)
+        summary.unlink(missing_ok=True)
+        cmd = [sys.executable, '-B', 'scripts/verifier.py', '--out-dir', str(artifacts)]
+        if legacy_compat and not is_rust:
+            cmd.append('--legacy-compat')
+        try:
+            logged(root, 'Checking the submission with ForShor-Rust', cmd, cache, env)
+        except UserError as error:
+            failure = first_failed_check(read_check_result(outcome))
+            if failure:
+                raise UserError(stop_message(failure, f'Read {summary}')) from None
+            raise UserError(f'Verification could not complete (not a verdict on your policy): the checker stopped before it wrote a result. {error}') from None
+        result = read_check_result(outcome)
+        if not result or result.get('status') != 'success' or result.get('phase') != 'full':
+            details = summary if summary.is_file() else artifacts.parent / 'checking-the-submission-with-forshor-rust.log'
+            failure = first_failed_check(result)
+            if failure:
+                raise UserError(stop_message(failure, f'Read {details}'))
+            raise UserError(f'Verification could not complete (not a verdict on your policy): full verification did not succeed. Read {details}')
+        if fingerprint(root, base, paths) != digest:
+            raise UserError('The submission changed during verification. Run ./forshor check again.')
+        state = read_state(root)
+        state['checked'] = {'base': base, 'digest': digest}
+        write_state(root, state)
+        print('Local verification passed. Run ./forshor submit when ready.')
+        return base, digest
     if policy_format(root):
         # Run only the fetched company checker's source filter, before setup
         # or compilation. A fork cannot provide its own acceptance script.
@@ -536,7 +639,7 @@ def check(root=None, base=None, hosted=False):
         run([sys.executable, trusted / 'scripts/ci/policy_source.py', root / POLICY], cwd=trusted)
     env = lean_environment(root, base)
     cache = prepare(root, base, env)
-    for path in source_files(root):
+    for path in source_files(root, paths):
         target = cache / path.relative_to(root)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(path.read_bytes())
@@ -589,7 +692,7 @@ def check(root=None, base=None, hosted=False):
         if failure:
             raise UserError(stop_message(failure, f'Read {details}'))
         raise UserError(f'Verification could not complete (not a verdict on your policy): full verification did not succeed. Read {details}')
-    if fingerprint(root, base) != digest:
+    if fingerprint(root, base, paths) != digest:
         raise UserError('The submission changed during verification. Run ./forshor check again.')
     state = read_state(root)
     state['checked'] = {'base': base, 'digest': digest}
@@ -748,7 +851,7 @@ GUARD_KILL = {'memory': re.compile(r'killed: memory [\d.]+ [KMG]i?B > cap [\d.]+
 NOT_A_VERDICT_CHECKS = {'trees', 'verification', 'verifier exception'}
 LIMIT_CHECKS = {'harness', 'killed', 'epoch', 'publisher'}
 PROOF_CHECKS = {'forshor', 'check', 'threshold', 'widths', 'qubits', 'full-qubits', 'cert', 'replay', 'audit', 'mirror', 'axiom dependencies', 'kernel', 'axioms'}
-CHANGED_FILES_VERDICTS = ('only TableGeneration/Submission/Policy.lean', 'a submission needs a policy')
+CHANGED_FILES_VERDICTS = ('only TableGeneration/Submission/Policy.lean', 'only Submission/policy.json', 'a submission needs a policy')
 NOT_A_VERDICT = 'This is not a verdict on your policy.'
 
 
@@ -980,7 +1083,7 @@ def submit(args):
     root = repository()
     base = refresh_base(root)
     paths = validate_changes(root, base)
-    digest = fingerprint(root, base)
+    digest = fingerprint(root, base, paths)
     state = read_state(root)
     if state.get('checked') != {'base': base, 'digest': digest}:
         check(root, base)
@@ -1014,7 +1117,7 @@ def submit(args):
             if run(['git', 'config', key], cwd=root, check=False).returncode:
                 options.extend(['-c', f'{key}={default}'])
         git(root, *options, 'commit', '-m', args.title)
-    if fingerprint(root, base) != digest:
+    if fingerprint(root, base, paths) != digest:
         raise UserError('Submission files changed during commit. Check again before pushing.')
     head = git(root, 'rev-parse', 'HEAD')
     network_git(root, 'push', f'https://github.com/{head_repository}.git', f'HEAD:refs/heads/{branch}')
@@ -1054,9 +1157,11 @@ def main(argv=None):
     windowed.add_argument('--forshor', type=Path, help='Use the pinned local ForShor Git objects for an unranked schedule estimate.')
     windowed.add_argument('--lean-witness', action='store_true', help='Print a Lean resource check for the selected schedule (requires --forshor).')
     windowed.add_argument('--composable-price', action='store_true', help='Price composable windowing design selectors with Qualtran replay and W07 resolver checks.')
-    setup_parser = commands.add_parser('setup', help='Prepare pinned Lean and the trusted checker.')
+    setup_parser = commands.add_parser('setup', help='Prepare pinned Lean or ForShor-Rust and the trusted checker.')
     setup_parser.add_argument('directory', nargs='?', help='Clone a fresh checkout into this new directory first.')
+    setup_parser.add_argument('--rust-only', action='store_true', help='Prepare only the pinned ForShor-Rust binary (skip Lean).')
     check_parser = commands.add_parser('check', help='Fully verify the edited policy locally, without committing your working files.')
+    check_parser.add_argument('--legacy-compat', action='store_true', help='Check a canonical Policy.lean through the zero-Lean ForShor-Rust bridge.')
     receipt = commands.add_parser('receipt', help='Print a window intake record, not a verification verdict.')
     receipt.add_argument('--local', action='store_true', required=True)
     receipt.add_argument('--id', help='Saved proposal ID (default: most recent).')
@@ -1134,7 +1239,10 @@ def main(argv=None):
             root = repository()
             with repository_lock(root):
                 if args.command == 'check':
-                    check(root, hosted=args.hosted_limits)
+                    if args.legacy_compat:
+                        check(root, hosted=args.hosted_limits, legacy_compat=True)
+                    else:
+                        check(root, hosted=args.hosted_limits)
                 elif args.command == 'submit':
                     submit(args)
                 else:

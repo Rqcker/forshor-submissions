@@ -1,0 +1,45 @@
+name: ForShor-Rust binary environment
+description: Download, SHA-256 verify, provenance-check, and cache the pinned zapatacomputing/ForShor-Rust release binary (zero Lean/Mathlib).
+inputs:
+  source:
+    description: Trusted checkout directory containing evaluation/rust_v2/forshor-rust.pin.json and scripts/ci/rust_environment.py
+    default: '.'
+  install-dir:
+    description: Directory where the verified forshor binary is cached
+    default: '.forshor-rust'
+  save-cache:
+    description: Only trusted main maintenance workflows set this to true
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: python
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.12'
+    - id: restore
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ inputs.install-dir }}
+        key: forshor-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/evaluation/rust_v2/forshor-rust.pin.json', inputs.source)) }}
+    - name: Install and verify pinned ForShor-Rust binary
+      shell: bash
+      env:
+        SOURCE: ${{ inputs.source }}
+        INSTALL_DIR: ${{ inputs.install-dir }}
+        PYTHONDONTWRITEBYTECODE: '1'
+      run: |
+        python3 -B "$SOURCE/scripts/ci/rust_environment.py" install \
+          --pin "$SOURCE/evaluation/rust_v2/forshor-rust.pin.json" \
+          --dest "$INSTALL_DIR"
+    - name: Export ForShor-Rust binary path
+      shell: bash
+      env:
+        INSTALL_DIR: ${{ inputs.install-dir }}
+      run: echo "FORSHOR_RUST_BIN=$GITHUB_WORKSPACE/$INSTALL_DIR/forshor" >> "$GITHUB_ENV"
+    - name: Save trusted ForShor-Rust cache
+      if: inputs.save-cache == 'true' && steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ inputs.install-dir }}
+        key: ${{ steps.restore.outputs.cache-primary-key }}

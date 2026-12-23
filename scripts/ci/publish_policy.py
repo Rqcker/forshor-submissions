@@ -16,11 +16,13 @@ sys.path.insert(0, str(REPO / "evaluation"))
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--rust", action="store_true", help="Publish a verified ForShor-Rust policy (rust-policy)")
     args = parser.parse_args()
     from publish import request_json
     from publish_v2 import already_published
     metadata = json.loads(Path("evaluation-metadata.json").read_text())
-    if metadata.get("kind") != "policy":
+    kind = metadata.get("kind")
+    if kind not in ("policy", "rust-policy"):
         raise ValueError("Missing trusted policy publication metadata")
     url = os.environ["PUBLISHER_URL"].rstrip("/")
     if args.check:
@@ -31,11 +33,28 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"complete={'true' if done else 'false'}\n")
         if done:
-            Path("publication-result.json").write_text(json.dumps({"schema": "forshor.publication/v2", "kind": "policy",
+            Path("publication-result.json").write_text(json.dumps({"schema": "forshor.publication/v2", "kind": kind,
                 "alreadyPublished": True, "evaluationKey": metadata["evaluationKey"], "policy": {
                     "headSha": metadata["headSha"], "login": metadata["githubLogin"], "pull": metadata["pullRequest"],
                     "digest": metadata["policyDigest"]}}))
         return 0
+    if args.rust or kind == "rust-policy":
+        command = [
+            sys.executable, "-B", str(REPO / "evaluation/rust_v2/intake_rust.py"),
+            "--publish-from", "artifacts/verification.json",
+            "--login", metadata["githubLogin"],
+            "--pull", str(metadata["pullRequest"]),
+            "--head-sha", metadata["headSha"],
+            "--run-id", metadata["runId"],
+            "--publisher-url", url,
+            "--archive", "archive",
+            "--workdir", "policy-publication-work",
+            "--out", "publication-result.json",
+            "--sidecar-out", "publication-sidecar.json",
+        ]
+        code = subprocess.run(command, cwd=REPO).returncode
+        surface_publisher_rejection(Path("publication-result.json"))
+        return code
     # `--trusted-origin` is where the trusted workflow supplies the origin the receipt cannot supply for itself: the
     # publisher re-derives this checkout's verification identity and re-fetches the artifact the receipt's
     # ciVerification stamp names, and the COMPARISON is what authorises. It is unconditional because it is inert for

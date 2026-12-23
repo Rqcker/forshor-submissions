@@ -197,7 +197,7 @@ jobs:
         env:
           PUBLISHER_TOKEN: ${{ steps.google.outputs.id_token }}
         run: |
-          if [ "${{ steps.publication.outputs.kind }}" = policy ]; then
+          if [ "${{ steps.publication.outputs.kind }}" = policy ] || [ "${{ steps.publication.outputs.kind }}" = rust-policy ]; then
             python3 scripts/ci/publish_policy.py --check
           else
             python3 evaluation/publish.py --check
@@ -210,13 +210,13 @@ jobs:
           path: archive
           persist-credentials: false
       - name: Restore the pinned estimator environment
-        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'rust-policy' && steps.publication.outputs.kind != 'windowed'
         uses: ./.github/actions/estimator-environment
       - name: Check every original resource estimate against the pinned baseline
-        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'rust-policy' && steps.publication.outputs.kind != 'windowed'
         run: python -m unittest discover -s evaluation -p 'test_*.py'
       - name: Estimate and publish with conflict and transport recovery
-        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'windowed'
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind != 'policy' && steps.publication.outputs.kind != 'rust-policy' && steps.publication.outputs.kind != 'windowed'
         # Two limits inside the job's 40 minutes: the step's own, and `timeout` for what is left until JOB_DEADLINE_EPOCH (earlier steps may have used
         # some). Either way the step fails (job.status failure) and the reporting step below still runs and tells the author, instead of the platform
         # cancelling the whole job.
@@ -258,6 +258,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           timeout --kill-after=20 "$(( JOB_DEADLINE_EPOCH - $(date +%s) ))" python3 scripts/ci/publish_policy.py
+      - name: Restore ForShor-Rust binary
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind == 'rust-policy'
+        uses: ./.github/actions/forshor-rust-environment
+      - name: Revalidate, archive and publish the verified Rust policy
+        if: steps.source.outputs.process == 'true' && steps.completed.outputs.complete != 'true' && steps.publication.outputs.kind == 'rust-policy'
+        timeout-minutes: 15
+        env:
+          PUBLISHER_TOKEN: ${{ steps.google.outputs.id_token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          timeout --kill-after=20 "$(( JOB_DEADLINE_EPOCH - $(date +%s) ))" python3 -B scripts/ci/publish_policy.py --rust
       - name: Report publication on the PR and close accepted submissions
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3

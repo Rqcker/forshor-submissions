@@ -19,11 +19,15 @@ const SUBMISSION_POLICY_FILE = 'TableGeneration/Submission/Policy.lean';
 const SUBMISSION_HELPER_PREFIX = 'TableGeneration/Submission/Policy/';
 // The optional LaTeX summary of a policy: exactly this path, never anything beside it (notes.tex, Policy/*.tex, ...). Text for people: no workflow compiles it.
 const SUBMISSION_SUMMARY_FILE = 'TableGeneration/Submission/summary.tex';
+const SUBMISSION_RUST_POLICY_FILE = 'Submission/policy.json';
+const SUBMISSION_RUST_SUMMARY_FILE = 'Submission/summary.tex';
 
 function isAdmittedSubmissionPath(path) {
   return (
     path === SUBMISSION_POLICY_FILE ||
     path === SUBMISSION_SUMMARY_FILE ||
+    path === SUBMISSION_RUST_POLICY_FILE ||
+    path === SUBMISSION_RUST_SUMMARY_FILE ||
     (path.startsWith(SUBMISSION_HELPER_PREFIX) && path.endsWith('.lean'))
   );
 }
@@ -97,10 +101,26 @@ async function resolveTrustedPullRequest(github, context, workflowRun) {
       `Pull request #${pr.number} changes files outside the submission surface ` +
         `(${foreign.join(', ')}). The verification run cannot be trusted to have ` +
         'used the base workflow; refusing to archive. A submission may change only ' +
-        `${SUBMISSION_POLICY_FILE} and the optional ${SUBMISSION_SUMMARY_FILE}.`
+        `${SUBMISSION_POLICY_FILE} and the optional ${SUBMISSION_SUMMARY_FILE} ` +
+        `(or ${SUBMISSION_RUST_POLICY_FILE} and the optional ${SUBMISSION_RUST_SUMMARY_FILE}).`
     );
   }
-  if (!names.includes(SUBMISSION_POLICY_FILE)) {
+  const hasRust = names.some((p) => p === SUBMISSION_RUST_POLICY_FILE || p === SUBMISSION_RUST_SUMMARY_FILE);
+  const hasLegacy = names.some((p) => p === SUBMISSION_POLICY_FILE || p === SUBMISSION_SUMMARY_FILE || p.startsWith(SUBMISSION_HELPER_PREFIX));
+  if (hasRust && hasLegacy) {
+    throw refuse(
+      `Pull request #${pr.number} mixes ${SUBMISSION_RUST_POLICY_FILE} and ${SUBMISSION_POLICY_FILE}; ` +
+        'submit only one format per pull request. Refusing to archive.'
+    );
+  }
+  if (hasRust) {
+    if (!names.includes(SUBMISSION_RUST_POLICY_FILE)) {
+      throw refuse(
+        `Pull request #${pr.number} does not change ${SUBMISSION_RUST_POLICY_FILE}; ` +
+          'a submission must replace the policy implementation (a summary.tex alone is not a submission). Refusing to archive.'
+      );
+    }
+  } else if (!names.includes(SUBMISSION_POLICY_FILE)) {
     throw refuse(
       `Pull request #${pr.number} does not change ${SUBMISSION_POLICY_FILE}; ` +
         'a submission must replace the policy implementation (a summary.tex alone is not a submission). Refusing to archive.'

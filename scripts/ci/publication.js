@@ -254,7 +254,7 @@ async function archive({ github: client, context, core, identitiesOf = acceptedI
         || result.metadata?.repository !== REPOSITORY || String(result.metadata?.pr_number) !== String(pr.number)
         || Number(result.metadata?.run_attempt) !== Number(process.env.SOURCE_RUN_ATTEMPT))
       throw new Error('Artifact is not a complete successful verification of this source attempt');
-    if (result.kind === 'policy') {
+    if (result.kind === 'policy' || result.kind === 'rust-policy') {
       await policyPublication.prepare({ github, context, core, run, pr, identity, result });
       return;
     }

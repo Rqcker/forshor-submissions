@@ -8,8 +8,9 @@ on:
     # Source changes trigger verification. A mixed source/infrastructure PR still
     # triggers and is rejected by the trusted changed-files check.
     paths:
-      # Covers Policy.lean and the optional summary.tex. Which paths a submission may change is decided by the verifier (scripts/policy_verifier.py), never by this filter.
+      # Covers Policy.lean, Submission/policy.json and optional summary.tex. Which paths a submission may change is decided by the verifier, never by this filter.
       - 'TableGeneration/Submission/**'
+      - 'Submission/**'
   workflow_dispatch:
 
 permissions:
@@ -133,19 +134,23 @@ jobs:
           from pathlib import Path
           result = json.loads(Path('submission/artifacts/table-generation-submission-result.json').read_text())
           raw_kind = result.get('kind')
-          kind = 'windowed' if raw_kind == 'windowed' else ('policy' if raw_kind == 'policy' else 'table')
+          if raw_kind == 'rust-policy':
+              kind = 'rust-policy'
+              route = 'rust'
+          else:
+              kind = 'windowed' if raw_kind == 'windowed' else ('policy' if raw_kind == 'policy' else 'table')
+              # `route` only decides whether the STO build is needed. It uses the verifier's own is_tree_file; any doubt (an older
+              # verifier without it, an unreadable file) leaves 'band', which builds everything as before.
+              route = 'windowed' if kind == 'windowed' else 'band'
+              if kind == 'policy':
+                  try:
+                      sys.path.insert(0, 'verifier')
+                      from scripts.policy_verifier import is_tree_file
+                      if is_tree_file(Path('submission/TableGeneration/Submission/Policy.lean').read_text(errors='replace')):
+                          route = 'tree'
+                  except Exception:
+                      pass
           print('kind=' + kind)
-          # `route` only decides whether the STO build is needed. It uses the verifier's own is_tree_file; any doubt (an older
-          # verifier without it, an unreadable file) leaves 'band', which builds everything as before.
-          route = 'windowed' if kind == 'windowed' else 'band'
-          if kind == 'policy':
-              try:
-                  sys.path.insert(0, 'verifier')
-                  from scripts.policy_verifier import is_tree_file
-                  if is_tree_file(Path('submission/TableGeneration/Submission/Policy.lean').read_text(errors='replace')):
-                      route = 'tree'
-              except Exception:
-                  pass
           print('route=' + route)
           PYCODE
 
@@ -208,8 +213,23 @@ jobs:
           python3 scripts/ci/verification_identity.py --head "$SUBMISSION_HEAD" --write-identity ../submission/artifacts \
             || python3 scripts/ci/verification_identity.py --head "$SUBMISSION_HEAD" --reuse ../submission/artifacts > /dev/null
 
+      - name: Fetch the named PhaseProduct entry (Rust)
+        if: steps.format.outputs.kind == 'rust-policy'
+        working-directory: verifier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci/pp_entry.py fetch --source ../submission/Submission/policy.json --out "$RUNNER_TEMP/pp-entry" || true
+
+      - name: Prepare ForShor-Rust binary
+        timeout-minutes: 5
+        if: steps.format.outputs.kind == 'rust-policy'
+        uses: ./verifier/.github/actions/forshor-rust-environment
+        with:
+          source: verifier
+
       - name: Install Lean
         timeout-minutes: 15
+        if: steps.format.outputs.kind != 'rust-policy'
         # From the trusted `verifier` checkout, never the fork's tree.
         working-directory: verifier
         run: ./scripts/ci/install_lean.sh

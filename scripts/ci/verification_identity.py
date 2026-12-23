@@ -19,12 +19,12 @@ SHA = re.compile(r"[a-f0-9]{40}")
 INPUTS = ["TableGeneration", "TableGeneration.lean", "scripts/verifier.py",
           "scripts/leaderboard.py", "scripts/ci/export_benchmark_config.py",
           "leaderboard/config.json", "lakefile.lean", "lake-manifest.json", "lean-toolchain",
-          "scripts/policy_verifier.py", "scripts/trusted", "scripts/check_banded_policy.py",
+          "scripts/policy_verifier.py", "scripts/rust_verifier.py", "scripts/trusted", "scripts/check_banded_policy.py",
           "scripts/check_ptp_policy.py", "scripts/exact_width.py", "scripts/ptp_exact_width.py",
           "scripts/memcap.py", "scripts/tree_copy.py", "scripts/PTPPolicyReport.lean", "scripts/BandedPolicyReport.lean",
           "scripts/policy_json_to_lean.py", "scripts/ptp_policy_json_to_lean.py", "scripts/ci/policy_source.py",
           "evaluation/policy-trees.json", "evaluation/intake_v2.py", "evaluation/starter/pack/harness/policy_options.py",
-          "evaluation/harness", "evaluation/export_v2", "evaluation/export_v2/data/synthesis", "evaluation/engine", "evaluation/tree_route"]
+          "evaluation/harness", "evaluation/export_v2", "evaluation/export_v2/data/synthesis", "evaluation/engine", "evaluation/tree_route", "evaluation/rust_v2"]
 # Fingerprints of INPUTS whose PUBLISHED results main still accepts: main's fingerprint -> earlier fingerprints. A result
 # published under them keeps its publication (its receipt, archive record and ciVerification stamp) and is not verified
 # again. A new verification is never carried: its marker must be main's own identity (publication.js `archive`), and a
@@ -38,15 +38,13 @@ INPUTS = ["TableGeneration", "TableGeneration.lean", "scripts/verifier.py",
 # verification (restart_submission.js) still compares the run's base with main on INPUTS: a failed run was never
 # verified, so there is nothing to carry, and a maintainer can allow a stale base there.
 CARRIED = {
-    # The operational ForShor pin moves (`evaluation/policy-trees.json` `forshor.ref`, 183ae1c -> its fast-forward
-    # 6230a6a) and the windowed order-finding route is added behind its own intake. The ForShor range adds one
-    # PhaseTripleProduct template obligation, `PTPPolicySubmission.grow_shift_check` (every shifted adder on the exact grow
-    # ladder keeps at least three wires): it holds by construction at `.shave`, and ForShor proves it at every width for the
-    # reference policy and the six policies of `Submission/Policies/Board` (`Shor.PTP.Witness.*_fit`). The theorems the shave
-    # boards cite are unchanged. A result published under main's fingerprint before this change stays published;
-    # a new verification, on any base, runs under the rules of this change.
-    "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced":
-        ("098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",),
+    # Additive ForShor-Rust intake (`scripts/rust_verifier.py`, `evaluation/rust_v2/`): zero edits to any frozen
+    # Lean/engine path or verdict rule; results published under main's earlier fingerprints stay published while
+    # new verifications run under this tree's identity.
+    "b746d14f89d4ad5cd60e125884f178852557beb87c081c54b89e617babbaa655": (
+        "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
+        "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
+    ),
 }
 
 

@@ -1314,3 +1314,156 @@ def archive_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, 
                     "duplicates": duplicates, **variant}
         last = (pushed.stderr or "").strip().splitlines()[-1:] and (pushed.stderr or "").strip().splitlines()[-1] or "push failed"
     raise RuntimeError(f"could not push the archive after {attempts} attempts: {last[:300]}")
+
+
+# ---------------------------------------------------------------- ForShor-Rust append-only archive
+RUST_VERIFICATION_SCHEMA = "forshor.rust-policy-verification/v1"
+RUST_SOURCE_PATH = "Submission/policy.json"
+RUST_SUMMARY_PATH = "Submission/summary.tex"
+
+
+def write_rust_policy(
+    checkout: Path,
+    v: Dict[str, Any],
+    *,
+    login: str,
+    pull: int,
+    head_sha: str,
+    run_id: str,
+    source: str,
+    summary: Optional[str] = None,
+    repository: str = REPOSITORY,
+) -> bool:
+    """Strictly append-only archive write for a verified ForShor-Rust submission.
+
+    Preserves every existing historical entry in `leaderboard/policy-submissions.json`
+    byte-for-byte without backfilling or altering legacy schemas.
+    """
+    if not HEAD.fullmatch(head_sha):
+        raise ArchiveRefused("the head commit is not a 40-hex sha")
+    if v.get("schema") != RUST_VERIFICATION_SCHEMA:
+        raise ArchiveRefused(f"unexpected verification schema {v.get('schema')!r}")
+    if not source.strip():
+        raise ArchiveRefused("there is no submission source to archive")
+    src_sha = sha256(source)
+    if v.get("sourceSha256") != src_sha or v.get("sourceText") != source:
+        raise ArchiveRefused("the verification's source does not match the file at the pull request's head commit")
+    check_summary(v, summary)
+
+    entry: Dict[str, Any] = {
+        "policy_id": head_sha,
+        "digest": v["digest"],
+        "mode": v["mode"],
+        "board": v["board"],
+        "sha256": src_sha,
+        "path": f"{DIR}/{head_sha}",
+        "sourceFormat": v.get("sourceFormat") or "policy.json",
+        "forshorRustVersion": (v.get("forshorRust") or {}).get("version"),
+        "source": {
+            "repository": repository,
+            "pr_number": pull,
+            "github_login": login,
+            "run_id": str(run_id),
+            "created_at": v["createdAt"],
+        },
+    }
+    if v.get("boards"):
+        entry["boards"] = list(v["boards"])
+    if summary is not None:
+        entry["summarySha256"] = sha256(summary)
+    bare = [k for k in BARE_PRICE_KEYS if k in entry]
+    if bare:
+        raise ArchiveRefused(f"archive entry must never carry bare price keys: {bare}")
+
+    index = read_index(checkout)
+    old = next((p for p in index["policies"] if p["policy_id"] == head_sha), None)
+    if old is not None:
+        if old.get("sha256") != entry["sha256"] or old.get("digest") != entry["digest"] or old.get("summarySha256") != entry.get("summarySha256"):
+            raise ArchiveRefused(f"{head_sha} is already archived with a different policy")
+        return False
+
+    folder = checkout / DIR / head_sha
+    folder.mkdir(parents=True, exist_ok=True)
+    source_filename = "Policy.lean" if v.get("sourceFormat") == "Policy.lean" else "Submission.policy.json"
+    (folder / source_filename).write_text(source, encoding="utf-8")
+    (folder / "policy.json").write_text(
+        json.dumps(
+            {
+                "digest": v["digest"],
+                "mode": v["mode"],
+                "board": v["board"],
+                "policy": v["policy"],
+                "canonicalSubmission": v.get("canonicalSubmission"),
+            },
+            indent=1,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    if summary is not None:
+        (folder / "summary.tex").write_bytes(summary.encode("utf-8"))
+    stored = {k: val for k, val in v.items() if k not in ("sourceText", "summarySource")}
+    (folder / "verification.json").write_text(json.dumps(stored, indent=1) + "\n", encoding="utf-8")
+
+    # Strictly append-only: preserve all existing historical entries untouched.
+    existing = list(index["policies"])
+    index["policies"] = sorted(
+        existing + [entry],
+        key=lambda p: (p["source"].get("created_at") or "", p["policy_id"]),
+    )
+    (checkout / INDEX_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (checkout / INDEX_PATH).write_text(json.dumps(index, indent=1) + "\n", encoding="utf-8")
+    return True
+
+
+def archive_rust_policy(
+    checkout: Path,
+    v: Dict[str, Any],
+    *,
+    login: str,
+    pull: int,
+    head_sha: str,
+    run_id: str,
+    source: str,
+    summary: Optional[str] = None,
+    token: Optional[str] = None,
+    remote: str = "origin",
+    attempts: int = 4,
+    repository: str = REPOSITORY,
+) -> Dict[str, Any]:
+    """Append a verified ForShor-Rust submission to `submission-results` with retry on push conflict."""
+    env = _env(token)
+    last = ""
+    for _ in range(attempts):
+        _git(checkout, "fetch", "--depth=1", remote, BRANCH, env=env)
+        _git(checkout, "checkout", "--detach", "FETCH_HEAD")
+        if not write_rust_policy(
+            checkout,
+            v,
+            login=login,
+            pull=pull,
+            head_sha=head_sha,
+            run_id=run_id,
+            source=source,
+            summary=summary,
+            repository=repository,
+        ):
+            tip = _git(checkout, "rev-parse", "HEAD").stdout.strip()
+            return {"path": f"{DIR}/{head_sha}", "commit": tip, "added": False, "boards": v.get("boards") or [v["board"]]}
+        _git(checkout, "add", INDEX_PATH, f"{DIR}/{head_sha}")
+        _git(
+            checkout,
+            "-c", "user.name=forshor-results",
+            "-c", "user.email=forshor-results@users.noreply.github.com",
+            "commit", "-q", "-m",
+            f"Archive ForShor-Rust policy submission {head_sha[:12]} (PR #{pull}, {login})",
+        )
+        pushed = _git(checkout, "push", remote, f"HEAD:refs/heads/{BRANCH}", env=env, check=False)
+        if pushed.returncode == 0:
+            return {
+                "path": f"{DIR}/{head_sha}",
+                "commit": _git(checkout, "rev-parse", "HEAD").stdout.strip(),
+                "added": True,
+                "boards": v.get("boards") or [v["board"]],
+            }
+        last = (pushed.stderr or "").strip().splitlines()[-1:] and (pushed.stderr or "").strip().splitlines()[-1] or "push failed"
+    raise RuntimeError(f"could not push the archive after {attempts} attempts: {last[:300]}")

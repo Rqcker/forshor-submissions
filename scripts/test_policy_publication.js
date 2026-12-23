@@ -533,3 +533,41 @@ test('prepare writes the printed tree of PR 243 back with every integer exact', 
   assert.ok(written.includes(`"printed":{"raw":${rawText}}`), 'the printed tree is byte for byte what the verifier wrote');
   assert.ok(!/e\+\d/.test(written), 'no integer was rewritten in exponent form');
 }));
+
+test('ForShor-Rust policy publication binds Submission/policy.json, optional summary.tex, and GitHub author', () => fixture(async f => {
+  const jsonSrc = '{"schema":"forshor-rust.submission/v1","board":"pp","request":{"mode":"PhaseProduct","bands":[]},"submitted":{}}\n';
+  const sumSrc = '\\section{Summary} Rust verification.\n';
+  const rustVer = {
+    schema: 'forshor.rust-policy-verification/v1',
+    login: 'contributor',
+    digest: 'd'.repeat(64),
+    sourceFormat: 'policy.json',
+    sourceText: jsonSrc,
+    sourceSha256: hash(jsonSrc),
+    summarySource: sumSrc,
+    summarySha256: hash(sumSrc),
+    summaryBytes: Buffer.byteLength(sumSrc, 'utf8'),
+  };
+  fs.writeFileSync('artifacts/verification.json', JSON.stringify(rustVer));
+  f.input.result = { kind: 'rust-policy', challenge: 'forshor-rust-policy', policy: { digest: rustVer.digest } };
+  f.input.github.rest.pulls.listFiles = async () => [
+    { filename: 'Submission/policy.json', status: 'modified' },
+    { filename: 'Submission/summary.tex', status: 'added' },
+  ];
+  f.input.github.rest.repos.getContent = async p => {
+    if (p.path === 'Submission/summary.tex') {
+      return { data: { type: 'file', encoding: 'base64', content: Buffer.from(sumSrc).toString('base64') } };
+    }
+    return { data: { type: 'file', encoding: 'base64', content: Buffer.from(jsonSrc).toString('base64') } };
+  };
+  await policy.prepare(f.input);
+  assert.equal(f.outputs.kind, 'rust-policy');
+  const metadata = JSON.parse(fs.readFileSync('evaluation-metadata.json', 'utf8'));
+  assert.equal(metadata.kind, 'rust-policy');
+  assert.equal(metadata.githubLogin, 'contributor');
+  assert.equal(metadata.policyDigest, rustVer.digest);
+
+  // Forged sourceText is rejected
+  fs.writeFileSync('artifacts/verification.json', JSON.stringify({ ...rustVer, sourceText: jsonSrc + ' ' }));
+  await assert.rejects(policy.prepare(f.input), /does not match the GitHub author and exact submitted source/);
+}));

@@ -51,13 +51,31 @@ def github_fetch(token: Optional[str]) -> Fetch:
     return fetch
 
 
-def fetch_entry(source: str, out: Path, fetch: Fetch, repository: str = REPOSITORY, ref: str = BRANCH) -> Optional[Dict[str, Any]]:
-    """Write the bundle for the entry `source` names into `out`; return the lookup, or None when nothing was written."""
+def declared_entry_from_source(source: str, *, is_json: bool = False) -> Optional[str]:
+    """Read `phaseProductEntry` from either `Submission/policy.json` or `Policy.lean`."""
+    if is_json:
+        try:
+            doc = json.loads(source)
+        except ValueError as error:
+            print(f"pp_entry: JSON source could not be parsed, nothing fetched: {error}", file=sys.stderr)
+            return None
+        if not isinstance(doc, dict) or "phaseProductEntry" not in doc:
+            return None
+        val = doc.get("phaseProductEntry")
+        if isinstance(val, str) and HEAD.fullmatch(val):
+            return val
+        print(f"pp_entry: invalid JSON phaseProductEntry {val!r}, nothing fetched", file=sys.stderr)
+        return None
     try:
-        declared = policy_source.declared_pp_entry(source)
+        return policy_source.declared_pp_entry(source)
     except ValueError as error:
         print(f"pp_entry: the declaration is refused by the source gate, nothing fetched: {error}", file=sys.stderr)
         return None
+
+
+def fetch_entry(source: str, out: Path, fetch: Fetch, repository: str = REPOSITORY, ref: str = BRANCH, *, is_json: bool = False) -> Optional[Dict[str, Any]]:
+    """Write the bundle for the entry `source` names into `out`; return the lookup, or None when nothing was written."""
+    declared = declared_entry_from_source(source, is_json=is_json)
     if declared is None:
         return None
     api = f"https://api.github.com/repos/{repository}"
@@ -105,7 +123,14 @@ def main(argv: Optional[list] = None) -> int:
     except (OSError, UnicodeDecodeError) as error:
         print(f"pp_entry: {args.source} could not be read: {error}", file=sys.stderr)
         return 0
-    lookup = fetch_entry(source, args.out, github_fetch(os.environ.get("GH_TOKEN")), args.repository, args.ref)
+    lookup = fetch_entry(
+        source,
+        args.out,
+        github_fetch(os.environ.get("GH_TOKEN")),
+        args.repository,
+        args.ref,
+        is_json=args.source.suffix == ".json",
+    )
     if lookup is not None:
         print(f"pp_entry: {lookup['id'][:12]} {'found' if lookup['found'] else 'NOT found'} on {args.ref} @ {lookup['archiveCommit'][:12]}")
     return 0

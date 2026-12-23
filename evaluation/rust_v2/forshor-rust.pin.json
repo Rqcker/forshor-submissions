@@ -1,0 +1,80 @@
+{
+  "schema": "forshor-rust.pin/v1",
+  "repo": "https://github.com/zapatacomputing/ForShor-Rust",
+  "version": "1.0.0",
+  "releaseTag": "v1.0.0",
+  "releaseStatus": "dual-platform-verified-linux-x86_64-and-macos-arm64",
+  "commit": "00b50d852edf5a149d532b51f4f3c8e993349d9f",
+  "edition": "11ed7905f79bafd99eac815ad2032bd4d0bdba77fadc68e9fe0c31aa09f40d7f",
+  "d1SourcesSha256": "684f1cca8396ce8721fd644c2bb4e289ce28ef4b563b59a169d5859768e58352",
+  "verus": "0.2026.12.13.c2ee748",
+  "verusCrates": 16,
+  "lean": "leanprover/lean4:v4.36.0",
+  "legacyEpoch": "ab1f8887b1b50e56",
+  "s5Kernels": [
+    {
+      "crate": "order_finding_s5",
+      "sfCheckModule": "OrderFindingS5",
+      "sourceSha256": "5f0cb4fb486485ab7a550f33cb389d4ea4831699b5b99fca47e36e07745dc027",
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "sorryCount": 0
+    },
+    {
+      "crate": "gadget_dag_core",
+      "sfCheckModule": "GadgetDagCore",
+      "sourceSha256": "d7f4816a3e21339b6ccc4efbf72f173171c600ccc4317bef41d897bc06a9c83c",
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "sorryCount": 0
+    },
+    {
+      "crate": "f2_phase_verus",
+      "sfCheckModule": "F2PhaseVerus",
+      "sourceSha256": "97f6dd1e030483ae4f358cd860f5f68648c6596967029e169164ad34f28970ee",
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "sorryCount": 0
+    },
+    {
+      "crate": "rns_arith_s5_core",
+      "sfCheckModule": "RnsArithS5Core",
+      "sourceSha256": "c6c05c08fde90a099411c489e1f1539a61943b1efe9133890abf3a96013a83d4",
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "sorryCount": 0
+    },
+    {
+      "crate": "forshor-kernel-op-ir",
+      "sfCheckModule": "SFCheck_1cfce483",
+      "sourceSha256": "c5bd56cbfbe6a35bd400e65baef4ac106966d977f98a4a46b49710d3f1e58bb1",
+      "sfCheckLogSha256": "abc304adcf5ce7aa42a97e261a6a0ef32c8d0ea6876a3dba49acd2746954bad8",
+      "theorems": 40,
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "sorryCount": 0
+    },
+    {
+      "crate": "forshor-kernel-toomcook-fast",
+      "sfCheckModule": "SFCheck_7af78413",
+      "sourceSha256": "dfb0fdf73698c233b6636c283c86703738190b3cdb7dc5504cae399b2473f38a",
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "sorryCount": 0
+    }
+  ],
+  "provenanceCheck": {
+    "expectedRepo": "https://github.com/zapatacomputing/ForShor-Rust",
+    "expectedVersion": "1.0.0",
+    "expectedVerusCrates": 16,
+    "expectedS5Kernels": 6
+  },
+  "targets": {
+    "x86_64-unknown-linux-gnu": {
+      "url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.0/forshor-rust-v1.0.0-x86_64-unknown-linux-gnu.tar.gz",
+      "tarballSha256": "772a458b5f6c7da79e5245bbb0648c3e41a14070e7e4f50a2757c283cfb282d8",
+      "binaryPath": "forshor",
+      "binarySha256": "3f8039dd996ca259ae4a7f8a6385e0360c08d1ba8511619d69a2ffde45494108"
+    },
+    "aarch64-apple-darwin": {
+      "url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.0/forshor-rust-v1.0.0-aarch64-apple-darwin.tar.gz",
+      "tarballSha256": "b923cd5f8f196d405abd893e824192deead2da5043fc5ab45e75a5b45714ee9e",
+      "binaryPath": "forshor",
+      "binarySha256": "796bf071c3ad8ccdc0bccc1d9e4da50be87a796ab6d920b683a84a8f4d3fdd85"
+    }
+  }
+}

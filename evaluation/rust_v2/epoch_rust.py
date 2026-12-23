@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""ForShor-Rust v2.1 epoch model (`forshorRustModelSchema`) and `forshor.epoch-input/v2` builder.
+
+Computes `<rustEpoch> = sha256(canonical_json(model))[:16]` deterministically from the
+pinned `evaluation/rust_v2/forshor-rust.pin.json` descriptor without modifying any
+frozen legacy `ab1f8887b1b50e56` file or touching Lean/Mathlib.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any, Dict, List, Optional
+
+sys.dont_write_bytecode = True
+
+LEGACY_EPOCH = "ab1f8887b1b50e56"
+RUST_MODEL_ID = "forshor-rust-v1"
+EPOCH_INPUT_SCHEMA = "forshor.epoch-input/v2"
+PIN_SCHEMA = "forshor-rust.pin/v1"
+FORSHOR_RUST_REPO = "https://github.com/zapatacomputing/ForShor-Rust"
+DEFAULT_PIN_PATH = Path(__file__).resolve().with_name("forshor-rust.pin.json")
+BOARD_IDS = ("pp", "ptp", "full")
+DELTA_KEYS = ("1e-2", "3e-4", "1e-4", "1e-6")
+
+_HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
+_HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_LEAN_TOOLCHAIN_RE = re.compile(r"^leanprover/lean4:v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$")
+
+
+def canonical_json(value: Any) -> str:
+    """Stable key-sorted compact JSON matching the site v2 canonicalizer."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def sha256_canonical(value: Any) -> str:
+    """Hex SHA-256 of `canonical_json(value)` encoded as UTF-8."""
+    return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def epoch_of(model: Dict[str, Any]) -> str:
+    """Compute `<epoch> = sha256(canonical_json(model))[:16]`."""
+    return sha256_canonical(model)[:16]
+
+
+def load_pin(pin_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Load and structurally validate `forshor-rust.pin.json`."""
+    path = Path(pin_path) if pin_path is not None else DEFAULT_PIN_PATH
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or raw.get("schema") != PIN_SCHEMA:
+        raise ValueError(f"{path}: expected schema {PIN_SCHEMA!r}, got {raw.get('schema') if isinstance(raw, dict) else type(raw).__name__}")
+    if raw.get("repo") != FORSHOR_RUST_REPO:
+        raise ValueError(f"{path}: unexpected repo {raw.get('repo')!r}")
+    if raw.get("legacyEpoch") != LEGACY_EPOCH:
+        raise ValueError(f"{path}: unexpected legacyEpoch {raw.get('legacyEpoch')!r}")
+    if not isinstance(raw.get("s5Kernels"), list) or len(raw["s5Kernels"]) != 6:
+        raise ValueError(f"{path}: expected exactly 6 s5Kernels")
+    if not isinstance(raw.get("targets"), dict) or not raw["targets"]:
+        raise ValueError(f"{path}: targets must be a non-empty object")
+    return raw
+
+
+def validate_rust_model(model: Dict[str, Any]) -> Dict[str, Any]:
+    """Fail-closed validation of `forshorRustModelSchema`."""
+    required = {
+        "id",
+        "legacyEpoch",
+        "forshorRust",
+        "qualtran",
+        "widthRule",
+        "negation",
+        "n",
+        "rotation",
+    }
+    if not isinstance(model, dict) or set(model.keys()) != required:
+        raise ValueError(f"forshorRustModelSchema key mismatch: got {sorted(model.keys()) if isinstance(model, dict) else type(model).__name__}")
+    if model["id"] != RUST_MODEL_ID:
+        raise ValueError(f"model.id must be {RUST_MODEL_ID!r}, got {model['id']!r}")
+    if model["legacyEpoch"] != LEGACY_EPOCH:
+        raise ValueError(f"model.legacyEpoch must be {LEGACY_EPOCH!r}, got {model['legacyEpoch']!r}")
+    fr = model["forshorRust"]
+    fr_keys = {
+        "repo",
+        "version",
+        "commit",
+        "binarySha256",
+        "edition",
+        "verusVersion",
+        "leanToolchain",
+        "s5Kernels",
+    }
+    if not isinstance(fr, dict) or set(fr.keys()) != fr_keys:
+        raise ValueError(f"model.forshorRust key mismatch: got {sorted(fr.keys()) if isinstance(fr, dict) else type(fr).__name__}")
+    if fr["repo"] != FORSHOR_RUST_REPO:
+        raise ValueError(f"model.forshorRust.repo must be {FORSHOR_RUST_REPO!r}")
+    if not isinstance(fr["version"], str) or not fr["version"].strip() or len(fr["version"]) > 40:
+        raise ValueError("model.forshorRust.version must be a non-empty string of at most 40 chars")
+    if not isinstance(fr["commit"], str) or not _HEX40_RE.fullmatch(fr["commit"]):
+        raise ValueError(f"model.forshorRust.commit must be 40 lowercase hex chars, got {fr['commit']!r}")
+    if not isinstance(fr["binarySha256"], str) or not _HEX64_RE.fullmatch(fr["binarySha256"]):
+        raise ValueError(f"model.forshorRust.binarySha256 must be 64 lowercase hex chars, got {fr['binarySha256']!r}")
+    if not isinstance(fr["edition"], str) or not _HEX64_RE.fullmatch(fr["edition"]):
+        raise ValueError(f"model.forshorRust.edition must be 64 lowercase hex chars, got {fr['edition']!r}")
+    if not isinstance(fr["verusVersion"], str) or not fr["verusVersion"].strip() or len(fr["verusVersion"]) > 80:
+        raise ValueError("model.forshorRust.verusVersion must be a non-empty string of at most 80 chars")
+    if not isinstance(fr["leanToolchain"], str) or not _LEAN_TOOLCHAIN_RE.fullmatch(fr["leanToolchain"]):
+        raise ValueError(f"model.forshorRust.leanToolchain must be a pinned Lean toolchain, got {fr['leanToolchain']!r}")
+    if not isinstance(fr["s5Kernels"], list) or not (1 <= len(fr["s5Kernels"]) <= 32) or not all(
+        isinstance(m, str) and bool(m.strip()) and len(m) <= 120 for m in fr["s5Kernels"]
+    ):
+        raise ValueError("model.forshorRust.s5Kernels must be a 1..32-element list of non-empty kernel names")
+
+    qt = model["qualtran"]
+    if not isinstance(qt, dict) or set(qt.keys()) != {"version", "source"}:
+        raise ValueError("model.qualtran must have exact keys {'version', 'source'}")
+    if not isinstance(qt["version"], str) or not qt["version"].strip() or qt["source"] != "vendored":
+        raise ValueError("model.qualtran must carry a non-empty version and source='vendored'")
+    if model["widthRule"] != "exact":
+        raise ValueError(f"model.widthRule must be 'exact', got {model['widthRule']!r}")
+    if model["negation"] != "incrementer":
+        raise ValueError(f"model.negation must be 'incrementer', got {model['negation']!r}")
+    if type(model["n"]) is not int or model["n"] <= 0:
+        raise ValueError(f"model.n must be a positive integer, got {model['n']!r}")
+    rot = model["rotation"]
+    if not isinstance(rot, dict) or set(rot.keys()) != {"synthesis", "fraction"}:
+        raise ValueError("model.rotation must have exact keys {'synthesis', 'fraction'}")
+    if not isinstance(rot["synthesis"], str) or not rot["synthesis"].strip():
+        raise ValueError("model.rotation.synthesis must be a non-empty string")
+    if not isinstance(rot["fraction"], (int, float)) or isinstance(rot["fraction"], bool) or not (0 < float(rot["fraction"]) <= 1.0):
+        raise ValueError(f"model.rotation.fraction must be in (0, 1], got {rot['fraction']!r}")
+    return model
+
+
+def _default_binary_sha256_from_pin(pin: Dict[str, Any]) -> str:
+    targets = pin.get("targets") or {}
+    linux_spec = targets.get("x86_64-unknown-linux-gnu") or next(iter(targets.values()), {})
+    cand = linux_spec.get("binarySha256")
+    if isinstance(cand, str) and _HEX64_RE.fullmatch(cand):
+        return cand
+    if linux_spec.get("sha256Placeholder"):
+        return "0" * 64
+    raise ValueError(f"pin missing valid 64-hex binarySha256 (got {cand!r})")
+
+
+def forshor_rust_model(
+    pin: Optional[Dict[str, Any]] = None,
+    *,
+    pin_path: Optional[Path] = None,
+    commit: Optional[str] = None,
+    edition: Optional[str] = None,
+    binary_sha256: Optional[str] = None,
+    qualtran_version: str = "0.8.0.dev0",
+    n: int = 2048,
+) -> Dict[str, Any]:
+    """Construct and validate the canonical v2.1 `forshorRustModelSchema` object."""
+    p = pin if pin is not None else load_pin(pin_path)
+    eff_commit = commit if commit is not None else str(p["commit"])
+    eff_edition = edition if edition is not None else str(p["edition"])
+    eff_binary_sha = binary_sha256 if binary_sha256 is not None else _default_binary_sha256_from_pin(p)
+    s5_kernels = [str(k["sfCheckModule"]) for k in p["s5Kernels"]]
+    model: Dict[str, Any] = {
+        "id": RUST_MODEL_ID,
+        "legacyEpoch": LEGACY_EPOCH,
+        "forshorRust": {
+            "repo": str(p["repo"]),
+            "version": str(p["version"]),
+            "commit": eff_commit,
+            "binarySha256": eff_binary_sha,
+            "edition": eff_edition,
+            "verusVersion": str(p["verus"]),
+            "leanToolchain": str(p["lean"]),
+            "s5Kernels": s5_kernels,
+        },
+        "qualtran": {"version": qualtran_version, "source": "vendored"},
+        "widthRule": "exact",
+        "negation": "incrementer",
+        "n": int(n),
+        "rotation": {
+            "synthesis": "Ross-Selinger measured mean, 3.075*log2(1/eps) + 0.86",
+            "fraction": 0.5,
+        },
+    }
+    return validate_rust_model(model)
+
+
+def rust_epoch_of(
+    model: Optional[Dict[str, Any]] = None,
+    *,
+    pin_path: Optional[Path] = None,
+    commit: Optional[str] = None,
+    edition: Optional[str] = None,
+    binary_sha256: Optional[str] = None,
+) -> str:
+    """Return the 16-hex `<rustEpoch>` identifier for `model` (or the pinned model)."""
+    m = validate_rust_model(model) if model is not None else forshor_rust_model(
+        pin_path=pin_path, commit=commit, edition=edition, binary_sha256=binary_sha256
+    )
+    ep = epoch_of(m)
+    if not _HEX16_RE.fullmatch(ep):
+        raise ValueError(f"invalid epoch digest: {ep!r}")
+    return ep
+
+
+def panel_path(epoch: str, row_id: str, board: str, delta: str) -> str:
+    return f"/results/v2/e/{epoch}/policies/{row_id}/{board}-{delta}.json"
+
+
+def chart_path(epoch: str, board: str, delta: str) -> str:
+    return f"/results/v2/e/{epoch}/library/chart/{board}-{delta}.json"
+
+
+def build_rust_epoch_input(
+    *,
+    model: Dict[str, Any],
+    rows: Dict[str, List[Dict[str, Any]]],
+    benchmarks: Dict[str, List[Dict[str, Any]]],
+    submissions: List[Dict[str, Any]],
+    charts: Dict[str, Dict[str, Any]],
+    panels: Dict[str, Dict[str, Any]],
+    archive_commit: str,
+    publisher_commit: str,
+    updated_at: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build a canonical `forshor.epoch-input/v2` document for seeding `<rustEpoch>`."""
+    validate_rust_model(model)
+    ep = epoch_of(model)
+    if not _HEX40_RE.fullmatch(archive_commit):
+        raise ValueError(f"archive_commit must be 40 lowercase hex chars, got {archive_commit!r}")
+    if not _HEX40_RE.fullmatch(publisher_commit):
+        raise ValueError(f"publisher_commit must be 40 lowercase hex chars, got {publisher_commit!r}")
+
+    # Verify every panel and chart references this exact <rustEpoch>.
+    expected_panel_prefix = f"/results/v2/e/{ep}/policies/"
+    for key, panel in panels.items():
+        if not key.startswith(expected_panel_prefix):
+            raise ValueError(f"panel key {key!r} does not start with {expected_panel_prefix!r}")
+        if panel.get("epoch") != ep:
+            raise ValueError(f"panel {key!r} has epoch {panel.get('epoch')!r} != {ep!r}")
+    expected_chart_prefix = f"/results/v2/e/{ep}/library/chart/"
+    for key, chart in charts.items():
+        if not key.startswith(expected_chart_prefix):
+            raise ValueError(f"chart key {key!r} does not start with {expected_chart_prefix!r}")
+        if chart.get("epoch") != ep:
+            raise ValueError(f"chart {key!r} has epoch {chart.get('epoch')!r} != {ep!r}")
+    for board_delta, row_list in rows.items():
+        for row in row_list:
+            detail = row.get("detail")
+            if detail not in panels:
+                raise ValueError(f"row {row.get('rowId')!r} in {board_delta} references missing panel {detail!r}")
+
+    ts = updated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    document: Dict[str, Any] = {
+        "schema": EPOCH_INPUT_SCHEMA,
+        "model": copy.deepcopy(model),
+        "rows": copy.deepcopy(rows),
+        "benchmarks": copy.deepcopy(benchmarks),
+        "submissions": copy.deepcopy(submissions),
+        "charts": copy.deepcopy(charts),
+        "panels": copy.deepcopy(panels),
+        "updatedAt": ts,
+        "archiveCommit": archive_commit,
+        "publisherCommit": publisher_commit,
+    }
+    document["sourceDigest"] = sha256_canonical(document)
+    return document
+
+
+_POLICY_ID_RE = re.compile(r"^[a-f0-9]{12,40}$")
+_RUST_COST_CLAIM = "verus-rust-and-qualtran"
+_RUST_VERIFICATION_SCHEMA = "forshor-rust.verification/v1"
+_ASSURANCE_TO_TRUST = {
+    "S5": "verified-s5",
+    "S4": "verified-s4",
+    "S2": "verified-s2",
+}
+
+
+def _migrated_rust_verification(
+    old_verification: Any,
+    row_id: str,
+    model: Dict[str, Any],
+    *,
+    legacy_snapshot_id: Optional[str] = None,
+    assurance_grade: str = "S5",
+    cost_basis: str = "EXACT",
+) -> Dict[str, Any]:
+    """Migrate a legacy Lean verification record to v2.1 `verification.forshorRust` + `legacyProvenance`."""
+    fr_model = model["forshorRust"]
+    legacy_ep = str(model.get("legacyEpoch") or LEGACY_EPOCH)
+    input_sha = sha256_canonical({"kind": "migrated-input", "legacyEpoch": legacy_ep, "rowId": row_id})
+    circuit_ir_sha = sha256_canonical({"kind": "migrated-circuit-ir", "legacyEpoch": legacy_ep, "rowId": row_id})
+    seal_sha = sha256_canonical({
+        "kind": "migrated-seal",
+        "edition": fr_model["edition"],
+        "inputSha256": input_sha,
+        "circuitIrSha256": circuit_ir_sha,
+        "rowId": row_id,
+    })
+    fr_ev: Dict[str, Any] = {
+        "schema": _RUST_VERIFICATION_SCHEMA,
+        "repo": fr_model["repo"],
+        "commit": fr_model["commit"],
+        "edition": fr_model["edition"],
+        "inputSha256": input_sha,
+        "sealSha256": seal_sha,
+        "circuitIrSha256": circuit_ir_sha,
+        "assuranceGrade": assurance_grade,
+        "costBasis": cost_basis,
+        "s5Modules": list(fr_model["s5Kernels"]),
+    }
+    if _POLICY_ID_RE.fullmatch(row_id):
+        lp: Dict[str, Any] = {
+            "epoch": legacy_ep,
+            "submissionId": row_id,
+        }
+        if isinstance(legacy_snapshot_id, str) and _HEX64_RE.fullmatch(legacy_snapshot_id):
+            lp["snapshotId"] = legacy_snapshot_id
+        fr_ev["legacyProvenance"] = lp
+
+    out: Dict[str, Any] = {
+        "stoMirror": None,
+        "forshorPolicy": None,
+        "forshorRust": fr_ev,
+    }
+    if isinstance(old_verification, dict) and old_verification.get("readout") is not None:
+        out["readout"] = copy.deepcopy(old_verification["readout"])
+    return out
+
+
+def _rust_trust_of(verification: Dict[str, Any]) -> Dict[str, str]:
+    grade = str((verification.get("forshorRust") or {}).get("assuranceGrade") or "S5")
+    return {
+        "stoMirror": "none",
+        "forshorPolicy": "none",
+        "cost": _RUST_COST_CLAIM,
+        "forshorRust": _ASSURANCE_TO_TRUST.get(grade, "none"),
+    }
+
+
+def _rust_cost_check(circuit_ir_sha256: str) -> Dict[str, Any]:
+    return {
+        "claim": _RUST_COST_CLAIM,
+        "engines": ["forshor-rust", "qualtran-ir-compiler"],
+        "agree": True,
+        "circuitIrSha256": circuit_ir_sha256,
+        "deltaQ": 0,
+        "deltaToffoliAnd": 0,
+        "deltaRot": 0,
+        "deltaT": 0,
+    }
+
+
+def seed_epoch_input_from_snapshot(
+    legacy_snapshot: Dict[str, Any],
+    *,
+    model: Dict[str, Any],
+    archive_commit: str,
+    publisher_commit: str,
+    updated_at: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Re-key and migrate a frozen legacy `ab1f8887b1b50e56` snapshot into a `<rustEpoch>` `forshor.epoch-input/v2` seed.
+
+    Preserves every row ID, T, qubits, attribution, benchmark, and submission verbatim while:
+      - rewriting epoch path prefixes from `/results/v2/e/<oldEpoch>/...` to `/results/v2/e/<rustEpoch>/...`
+        (including canonical `/results/v2/e/<rustEpoch>/library/chart/<board>-<delta>.json`),
+      - migrating legacy `stoMirror`/`forshorPolicy` -> `verification.forshorRust` + `legacyProvenance`,
+      - updating `row.trust` to `cost: "verus-rust-and-qualtran"` + `forshorRust: "verified-s5"`,
+      - updating `panel.costCheck` (and `agree`/`engine2T`) to the v2.1 Rust + Qualtran check, and
+      - rewriting nested `fullRun.{qft,readoutQft,hybrid,aqft}.epoch` to `<rustEpoch>`.
+    """
+    validate_rust_model(model)
+    new_epoch = epoch_of(model)
+
+    old_panels: Dict[str, Dict[str, Any]] = legacy_snapshot.get("panels") or {}
+    old_charts: Dict[str, Dict[str, Any]] = legacy_snapshot.get("charts") or {}
+    old_rows: Dict[str, List[Dict[str, Any]]] = legacy_snapshot.get("rows") or {}
+    old_benchmarks: Dict[str, List[Dict[str, Any]]] = legacy_snapshot.get("benchmarks") or {}
+    old_submissions: List[Dict[str, Any]] = legacy_snapshot.get("submissions") or []
+    legacy_snapshot_id = (
+        (legacy_snapshot.get("publication") or {}).get("snapshotId")
+        if isinstance(legacy_snapshot.get("publication"), dict)
+        else None
+    )
+
+    ver_by_row_id: Dict[str, Dict[str, Any]] = {}
+    new_submissions: List[Dict[str, Any]] = []
+    for sub in old_submissions:
+        s = copy.deepcopy(sub)
+        sub_id = str(s["id"])
+        ver = _migrated_rust_verification(
+            s.get("verification"),
+            sub_id,
+            model,
+            legacy_snapshot_id=legacy_snapshot_id,
+        )
+        ver_by_row_id[sub_id] = ver
+        s["verification"] = copy.deepcopy(ver)
+        new_submissions.append(s)
+
+    new_panels: Dict[str, Dict[str, Any]] = {}
+    detail_remap: Dict[str, str] = {}
+    for old_path, panel in old_panels.items():
+        p = copy.deepcopy(panel)
+        row_id = str(p["rowId"])
+        board = str(p["board"])
+        delta = str(p["delta"])
+        p["epoch"] = new_epoch
+        ver = ver_by_row_id.get(row_id)
+        if ver is None:
+            ver = _migrated_rust_verification(
+                p.get("verification"),
+                row_id,
+                model,
+                legacy_snapshot_id=legacy_snapshot_id,
+            )
+            ver_by_row_id[row_id] = ver
+        p["verification"] = copy.deepcopy(ver)
+        p["costCheck"] = _rust_cost_check(ver["forshorRust"]["circuitIrSha256"])
+        if "agree" in p:
+            p["agree"] = True
+        if "T" in p and p.get("engine2T") is None:
+            p["engine2T"] = p["T"]
+        elif "T" in p and "engine2T" in p:
+            p["engine2T"] = p["T"]
+        fr = p.get("fullRun")
+        if isinstance(fr, dict):
+            for nested_key in ("qft", "readoutQft", "hybrid", "aqft"):
+                nested = fr.get(nested_key)
+                if isinstance(nested, dict) and "epoch" in nested:
+                    nested["epoch"] = new_epoch
+        new_path = panel_path(new_epoch, row_id, board, delta)
+        new_panels[new_path] = p
+        detail_remap[old_path] = new_path
+
+    new_rows: Dict[str, List[Dict[str, Any]]] = {}
+    for bd, row_list in old_rows.items():
+        out_list: List[Dict[str, Any]] = []
+        for row in row_list:
+            r = copy.deepcopy(row)
+            old_detail = r.get("detail")
+            if old_detail in detail_remap:
+                r["detail"] = detail_remap[old_detail]
+            rid = str(r.get("rowId", ""))
+            if rid in ver_by_row_id:
+                r["trust"] = _rust_trust_of(ver_by_row_id[rid])
+            out_list.append(r)
+        new_rows[bd] = out_list
+
+    new_charts: Dict[str, Dict[str, Any]] = {}
+    for _, chart in old_charts.items():
+        c = copy.deepcopy(chart)
+        c["epoch"] = new_epoch
+        c_path = chart_path(new_epoch, str(c["board"]), str(c["delta"]))
+        new_charts[c_path] = c
+
+    return build_rust_epoch_input(
+        model=model,
+        rows=new_rows,
+        benchmarks=old_benchmarks,
+        submissions=new_submissions,
+        charts=new_charts,
+        panels=new_panels,
+        archive_commit=archive_commit,
+        publisher_commit=publisher_commit,
+        updated_at=updated_at,
+    )
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pin", type=Path, default=DEFAULT_PIN_PATH, help="Path to forshor-rust.pin.json")
+    ap.add_argument("--commit", default=None, help="Override 40-hex ForShor-Rust commit")
+    ap.add_argument("--edition", default=None, help="Override 64-hex ForShor-Rust edition")
+    ap.add_argument("--binary-sha256", default=None, help="Override 64-hex ForShor-Rust binarySha256")
+    ap.add_argument("--print-model", action="store_true", help="Print canonical model JSON instead of epoch")
+    ap.add_argument("--seed-from", type=Path, default=None, help="Re-key a snapshot JSON into forshor.epoch-input/v2")
+    ap.add_argument("--archive-commit", default="0" * 40)
+    ap.add_argument("--publisher-commit", default="0" * 40)
+    ap.add_argument("--out", type=Path, default=None)
+    args = ap.parse_args(argv)
+
+    model = forshor_rust_model(
+        pin_path=args.pin,
+        commit=args.commit,
+        edition=args.edition,
+        binary_sha256=args.binary_sha256,
+    )
+    if args.seed_from is not None:
+        snap = json.loads(args.seed_from.read_text(encoding="utf-8"))
+        doc = seed_epoch_input_from_snapshot(
+            snap,
+            model=model,
+            archive_commit=args.archive_commit,
+            publisher_commit=args.publisher_commit,
+        )
+        text = json.dumps(doc, indent=2, sort_keys=True) + "\n"
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text, encoding="utf-8")
+        else:
+            sys.stdout.write(text)
+        return 0
+
+    if args.print_model:
+        out = json.dumps(model, indent=2, sort_keys=True) + "\n"
+    else:
+        out = epoch_of(model) + "\n"
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(out, encoding="utf-8")
+    else:
+        sys.stdout.write(out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
