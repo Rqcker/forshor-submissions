@@ -1,6 +1,6 @@
 # Windowed order-finding: proposed challenge
 
-The [reference point](windowed-reference.json) is a single order-finding run, not a factorization probability or an accepted submission. It uses the original source-model pricing and its own error bound. Its position on the full-run plot is for comparison only. The display tolerance selects the chart, not a new pricing calculation. The reference includes 6,237 retained wires, 27 exponent wires, 522,240 lookup wires and 358,579 additional arithmetic wires at the peak.
+The [reference point](windowed-reference.json) is a single order-finding run, not a post-processing probability or an accepted submission. It uses the original source-model pricing and its own error bound. Its position on the full-run plot is for comparison only. The display tolerance selects the chart, not a new pricing calculation. The reference includes 6,237 retained wires, 27 exponent wires, 522,240 lookup wires and 358,579 additional arithmetic wires at the peak.
 
 ## What the fixed proof covers
 

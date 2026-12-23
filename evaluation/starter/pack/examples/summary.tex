@@ -1,7 +1,8 @@
-% Template for the optional summary of a ForShor Challenge submission: TableGeneration/Submission/summary.tex
+% Template for the optional summary of a ForShor Challenge submission: Submission/summary.tex
+% (or TableGeneration/Submission/summary.tex under --legacy-compat)
 %
 % It is text for people to read. Nothing in the harness or in the hosted checks compiles, renders or runs it, so it cannot change your score, and it must not need any other file
-% (the pull request carries only Policy.lean and this file). Rules, checked without compiling it: a regular UTF-8 file, not empty, at most 100 KiB (102,400 bytes),
+% (the pull request carries only Submission/policy.json and this file). Rules, checked without compiling it: a regular UTF-8 file, not empty, at most 100 KiB (102,400 bytes),
 % no control characters except tab, line feed and carriage return. Replace everything below with your own account; delete this file if you have nothing to say.
 \documentclass[11pt]{article}
 \usepackage[utf8]{inputenc}
@@ -28,10 +29,10 @@ What you changed and why it should be cheaper. A formula is fine:
   T(n) &\le 5\,T(\lceil n/3 \rceil) + O(n).
 \end{align}
 
-\section*{Prices}
-Copy the numbers and the exact ladder printed by \texttt{starter.py price} for this policy; do not quote a number the pack did not print.
+\section*{Prices and Verification}
+Copy the numbers, `input_sha256`, and `ForShor-Rust` receipt digest printed by \texttt{starter.py price} and \texttt{starter.py verify} for this submission; do not quote a number the harness did not print.
 
-\section*{What is not proved}
-Limitations, attempts that did not help, and the model or harness you used. Leave out private reasoning and secrets.
+\section*{Assumptions and Limitations}
+Cost basis (\texttt{EXACT}, \texttt{BOUND}, \texttt{FIT}, or expected \texttt{MODEL}), assurance grade, attempts that did not help, and the model or harness you used. Leave out private reasoning and secrets.
 
 \end{document}

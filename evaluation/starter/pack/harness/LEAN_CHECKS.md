@@ -1,4 +1,7 @@
-# Lean checks of a policy
+# [LEGACY EPOCH ab1f8887b1b50e56 ARCHIVE] Lean checks of a policy
+
+> **[LEGACY EPOCH ab1f8887b1b50e56 ARCHIVE]** This guide documents the historical Lean 4 (`TableGeneration/Submission/Policy.lean`) verification pipeline for Epoch `ab1f8887b1b50e56` replay and `--legacy-compat` audits.
+> For the primary `Submission/policy.json` workflow powered by **`https://github.com/zapatacomputing/ForShor-Rust`** (Verus `--no-cheating`, Charon → Aeneas → Lean S5 kernels, `forshor --seal` / `--verify`, and Qualtran `CompiledCircuitIrBloq` `Δ = 0` — milliseconds, zero local Lean build), read **`harness/VERIFICATION.md`** instead.
 
 ForShor optimizes quantum circuits for order finding in the multiplicative group of integers modulo N. The main score is Q × T for one circuit run. The trial count in a printed benchmark document is metadata, not part of that score.
 
@@ -157,3 +160,25 @@ lake build PTPPolicySubmission forshor_ptp_policy_submission && lake exe forshor
 The build kernel-checks the table contract, the strict decrease of the thresholds and the exact-width threshold rule from 2048 (`decide +kernel`) and audits the axioms;
 a bad table, a threshold that breaks the rule or an attribute that reaches compiled code makes it fail. Measured: a policy with bands k = 8 and k = 4 builds in about 25 seconds.
 The executable prints the bands, the negation method and the benchmark width. It is not a full-run IR and is not an input to `starter.py forshor-doc`; price the PTP table JSON with `starter.py price`.
+
+## Trust Wording (Legacy Epoch ab1f8887b1b50e56 — Use Exactly These Words)
+
+When quoting historical Epoch `ab1f8887b1b50e56` or `--legacy-compat` Python/Lean outputs, use these exact sentences:
+
+**Any T count:** "T counted in Python (Qualtran), not proved in Lean."
+
+**Any Q:** "Q is the live-qubit peak, a formula over the policy's widths, not proved in Lean for this policy." (The exceptions are a tree's PhaseProduct-board Q when the tree declares neither catalyticB2 nor the `.uniform` leaf, and its full-board Q when the tree has no circuit-design option and no PhaseProduct leaf other than the default; `./forshor check` proves those for that tree. The extra ancilla of fallback or mixed fallback is never part of a proved count.)
+
+**PP or PTP that passed the policy check or the PhaseTripleProduct harness:** "Policy Lean-verified at exact widths" for PP, and "Policy Lean-verified at exact widths (PhaseTripleProduct harness, ForShor's Shor.PTP)" for PTP.
+
+**A PhaseTripleProduct policy with a leaf, `.catalyticB2`, or a sliced adder:** "Policy Lean-verified at exact widths (PhaseTripleProduct harness, ForShor's Shor.PTP)" for the policy. Then say that the row's Q is the PhaseTripleProduct board's Q plus any extra qubits the option adds (none for the sliced adder), a priced count, and that the option's T is counted in Python (Qualtran), not proved in Lean.
+
+**Full run that passed ForShor's check:** "ForShor policy-verified".
+
+**A QFT design:** "ForShor attests the declared design; its approximate or catalysed QFTs are priced, not proved in Lean."
+
+**Catalytic phase-product steps:** "ForShor attests the declared design; the catalytic steps' T, widths and error bounds are priced, not proved in Lean."
+
+**A synthesis method:** "An expected T, priced, not proved in Lean." For mixed fallback add: "It assumes a fresh, independent random draw at every rotation on every shot."
+
+**A tree that passed `./forshor check`:** "Tree Lean-verified: the lowered circuit is the signed phase product at every width. Its PhaseProduct-board live-qubit peak at n = 2048 is proved, and so is the live-qubit peak of the plain balanced order-finding circuit through the tree." When the tree also declares a readout, QFT design, catalytic steps, HRS comparator, `submittedAqftDriver`, or synthesis method, state the first two sentences and say that the harness evaluates the full-board Q and does not prove it. For a tree with a sliced adder: say that the tree's Q is a priced count (the PhaseProduct board's priced Q), not proved in Lean, and not a kernel-checked number; the tree's T is counted in Python (Qualtran).

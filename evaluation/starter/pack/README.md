@@ -1,164 +1,139 @@
 # ForShor Challenge starter pack
 
-ForShor is a **quantum circuit optimization** challenge. Optimize the circuit for order finding in the multiplicative group of integers modulo N, $(\mathbb{Z}/N\mathbb{Z})^\times$. Its elements are the residues coprime to N. The order of an element a is the smallest positive r for which aʳ ≡ 1 (mod N).
+ForShor is a **quantum circuit optimization** challenge. Optimize the circuit for order finding in the multiplicative group of integers modulo N, $(\mathbb{Z}/N\mathbb{Z})^\times$. Its elements are the residues coprime to N. The order of an element a is the smallest positive r for which $a^r \equiv 1 \pmod N$.
 
-Your deliverable is a circuit specification. For the main leaderboard, minimize **Q × T for one order-finding run** at a 2,048-bit modulus and δ = 0.01. Q is peak live logical qubits; T is the T-gate count (expected T for methods priced in expectation). Keep the circuit correct and stay within the error budget.
+Your deliverable is a strict JSON circuit specification in **`Submission/policy.json`** (plus an optional human-readable LaTeX summary in `Submission/summary.tex`). For the main leaderboard, minimize **Q × T for one order-finding run** at a 2,048-bit modulus and $\delta = 0.01$. Q is peak live logical qubits; T is the single-run T-gate count (expected T for methods priced in expectation). Keep the circuit correct and stay within the error budget.
 
-**First experiment:** Price `templates/pp_policy.json`, change one width threshold in a copy, and price it again. Compare the **full order finding** rows. A smaller T count can cost more qubits, and a cheaper standalone PhaseProduct may not make the whole circuit cheaper.
+Verification, receipt sealing, and pricing run natively in milliseconds through the SHA-256-verified **`https://github.com/zapatacomputing/ForShor-Rust`** binary pinned in `forshor-rust.pin.json` — **zero Lean installation and zero third-party Python packages are required on the primary path**.
 
-For **semiclassical readout** on one ancilla-free PhaseProduct policy (n = 2,048, δ = 0.01), use:
+**First experiment:** Canonicalize and price `templates/pp_submission.json`, change one width threshold in a copy, and re-run `starter.py price` and `starter.py verify`. Compare both the **PhaseProduct** and **full order finding** rows. A smaller T count can cost more qubits, and a cheaper standalone PhaseProduct may not make the full circuit cheaper.
 
-```sh
-python starter.py price my_policy.json --ancilla-free --semiclassical
-python starter.py template my_policy.json --ancilla-free --semiclassical --phase-product-entry "$ENTRY" --out Policy.lean
+## Suggested First Prompt
+
+Copy the prompt for your target board into your coding agent inside this starter-pack folder (point it to `SKILL.md` if the skill is not yet installed):
+
+**Order Finding (`full`):**
+```text
+Use the ForShor skill (SKILL.md) for quantum circuit optimization. At n = 2048 and δ = 0.01, minimize Q × T for one full run of the order-finding circuit in the multiplicative group of integers modulo N (use the full order-finding row, not the standalone PhaseProduct row).
+Start by pricing a baseline from templates/pp_submission.json or templates/full_design_submission.json with starter.py emit and starter.py price. Iterate on tables, width thresholds, or circuit-design options in Submission/policy.json, re-pricing and running starter.py verify after each change.
+Keep the circuit correct within the error budget. Compare peak logical qubits (Q), T-gates (T), and Q × T against the baseline, show me the best specification and tradeoff, and do not submit yet.
 ```
 
-Only the full order-finding row changes; omit `--semiclassical` for coherent readout. Set `ENTRY` to the matching PhaseProduct board entry's 40 lowercase hex digits. The template checks the ID's format; the verifier checks membership and policy agreement. These are CLI choices, not table JSON fields.
+**PhaseProduct (`pp`):**
+```text
+Use the ForShor skill (SKILL.md) for quantum circuit optimization. At n = 2048 and δ = 0.01, minimize Q × T for one standalone PhaseProduct circuit on two registers.
+Start by pricing templates/pp_submission.json with starter.py emit and starter.py price --no-full. Try alternative tables, width thresholds, or recursion trees in Submission/policy.json, re-pricing and running starter.py verify after each change.
+Keep the circuit correct. Compare peak logical qubits (Q), T-gates (T), and Q × T against the baseline, show me the best specification and tradeoff, and do not submit yet.
+```
 
-Use this pack to write a policy, price it locally with the challenge site's own engine, and get it ready for the Lean
-checks before you submit. The challenge runs from November 17 to 11:59 PM Eastern on December 31, 2026 (the challenge page has the current dates).
+**PhaseTripleProduct (`ptp`):**
+```text
+Use the ForShor skill (SKILL.md) for quantum circuit optimization. At n = 2048 and δ = 0.01, minimize Q × T for one standalone PhaseTripleProduct circuit on three registers.
+Start by pricing templates/ptp_submission.json with starter.py emit and starter.py price --no-full. Try alternative tables and width thresholds in Submission/policy.json, re-pricing and running starter.py verify after each change.
+Keep the circuit correct. Compare peak logical qubits (Q), T-gates (T), and Q × T against the baseline, show me the best specification and tradeoff, and do not submit yet.
+```
 
-`AGENT_RULES.md` lists every rule and limit of the submission harness, for an AI agent that prepares a submission.
+The challenge runs from November 17 to 11:59 PM Eastern on December 31, 2026 (the challenge page has the live dates). `AGENT_RULES.md` lists every rule and limit of the submission harness for an AI agent preparing a submission.
 
-A policy specifies the product circuit using Toom-Cook tables, width thresholds and optionally a recursion tree. A bare table is not a submission. The two standalone boards score individual product circuits. PhaseProduct is used in order finding; PhaseTripleProduct is a separate three-register challenge. Each board ranks by **Q × T**, lower is better (`SUBMISSION_FORMAT.md` section 3).
+A policy specifies the product circuit using Toom-Cook tables, width thresholds, and optionally a recursion tree. A bare table is not a submission. The two standalone boards score individual product circuits (`PhaseProduct` and `PhaseTripleProduct`). Each board ranks by **Q × T**, lower is better (`SUBMISSION_FORMAT.md` section 3).
 
-| Board | What you submit | How it is priced | What Lean certifies |
+| Board | What you submit (`Submission/policy.json`) | How it is priced | What `ForShor-Rust` checks |
 |---|---|---|---|
-| PhaseProduct (PP), Q × T of one phase product at n = 2048 | a banded PP policy in `Policy.lean` | Python (Qualtran costing) at the **exact** widths, which the board derives | the policy's tables and thresholds, through the policy check |
-| PhaseTripleProduct (PTP), the same for a triple product | a banded PTP policy in `Policy.lean` | Python (Qualtran costing) at exact widths, digital triple-product leaf | the policy's tables and thresholds at exact widths, through the PhaseTripleProduct harness (ForShor's `Shor.PTP`); ForShor also proves a gate-level recursion following the policy correct, at the scan and at the exact widths (O2, O5; with the suite's own Toffoli+Rz+Toffoli sandwich leaf, not the board's digital leaf) |
-| Full order finding, Q × T of one quantum circuit run | a plain PP submission for the default run, or a run design in `Policy.lean` that names a published PP entry | the full circuit, including all 4,095 controlled modular multiplications and the chosen readout | ForShor's operational verifier checks the circuit specification |
+| PhaseProduct (PP), Q × T of one phase product at $n = 2048$ | `board: "pp"`, `mode: "PhaseProduct"`, `1..4,096` bands (`2 <= k <= 64`, optional `inv_cert`), optional `tree`/`forest`, `exact_widths` (`true` or `false`), optional `pp_modmul_score`, `submitted` | Exact or scanned ledger in `ForShor-Rust` across 4 $\delta$ presets; Qualtran `CompiledCircuitIrBloq` checks summary `CircuitIr` ($\Delta = 0$) | Table C1–C4 identities, optional S5 `inv_cert`, derived widths, strict threshold descent, and Layer-1 Verus/Aeneas invariants |
+| PhaseTripleProduct (PTP), Q × T of one triple product at $n = 2048$ | `board: "ptp"`, `mode: "PhaseTripleProduct"`, `1..4,096` bands (`2 <= k <= 64`, `3k - 2` points, optional `inv_cert`), `exact_widths` (`true` or `false`), optional `ptp_squarer_a2z`, `submitted` (`uniform`, `adaptive_b3`, `rotations`) | Exact or scanned ledger with digital triple-product or $A^2 Z$ squarer leaf across 4 $\delta$ presets; Qualtran checks summary `CircuitIr` ($\Delta = 0$) | Table contract, optional S5 `inv_cert`, derived widths, threshold rule, and Layer-1 Verus/Aeneas invariants |
+| Full order finding (`full` / `compose`), Q × T of one quantum circuit run at $n = 2048$ | `board: "full"` (naming a published `phaseProductEntry` + `submitted` overlays) or `board: "compose"` (`contract_version: 1`, `modules`, `use`, `multiplier`, `comparator`, `fourier`, `transforms`, `leaf`, `mlowgate`, `iqft`) | Complete 4,095-round circuit across `1.669T+` combinations (`scratch_negation`, `step1`/`2`/`4`/`5` kicks, $4^7$ HRS cuts, `quotient_stream`/`split_step_compare`, `hwp`/`load_free_leaf_p`/`adaptive_b3`) and 4 $\delta$ presets | Full-run schedule, causal readout, error-budget conservation ($\le \delta/2$), live-qubit peak, and Layer-1 Verus/Aeneas invariants |
 
-**Ancilla-free products:** use `python starter.py price my_policy.json --ancilla-free` for a local estimate, then `python starter.py template my_policy.json --ancilla-free --out Policy.lean` for the matching declaration. See [the format guide](SUBMISSION_FORMAT.md#ancilla-free-products). Check availability with the current verifier before submitting. The windowed order-finding comparison is unranked.
-
-**Trust, in one line.** The T counts are Qualtran's, counted in Python, and *not proved in Lean*; Q is a formula over the policy's widths (ForShor has
-checked it in Lean for the boards' own policies, not for yours). Lean proves the structure: the tables, the thresholds and the widths (and, for the full run, ForShor's
-circuit-level correctness). It does not certify the price. The full run's gate census comes from ForShor's IR, matched to the compiled circuit at sampled widths, not proved at n = 2048.
-Rotations are priced with Ross–Selinger, 3.075 log2(1/ε) + 0.86 T at ε = 0.5 δ / R, never at a flat 11 T.
+**Verification & costing.** Verus proves `16` Layer-1 crates (`634` checks, `147/147` mutants). Charon and Aeneas extract `6` Layer-1 crates to Lean 4 (`v4.36.0`, `0` `sorry`, standard axioms only). Charon and Aeneas do not extract Layer-2 or Layer-3 lowering and pricing to Lean 4. Qualtran `CompiledCircuitIrBloq` checks runtime summary `CircuitIr` records at $\Delta = 0$. Planned follow-up work adds gate-level decomposition in Qualtran (`harness/VERIFICATION.md`). Rotations use Ross–Selinger $3.075 \log_2(1/\varepsilon) + 0.86$ T at $\varepsilon = 0.5\delta / R$, never a flat `11` T. Expected-T `MODEL` methods (`fallback`, `mixed_fallback`) cap at `S2`.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
-| `SUBMISSION_FORMAT.md` | The rules a submission must meet. Read this first. |
-| `SKILL.md` | The same workflow, written for AI agents (Claude and others). |
-| `starter.py` | `price`, `forshor-doc`, `template`, `lean-input`, `examples` (see below). |
-| `templates/` | `pp_policy.json` and `ptp_policy.json` (site policy JSON; both price as they stand), their Lean-checker inputs `*.lean-input.json`, `ptp.Policy.lean` (the PhaseTripleProduct submission file, from ForShor's `PTPPolicyTemplate.lean`) and `Policy.lean` (the PhaseProduct submission file: ForShor's shipped template, with the submission limits this challenge applies — `2 ≤ k ≤ 8`, the `--balanced` document the board prices, and a pointer to the design options). |
-| `examples/` | The starting policies (built from the tables in the “Parallel sequences” appendix of Kahanamoku-Meyer and Yao (2024)), as site policy JSON and as submission files (`starting_pp`, `starting_ptp`), ForShor `21e129a`'s printed documents for its own shipped template (a format example, and the cross-check at scanned widths), ForShor `3a2b878`'s measured document for the same template with the semiclassical readout and a banded data QFT (`forshor_readout_design`, with its `Policy.lean`), a policy with a declared ladder (ignored, with a notice), `board_snapshot.json` (the starting rows of the boards) and `expected/*.json` (the pinned outputs `python starter.py examples --check` compares with). |
-| `harness/LEAN_CHECKS.md` | How to run the Lean checks. The build trees are not in the pack; the file says where they come from. |
-| `export_v2/`, `harness/intake_v2.py`, `scripts/` | The boards' readout and QFT design rules and the checks hosted intake applies to a measured document, copied from the submissions repository unchanged (`MANIFEST.json` names each source); `starter.py forshor-doc` uses them. |
-| `harness/policy_to_template.py` | The site's converter from a PP policy to a ForShor template (used by `starter.py template`). |
-| `engine/` | The site's pricing engine, vendored: `tcost` (engine 1), `forshor_qualtran` (engine 2), the full-run pricer `site_engine/fullalg.py` with Lean-To-Qualtran's `PolicyShorCore`, the exact-width functions (`tcost/exact`, and ForShor's rule `fullalg/forshor_exact_width.py`), the two ForShor policy documents (`fullalg/data`: the exact-width one, which is the board's IR, and the default-scan one, the cross-check), Qualtran 0.8.0.dev0, and the table library (used only to name tables). |
-| `MANIFEST.json` | Every file, with its sha256 and the source it was copied from. |
+| `SUBMISSION_FORMAT.md` | Strict native `Submission/policy.json` schema for PP, PTP, Full, Tree, and Ancilla-Free submissions, plus the `--legacy-compat` Appendix. Read this first. |
+| `SKILL.md` | The same workflow, written for AI agents (`forshor-challenge-submission`). |
+| `AGENT_RULES.md` | Complete rulebook, limits, refusal codes, and pre-submission checklist for AI agents. |
+| `starter.py` | `emit`, `price`, `verify`, `examples` (plus `--legacy-compat` helpers `template --legacy-lean`, `forshor-doc`, `lean-input`). |
+| `forshor-rust.pin.json` | Pinned release URL and target SHA-256 checksums for `https://github.com/zapatacomputing/ForShor-Rust`. |
+| `templates/` | Canonical native JSON templates (`pp_submission.json`, `ptp_submission.json`, `full_design_submission.json`, `tree_submission.json`, `ancilla_free_submission.json`, `compose_extended_submission.json`) built from the Kahanamoku-Meyer and Yao (2024) tables and ForShor's reference tables, plus legacy `Policy.lean` and `tree.Policy.lean` templates for `--legacy-compat`. |
+| `harness/VERIFICATION.md` | Four-tier `ForShor-Rust` verification boundary: `16` Verus crates, `6` Lean 4 kernels, non-extracted Layer-2/3 pricing with Qualtran summary `CircuitIr` checks ($\Delta = 0$), and planned gate-level decomposition. |
+| `harness/LEAN_CHECKS.md` | `[LEGACY EPOCH ab1f8887b1b50e56 ARCHIVE]` guide for historical Lean 4 checks. |
+| `examples/` | Native `examples_rust.json`, `summary.tex` template for optional `Submission/summary.tex`, and legacy reference fixtures. |
+| `MANIFEST.json` | Every file in the built pack with its SHA-256 digest and build provenance. |
 
-## 1. Install
+## 1. Quick Start (< 5 seconds)
 
-The challenge page is a browser application: its text is not readable with `curl`. Its data is public JSON (`/results/v2/dashboard.json`), and the commands for taking part are in `SUBMISSION_FORMAT.md` section 6 and the page's Participate dialog.
+The challenge page is a browser application whose live leaderboard data is public JSON (`/results/v2/dashboard.json`).
 
-
-You need Python 3.11 or 3.12 (the default `python3` is often newer: find one with `python3.12 --version`, `pyenv versions` or `uv python install 3.12`).
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt        # do not pip install qualtran: it is vendored in engine/vendor
-python starter.py examples --check     # prices every example and compares with examples/expected/ (under a minute)
-```
-
-## 2. Write a policy
-
-* **PP or PTP:** copy `templates/pp_policy.json` or `templates/ptp_policy.json` and replace the tables and thresholds
-  with your own. Different bands may carry different tables of the same k, selected per width band. Do not declare widths.
-  If you declare a width ladder, the board ignores it and shows a notice (see
-  `examples/declared_ladder_ignored.policy.json`).
-* **Full order finding:** a PP policy that is already on the PhaseProduct board. To add a new policy, submit it to the PhaseProduct challenge first. **What you submit is one Lean file, `TableGeneration/Submission/Policy.lean`**
-  (a pull request may change that file and, optionally, a LaTeX summary of your policy in `TableGeneration/Submission/summary.tex`, and nothing else; see `SKILL.md`, "Optional LaTeX Summary", and the template `examples/summary.tex`). Write it by hand from `templates/Policy.lean` (ForShor's shipped template, from
-   `21e129a`, with this challenge's submission limits), or generate it with `python starter.py template my_pp_policy.json --out Policy.lean`.
-   A PhaseProduct file written by `starter.py template` ends with `def slicedAdd : Bool := true`, the bit-sliced adder (every shifted add is priced
-   as one adder of width `w2 - sh`; an inert line Lean and ForShor ignore; delete it for the unsliced price; `SUBMISSION_FORMAT.md` section 2).
-   A PhaseTripleProduct policy is submitted the same way; `python starter.py template my_ptp_policy.json --out Policy.lean`
-   writes a `PTPPolicy` (`templates/ptp.Policy.lean`; the namespace says which board). Either kind takes up to 256 bands with `2 ≤ k ≤ 8`.
-   ForShor's policies also carry an optional `negation` (`oneQubit` or `scratch`); the boards price
-   `oneQubit` for order finding. For standalone scratch negation, see `SUBMISSION_FORMAT.md` section 3. The table JSON takes `oneQubit` only.
-* **Circuit-design options** (readout, QFT, rotation-synthesis backend, modular multiplier, the per-step phase backends)
-  are declared in the Lean file, **never in the table policy JSON** — a JSON design key is refused whatever its value. They
-  are listed in full in `SUBMISSION_FORMAT.md` section 2, "The design options, and which of them can be submitted".
-   To optimize a run around an existing product, keep its tables, tree and product settings. Set `phaseProductEntry` to its published submission ID. Compare supported choices such as semiclassical readout, QFT error allowances, comparator design and rotation synthesis. Check the format guide for the combinations the harness accepts.
-
-## 3. Price it
-
-Once the pack and its Python dependencies are installed, local pricing and template generation work offline without a GitHub login. They do not run Lean or verify a policy.
+Requirements on the primary `ForShor-Rust` path: **Python 3.11 or newer** (standard library only — zero `pip install` packages required) and the SHA-256-verified `forshor` binary from `https://github.com/zapatacomputing/ForShor-Rust` (resolved from `forshor-rust.pin.json`, `--binary /path/to/forshor`, or `FORSHOR_RUST_BIN`).
 
 ```bash
-python starter.py price my_pp_policy.json            # PP board at exact widths + the full order-finding run
-python starter.py price my_ptp_policy.json           # PTP board at exact widths
-python starter.py price my_pp_policy.json --no-full --json out.json   # PP board only, machine-readable
-python starter.py forshor-doc /path/to/policy.json  # a ForShor build's printed document (full run)
-python starter.py forshor-doc /path/to/policy.json --source Policy.lean   # the semiclassical readout, with or without a QFT design
+# Check every shipped native example through the SHA-256-verified ForShor-Rust binary
+python3 starter.py examples --check [--binary /path/to/forshor]
 ```
 
-`price` reports:
+Every example prints `MATCHES` after running evaluation plus `forshor --seal` / `forshor --verify` cold replay.
 
-* the board's T at the exact widths, with the **exact ladder** (for example `2048:6 -> 364:2 -> 184:2 -> 94:2 -> 49:2 -> 26:leaf`);
-* engine 2's T and whether the two engines agree;
-* Q, the live-qubit peak (a formula over your policy's widths, not Lean-proved for your policy), the score Q × T, the static-layout Q as
-  a cross-check, and where the score would rank among the pack's starting policies (`examples/board_snapshot.json`; not the live board, which the page shows);
-* the ForShor scanned-width price, as a labelled cross-check;
-* for PP, the full order-finding single-run T on ForShor's exact-width IR (exact register widths, balanced split),
-  its Q (the live-qubit peak, with the static layout as a cross-check) and the score Q × T, the main ladder (the one the balanced Step 2 descends, for example
-  `2348:6 -> 414:3 -> 141:2 -> 72:2 -> 38:leaf`), with the grid-leaf and
-  literal-Lean cross-checks and upstream ForShor's scanned-width IR as a labelled cross-check (`forshor_scan_ir`).
+## 2. Write and Canonicalize `Submission/policy.json`
 
-The pack uses the site's full-run pricer (`engine/site_engine/fullalg.py`). `starter.py price` estimates the default run from the tables. It does not read additional design choices from `Policy.lean`. Use the published row for the official score.
+Start from one of the six canonical templates under `templates/`:
 
-`forshor-doc` on a measured document (the semiclassical readout, `--balanced --readout submitted`, with or without a
-per-family QFT design) prints what the published rows and panel will carry: each board's row T and Q at the four deltas,
-the coherent run, the readout alone and the readout with the design (the full-board row at δ = 0.01), each family's band (and catalyst width),
-the catalyst register when a family is catalytic, and the rule fingerprints (sha256). The readout and QFT design rules are
-the boards' own, copied into `export_v2/` byte for byte. `--source` checks the document against your `Policy.lean`; whatever
-hosted intake refuses is refused by name and nothing is priced. `SUBMISSION_FORMAT.md` section 2, "Price it locally", has the details.
+- **PhaseProduct (`pp`):** `templates/pp_submission.json` (KMY 2024 `k = 3`, exact widths)
+- **PhaseTripleProduct (`ptp`):** `templates/ptp_submission.json` (KMY 2024 `k = 4`, exact widths)
+- **Full Order Finding with Design Overlays (`full`):** `templates/full_design_submission.json` (semiclassical readout + approximate data QFT `"25e-5"`, using `"experiment": true` locally; replace `"experiment": true` with `"phaseProductEntry": "<40-lowercase-hex-id>"` before submitting)
+- **PhaseProduct Recursion Tree (`pp`):** `templates/tree_submission.json` (mixed Toom-3 / Karatsuba preorder tree)
+- **Ancilla-Free PhaseProduct (`pp`):** `templates/ancilla_free_submission.json` (`"overflow": "shave"`, $Q = 4{,}096$)
+- **Composable Extended Order Finding (`compose`):** `templates/compose_extended_submission.json` (`board: "compose"`, `scratch_negation: true`, `multiplier: "quotient_stream"`, semiclassical readout, `hwp` leaf, approximate `data` + catalytic `work` QFTs fitting all 4 $\delta$ presets)
 
-## 4. Check it in Lean, then submit
+Validate and canonicalize fail-closed (enforcing UTF-8, $\le 2\text{ MiB}$, zero unknown keys, zero duplicate keys at any depth, zero JSON floats, zero `$serde_json::private::` keys):
 
-Run `./forshor check` in the submissions checkout, not the unpacked pack. The command uses GitHub sign-in (`gh auth login`) and fetches the trusted base, then runs the Lean checks locally. It does not submit anything. `./forshor submit` opens the submission PR after checking; on the PR, GitHub Actions verifies the file again and then publishes the result (`SUBMISSION_FORMAT.md` section 6, "How a submission goes in"). See `harness/LEAN_CHECKS.md` for manual builds; the Lean trees are not in the pack.
+```bash
+cp templates/pp_submission.json my_submission.json
+# edit thresholds, tables, tree, or submitted design overlays
+python3 starter.py emit my_submission.json --out Submission/policy.json
+```
 
-* PP: `python starter.py lean-input my_pp_policy.json`, then the policy check (`check_banded_policy.py --widths exact`), which is in the `forshor-submissions` repository
-  (github.com/zapatacomputing/forshor-submissions, `main`): its `TableGeneration/` and `scripts/` are the policy check's tree. `./forshor check` in a clone of it builds the trees and runs the whole check for you.
-* PTP: the same input, then `check_ptp_policy.py --widths exact` of the same repository (against ForShor's `Shor.PTP`).
-* Manual ForShor build: use `forshor.ref` in the trusted submissions base's `evaluation/policy-trees.json`. The pack's frozen model pin `21e129a` identifies the pricing baseline, not the verifier checkout. After `lake exe cache get`, use the targets for your policy:
-  - **PP:** `lake build PolicySubmission forshor_policy_submission`, then `lake exe forshor_policy_submission --balanced > policy.json`. `starter.py forshor-doc` prices this PP document.
-  - **PP with the semiclassical readout or a QFT design:** the same build, then `lake exe forshor_policy_submission --balanced --readout submitted > policy.json`. `python starter.py forshor-doc $F/policy.json --source Policy.lean` (with `$F` the ForShor checkout and `Policy.lean` the file you built) prices this measured document; `./forshor check` checks the design.
-  - **PTP:** `lake build PTPPolicySubmission forshor_ptp_policy_submission`, then `lake exe forshor_ptp_policy_submission > policy.json`. This prints PTP tables, not a full-run document for `forshor-doc`.
+To convert a legacy site table JSON to native `Submission/policy.json` (matching `templates/pp_submission.json` or `templates/ptp_submission.json`):
 
-The PP policy check and the PhaseTripleProduct harness reject a policy whose thresholds are set too low (stage `threshold`): on the
-recursion the policy takes from n = 2048 at exact widths, every band applied at width w must have k ≤ w and must
-shrink the width. `price` prints the exact ladder, so you can see this before submitting.
+```bash
+python3 starter.py emit my_table_policy.json --from-table --board pp --out Submission/policy.json
+```
 
-These checks are heavy: a PhaseProduct policy with a k = 8 first band took about 2.4 hours in the policy check's report stage. Start small.
-How to send a policy is in `SUBMISSION_FORMAT.md`, section 6: the pack prices and prepares it, it does not submit it.
+Do not declare widths: the boards derive exact widths automatically. Error allowances and tolerances (`max_error`, `delta`) must always be canonical decimal strings (`"25e-5"`, `"1e-2"`), never JSON floats.
 
-## What the numbers assume
+## 3. Price and Verify Locally (Milliseconds)
 
-* Logical counts only.
-* Ross–Selinger synthesis of each rotation, at its mean cost. The error budget is δ = 0.01, half of it to synthesis,
-  split evenly over the rotations.
-* PP leaf: the Qualtran digital product. PTP leaf: the digital triple product (x·y·z computed exactly with two Qualtran products, one rotation per bit); the schoolbook grid is a labelled cross-check.
-* Adders: Qualtran/Gidney, 4(w − 1) T. A negated source costs one `Subtract`. And, Toffoli or CSwap: 4 T each.
-* Q is the live-qubit peak (`SUBMISSION_FORMAT.md` section 3), the score is Q × T. A negation is priced with ForShor's explicit counts (the complement plus a
-  one-ancilla increment: Toffoli `12w - 28` for even `w`, `10w - 18` for odd, with its CNOTs and X gates), under ForShor's default method `oneQubit`.
-* PP and PTP boards: every child at the exact width, meaning the least width at which every reachable register value
-  and child operand fits (floor limbs). the `exact_width` function (Lean Tight.lean) and the PhaseTripleProduct exact-width function (ForShor's `Shor.PTP`, mirrored in `forshor-submissions`) are vendored verbatim. Python matching Lean is cross-checked, not proved.
-* Full run: ForShor's native structure (ForShor `21e129a`), with Step 4 `cmpLtNW` and Lean's work width (2347 bits at n = 2048, m = 2^150 − 3).
-  Exact register widths: each table's child width is ForShor's `exactSignedWidthOfWidths`, max(tight, 1 + the widest
-  initial chunk). The balanced split: Steps 1, 2 and 5 are padded to 2348 × 2348, and Step 4's 2348 × 4399 product
-  becomes two 2348 × 2348 products. The census comes from ForShor's IR, matched to the compiled circuit at sampled
-  widths only: at n = 2048 it is not proved. Upstream ForShor's own IR (scanned widths, no split) is the labelled
-  cross-check (`forshor_scan_ir`); `examples/expected/` pins what each example prices to.
-* `engine/data` holds KMY's three tables and nothing else (`engine/data/README.md`), so the ladders name only those (`KMY-PP3`, `KMY-PTP3`, `KMY-PTP4`); a table of your own shows as `pasted`. It only names tables.
-* The ranking line in `price` compares with `examples/board_snapshot.json`, the board's rows when the pack was built; the page shows the live board.
+Once you have the `forshor` binary, pricing and cold-replay verification run completely offline in milliseconds:
+
+```bash
+# Price a PhaseProduct submission (prints PP row + full order-finding comparison)
+python3 starter.py price Submission/policy.json [--binary /path/to/forshor] [--json price.json]
+
+# Price a standalone board only (skip full-run comparison)
+python3 starter.py price Submission/policy.json --no-full [--binary /path/to/forshor]
+
+# Full verification + sealed FS5 receipt + cold replay check
+python3 starter.py verify Submission/policy.json --seal receipt.fs5 [--binary /path/to/forshor]
+
+# Strict hosted-readiness check (refuses local-only `"experiment": true`)
+python3 starter.py verify Submission/policy.json --hosted [--binary /path/to/forshor]
+```
+
+For full order-finding submissions with design overlays (semiclassical readout, approximate or catalytic QFT families, catalytic phase-product steps, HRS streamed comparator, approximate-QFT driver, synthesis methods, or phase leaves), first publish the underlying PhaseProduct policy on the PP board, then set `"phaseProductEntry"` in `Submission/policy.json` to that entry's 40-lowercase-hex commit ID and omit `"experiment"`.
+
+## 4. Submit
+
+This starter pack validates, prices, and locally verifies submissions; **it does not submit pull requests**.
+
+In a clone of `zapatacomputing/forshor-submissions`:
+
+1. Place your canonical file at `Submission/policy.json` (and optionally a plain LaTeX note at `Submission/summary.tex`, $\le 100\text{ KiB}$, never compiled or executed). Change no other file; never edit frozen Epoch `ab1f8887b1b50e56` trees (`evaluation/engine/**`, `TableGeneration/**`, `leaderboard/**`).
+2. Run `./forshor check` to run the trusted repository gate and `ForShor-Rust` verifier locally without using quota.
+3. Ask for explicit human approval before running `./forshor submit`. That command pushes a branch to your fork and opens a public pull request against `zapatacomputing/forshor-submissions/main`. CI verifies with the SHA-256-pinned `ForShor-Rust` binary (< 5 s bootstrap, zero Lean). CI cross-checks summary `CircuitIr` via Qualtran `CompiledCircuitIrBloq` ($\Delta = 0$). It publishes to ForShor.ai and closes the PR without merging.
+
+## Legacy Epoch `ab1f8887b1b50e56` Compatibility (`--legacy-compat`)
+
+During the transition deprecation window, existing `TableGeneration/Submission/Policy.lean` files remain supported via `--legacy-compat` (pure-Python lexical translation to `ForShor-Rust` JSON with zero Lean invocation on PR runners) and `python3 starter.py template my_policy.json --legacy-lean --out Policy.lean`. If you rebuild the starter pack with `--legacy-engine`, `starter.py price --legacy-compat`, `starter.py forshor-doc`, and `starter.py examples --check --legacy-compat` reproduce historical Epoch `ab1f8887b1b50e56` Python/Qualtran pricing bit-for-bit. See `SUBMISSION_FORMAT.md` Appendix A and `harness/LEAN_CHECKS.md`.
 
 ## Licences
 
-`engine/vendor/Qualtran-main` is Qualtran (Apache-2.0, see its `LICENSE`). `engine/fullalg/l2q_full` is from
-Lean-To-Qualtran (Apache-2.0, `engine/fullalg/LICENSE.l2q`). `templates/Policy.lean` and
-`examples/forshor_dropin.policy.json` / `examples/forshor_upstream_scan.policy.json` (also in `engine/fullalg/data`) are from ForShor (Apache-2.0, `templates/LICENSE.forshor`). The rest of the pack
-(`starter.py`, the site engine and the documentation) is provided by Zapata Quantum and the University of Maryland
-for the challenge, under the licence of the repository that publishes it.
+`ForShor-Rust` (`https://github.com/zapatacomputing/ForShor-Rust`), ForShor templates (`templates/LICENSE.forshor`), and the starter pack (`starter.py`, schemas, templates, and documentation) are provided under the Apache-2.0 licence.

@@ -149,8 +149,8 @@ def message_texts(root=REPO):
 
 
 def trust_quotes(root=REPO):
-    """The quoted sentences of the trust wording in `SKILL.md`: each must be in the document, word for word."""
-    section = _read(root, "evaluation/starter/pack/SKILL.md").split("## Trust Wording")[1].split("\n## ")[0]
+    """The quoted sentences of the legacy trust wording in `harness/LEAN_CHECKS.md`: each must be in the document, word for word."""
+    section = _read(root, "evaluation/starter/pack/harness/LEAN_CHECKS.md").split("## Trust Wording")[1].split("\n## ")[0]
     return sorted(set(q for q in re.findall(r'"([^"\n]{15,}?)"', section) if q[0].isupper()))
 
 
@@ -193,6 +193,30 @@ def table_rows(text, title):
     return rows
 
 
+def rust_rules_problems(text, root=REPO):
+    """Verify native ForShor-Rust / Submission/policy.json rules and refusal codes are present in AGENT_RULES.md."""
+    out = []
+    required = (
+        ("native submission path", "Submission/policy.json"),
+        ("native summary path", "Submission/summary.tex"),
+        ("native 2 MiB byte limit", "2,097,152 bytes"),
+        ("ForShor-Rust repository", "zapatacomputing/ForShor-Rust"),
+        ("ForShor-Rust pin file", "forshor-rust.pin.json"),
+        ("ForShor-Rust unknown-field code", "E:parse-unknown-field"),
+        ("ForShor-Rust duplicate-key code", "E:parse-duplicate-key"),
+        ("ForShor-Rust oversized code", "E:parse-oversized"),
+        ("ForShor-Rust private-token code", "E:parse-private-token"),
+        ("ForShor-Rust assurance-promotion code", "E:assurance-promotion"),
+        ("ForShor-Rust receipt-mismatch code", "E:receipt-mismatch"),
+        ("ForShor-Rust emit command", "python starter.py emit"),
+        ("ForShor-Rust verify command", "python starter.py verify"),
+    )
+    for label, needle in required:
+        if needle not in text:
+            out.append(f"AGENT_RULES.md is missing {label} ({needle!r})")
+    return out
+
+
 def problems(text, root=REPO):
     """Every way in which `text` (the document) does not match the code."""
     out = []
@@ -205,7 +229,7 @@ def problems(text, root=REPO):
             out.append(f"the limits table has no row {label!r}")
         elif not table[label].startswith(value):
             out.append(f"the limits table says {table[label]!r} for {label!r}; the code says {value!r}")
-    out += number_problems(text, root) + message_problems(text, root) + trust_problems(text, root)
+    out += number_problems(text, root) + message_problems(text, root) + trust_problems(text, root) + rust_rules_problems(text, root)
     return out
 
 
@@ -254,7 +278,23 @@ def message_problems(text, root=REPO):
 
 def trust_problems(text, root=REPO):
     quotes = trust_quotes(root)
-    out = [f"the trust wording of SKILL.md is not in the document: {q!r}" for q in quotes if q not in text]
+    out = [f"the legacy trust wording of harness/LEAN_CHECKS.md is not in the document: {q!r}" for q in quotes if q not in text]
     if len(quotes) < 10:
-        out.append(f"the trust wording search found only {len(quotes)} sentences in SKILL.md")
+        out.append(f"the legacy trust wording search found only {len(quotes)} sentences in harness/LEAN_CHECKS.md")
     return out
+
+
+def main() -> int:
+    import sys
+    doc_path = REPO / DOC
+    errs = problems(doc_path.read_text(encoding="utf-8"), REPO)
+    if errs:
+        for err in errs:
+            print(f"FAIL: {err}", file=sys.stderr)
+        return 1
+    print(f"agent_rules_check: OK ({DOC}, 0 problems)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

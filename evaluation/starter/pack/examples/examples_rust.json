@@ -1,0 +1,41 @@
+{
+ "note": "Native ForShor-Rust submission examples checked by `python starter.py examples --check`. Each input is a strict Submission/policy.json document evaluated and cold-replayed by the SHA-256-verified `forshor` binary from https://github.com/zapatacomputing/ForShor-Rust.",
+ "examples": [
+  {
+   "name": "PhaseProduct starting submission (KMY 2024 k = 3, exact widths)",
+   "file": "../templates/pp_submission.json",
+   "expected": "pp_submission.json",
+   "board": "pp"
+  },
+  {
+   "name": "PhaseTripleProduct starting submission (KMY 2024 k = 4, exact widths)",
+   "file": "../templates/ptp_submission.json",
+   "expected": "ptp_submission.json",
+   "board": "ptp"
+  },
+  {
+   "name": "Full order-finding design submission (semiclassical readout + approximate data QFT 25e-5, local experiment)",
+   "file": "../templates/full_design_submission.json",
+   "expected": "full_design_submission.json",
+   "board": "full"
+  },
+  {
+   "name": "PhaseProduct recursion-tree submission (shipped mixed Toom-3 / Karatsuba tree)",
+   "file": "../templates/tree_submission.json",
+   "expected": "tree_submission.json",
+   "board": "pp"
+  },
+  {
+   "name": "Ancilla-free PhaseProduct submission (KMY 2024 k = 3, overflow shave, Q = 4,096)",
+   "file": "../templates/ancilla_free_submission.json",
+   "expected": "ancilla_free_submission.json",
+   "board": "pp"
+  },
+  {
+   "name": "Composable extended order-finding submission (quotient_stream + scratch_negation + HWP leaf + catalytic work QFT)",
+   "file": "../templates/compose_extended_submission.json",
+   "expected": "compose_extended_submission.json",
+   "board": "compose"
+  }
+ ]
+}

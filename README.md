@@ -1,10 +1,10 @@
 # forshor-submissions
 
-Where submissions to the ForShor challenge are checked, priced and published. A participant submits a complete **policy**: a recursion that splits a large multiplication into
-smaller ones, with the tables and thresholds that say how. This repository proves the policy correct in Lean, prices the circuit it describes, and publishes its place on the
-leaderboards of the challenge page. Challenge page and leaderboards: **https://forshor.ai**.
+This repository checks, prices, and publishes submissions for the ForShor quantum circuit optimization challenge. A participant submits a complete **policy**: tables, width thresholds, and optional circuit-design overlays that split large multiplications recursively. Native submissions use strict JSON in **`Submission/policy.json`**, and **`https://github.com/zapatacomputing/ForShor-Rust`** evaluates and prices them in milliseconds. The harness also keeps `--legacy-compat` transition support for `TableGeneration/Submission/Policy.lean`. Challenge page and leaderboards: **https://forshor.ai**.
 
-There are two challenges: **PhaseProduct** (scored on one phase product, or on full order finding) and **PhaseTripleProduct**. The challenge page says what is scored and why.
+There are two product families across three boards: **PhaseProduct** (scored on one 2,048-bit phase product, or on full order finding in $(\mathbb{Z}/N\mathbb{Z})^\times$) and **PhaseTripleProduct**. Each board minimizes **Q × T** at $n = 2048$ and $\delta = 0.01$.
+
+**`ForShor-Rust` verification boundary.** Verus proves `16` Layer-1 crates (`634` checks, `147/147` mutants) with `--no-cheating`. Charon and Aeneas extract `6` Layer-1 crates to Lean 4 (`v4.36.0`, `0` `sorry`, standard axioms only). Charon and Aeneas do not extract Layer-2 or Layer-3 lowering and pricing to Lean 4. Qualtran `CompiledCircuitIrBloq` checks runtime summary `CircuitIr` records at `Δ = 0`. Archive replay matches `207/207` archived legacy submissions across `935/935` 4-$\delta$ panels with `0` rank swaps. Planned follow-up work adds fine-grained subroutine and gate-level `CircuitIr` decomposition in Qualtran without trusting bill counters. Full details: [VERIFICATION.md](evaluation/starter/pack/harness/VERIFICATION.md).
 
 ## Submit with the CLI
 
@@ -13,37 +13,30 @@ With [GitHub CLI](https://cli.github.com/), Git, and Python 3.12 or newer instal
 ```sh
 git clone https://github.com/zapatacomputing/forshor-submissions.git
 cd forshor-submissions
-./forshor setup
 
-# Your submission is one Lean file, a policy. The starter pack prices and
-# generates it (see the challenge page); put it in:
-# TableGeneration/Submission/Policy.lean
+# Your primary submission is one strict JSON file (Submission/policy.json),
+# validated and priced locally by the starter pack + zapatacomputing/ForShor-Rust.
+# For --legacy-compat Lean replay (TableGeneration/Submission/Policy.lean), run:
+# ./forshor setup
 ./forshor check
 ./forshor submit
 ```
 
-The first setup prepares pinned Lean and prebuilt dependencies, then warms the trusted checker. How long the first setup and the first
-`check` take depends on the machine and on what is already cached: from a few minutes to more than an hour for a cold first `check`. `check` runs full local verification over your
-current edits. `submit` checks freshness, creates or updates a PR, and follows that exact submission through hosted Lean verification, resource estimation, and publication. It
-prints the accepted-source and dashboard links. Refresh the website after publication; acceptance does not guarantee a new winner.
+Native `Submission/policy.json` submissions require zero Lean installation and check in milliseconds through the SHA-256-pinned `ForShor-Rust` binary (`evaluation/rust_v2/forshor-rust.pin.json`). `./forshor setup` is only needed when replaying legacy Lean builds locally (`--legacy-compat`, which can take from a few minutes to more than an hour on a cold first `check`). `check` runs local verification over your current edits. `submit` checks freshness, creates or updates a PR, and follows that exact submission through hosted verification, resource estimation, and publication. Refresh the website after publication; acceptance does not guarantee a new winner.
 
-No website account or API key is needed to submit. `submit` creates or reuses your GitHub fork and opens a PR from there; you do not need Write access to this repository. The CLI
-handles GitHub sign-in when needed. See [CLI behavior and recovery](docs/CLI.md) or `./forshor --help`.
+No website account or API key is needed to submit. `submit` creates or reuses your GitHub fork and opens a PR from there; you do not need Write access to this repository. The CLI handles GitHub sign-in when needed. See [CLI behavior and recovery](docs/CLI.md) or `./forshor --help`.
 
 ## What you submit
 
-A pull request to **main** changes only `TableGeneration/Submission/Policy.lean` and, optionally, a LaTeX summary of it in `TableGeneration/Submission/summary.tex` (a summary alone
-is not a submission, and the file is never compiled). The policy file declares `namespace PolicySubmission` for PhaseProduct or `namespace PTPPolicySubmission` for
-PhaseTripleProduct; the form of the policy depends on the challenge, and the starter pack on the challenge page generates a file in the right form.
+On the **primary native path**, a pull request to **main** changes only **`Submission/policy.json`** and, optionally, a plain LaTeX summary in **`Submission/summary.tex`** (a summary alone is not a submission, and the file is never compiled). The [starter pack](evaluation/starter/pack/README.md) validates, canonicalizes, prices, and cold-verifies `Submission/policy.json` against `zapatacomputing/ForShor-Rust`.
 
-Source is filtered before anything is compiled: no build-time commands, metaprogramming, new axioms, native proof shortcuts, compiler overrides or extra imports. The full list and
-the rest of the policy route's rules are in [docs/POLICY_CI.md](docs/POLICY_CI.md).
+During the **`--legacy-compat` transition window**, a pull request may alternatively change only `TableGeneration/Submission/Policy.lean` and optional `TableGeneration/Submission/summary.tex`, declaring `namespace PolicySubmission` for PhaseProduct or `namespace PTPPolicySubmission` for PhaseTripleProduct (never mix both formats in one PR). Source is filtered before compilation or lexical translation: no build-time commands, metaprogramming, new axioms, native proof shortcuts, compiler overrides or extra imports. The full rules are in [docs/POLICY_CI.md](docs/POLICY_CI.md).
 
 ## How a submission is checked and published
 
-1. **Policy submission** runs the trusted base verifier. It prepares the pinned public Lean library and this repository's own tree, kernel-checks the submitted file, checks exact widths and saves `verification.json`. It has no publication credentials.
+1. **Policy submission** runs the trusted base verifier (`scripts/rust_verifier.py` / `evaluation/rust_v2/` for `Submission/policy.json` and `--legacy-compat` lexical translation via the SHA-256-pinned `zapatacomputing/ForShor-Rust` binary, or the pinned Lean verifier on historical replay). It checks exact widths, seals an `FS5` receipt, and saves `verification.json`. It has no publication credentials.
 2. **Publish Verified Results** runs trusted main code after verification. It resolves the PR and files through GitHub, binds evidence to the exact source and author, then calls the policy intake's publish-from-verification path.
-3. The intake revalidates the evidence, archives the policy and its verification under `submission-results/results/policy-submissions/<head>`, and runs the v2 resource engine (vendored Qualtran **0.8.0.dev0**, `evaluation/engine/requirements.txt`, in its own Python environment).
+3. The intake revalidates the evidence and archives the policy under `submission-results/results/policy-submissions/<head>`. It checks resource parity via Qualtran `CompiledCircuitIrBloq` summary `CircuitIr` checks. Historical Epoch `ab1f8887b1b50e56` replays use frozen Qualtran **0.8.0.dev0** in `evaluation/engine/`.
 4. The v2 publisher writes immutable result snapshots and a ledger, then atomically advances the dashboard pointer.
 5. The website reads those shared JSON results; publishing data does not redeploy it. The same PR receives **Estimate resources with Qualtran and publish results** and closes without merging only after successful publication.
 
@@ -75,11 +68,12 @@ new epoch, which is a planned migration, not a routine edit (see [AGENTS.md](AGE
 
 ```
 forshor                  the contributor CLI (Python 3.12, no dependencies)
-TableGeneration/         the Lean tree the policy check runs in; Submission/Policy.lean is the one file a submission changes
-scripts/                 the verifier, the policy checkers and their harness; ci/ holds the trusted CI tools
-evaluation/              intake_v2.py and publish_v2.py (the policy route's intake), export_v2/ (evidence and the epoch), engine/ (the pricing engine),
-                         starter/ (the participant starter pack), harness/, policy-trees.json (the Lean trees a submission is checked in),
-                         tree_route/ (tree submissions: their checks; the price overlay is export_v2/tree_overlay.py)
+Submission/              primary native submission path: Submission/policy.json and optional Submission/summary.tex
+TableGeneration/         frozen Epoch ab1f8887b1b50e56 Lean tree; Submission/Policy.lean is the --legacy-compat transition path
+scripts/                 the verifiers (`rust_verifier.py`, `policy_verifier.py`), checkers and harness; ci/ holds trusted CI tools
+evaluation/              rust_v2/ (ForShor-Rust intake, parity, Qualtran cross-check & export), intake_v2.py and publish_v2.py,
+                         export_v2/ (evidence and frozen epoch), engine/ (frozen pricing engine), starter/ (participant starter pack),
+                         harness/, policy-trees.json, tree_route/ (tree submissions)
 leaderboard/, policies/  the scoring configuration, and policy fixtures (negative controls included)
 docs/                    the documents above
 .github/workflows/       the hosted verification, publication and cache jobs

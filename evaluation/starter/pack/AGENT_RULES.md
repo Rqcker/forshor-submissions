@@ -4,7 +4,7 @@
 
 - ForShor is a quantum circuit optimization challenge. The main task is to minimize Q × T for one run of the order-finding circuit in the multiplicative group of integers modulo N. Keep the circuit correct at the specified error budget.
 - Compare peak live logical qubits (Q), T-gate count (T) and Q × T on the chosen board. The PhaseProduct and PhaseTripleProduct boards each score one standalone circuit, not the full run.
-- This document lists the rules of the `forshor-submissions` harness.
+- This document lists the rules of the `forshor-submissions` harness: the native `Submission/policy.json` path powered by `zapatacomputing/ForShor-Rust` (Section M, RULE-257 to RULE-272, zero Lean heartbeats or tactics on the primary path) and the `--legacy-compat` `Policy.lean` rules for Epoch `ab1f8887b1b50e56` transition compatibility (Sections A to L, RULE-001 to RULE-256).
 - Use it when you prepare a ForShor challenge submission for a human.
 - Each rule has a stable id, `RULE-nnn`.
 - Each section groups rules of one kind.
@@ -15,7 +15,7 @@
 
 WARNING: Do not run code from a pull request of another account with credentials in the environment (RULE-208).
 
-WARNING: Do not edit any file under `evaluation/engine/` (RULE-211).
+WARNING: Do not edit any file under `evaluation/engine/` or any frozen Epoch `ab1f8887b1b50e56` file (`TableGeneration/`, `lakefile.lean`, `lake-manifest.json`, `lean-toolchain`, `PROVENANCE.md`) on a native `Submission/policy.json` pull request (RULE-211, RULE-259).
 
 WARNING: Run `./forshor submit` only when the human asks you to submit (RULE-206).
 
@@ -35,9 +35,9 @@ CAUTION: The `slicedAdd` line changes the price (RULE-083).
 |---|---|
 | human | The person who gave you the task. |
 | checkout | Your clone of `zapatacomputing/forshor-submissions`. |
-| submission | One pull request that adds `Policy.lean` and, if wanted, `summary.tex`. |
-| policy | The Lean value `def policy`. It lists the bands, the thresholds, and the tables. |
-| tables file | A JSON file with the tables of a band policy. `starter.py` reads it. Examples: `templates/pp_policy.json`, `templates/ptp_policy.json`. The pack documents say `table policy JSON`. |
+| submission | One pull request that adds `Submission/policy.json` and, if wanted, `Submission/summary.tex` (or `Policy.lean` and `summary.tex` under `--legacy-compat`). |
+| policy | The circuit specification in `Submission/policy.json` (or `def policy` in `Policy.lean` under `--legacy-compat`). It lists the bands, the thresholds, and the tables. |
+| tables file | A legacy JSON file with the tables of a band policy (`starter.py --legacy-compat` or `starter.py emit --from-table`). Native submissions use `templates/pp_submission.json`, `templates/ptp_submission.json`, `templates/full_design_submission.json`, `templates/tree_submission.json`, `templates/ancilla_free_submission.json`, and `templates/compose_extended_submission.json`. |
 | band | One table and the threshold from which it applies. |
 | threshold | The width from which a band applies. |
 | `k` | The arity of a band table. It is a whole number from 2 to 8. |
@@ -73,15 +73,13 @@ CAUTION: The `slicedAdd` line changes the price (RULE-083).
 
 Do these steps in order before the first check.
 
-1. Install Python 3.12, Git, and GitHub CLI (`gh`). `./forshor` needs Python 3.12 or newer. The pack needs Python 3.11 or 3.12.
-2. Ask the human to sign in to GitHub: `gh auth login --hostname github.com`. `./forshor` stops with a message when you did not sign in to GitHub.
-3. In the pack directory, make a virtual environment: `python3.12 -m venv .venv`. Then run `. .venv/bin/activate`.
-4. Install the pack requirements: `pip install -r requirements.txt`. Do not run `pip install qualtran`.
-5. Run `python starter.py examples --check`. Make sure that every example prints `MATCHES`. If an example prints `DIFFERS FROM`, stop. Tell the human. Do not price a policy.
-6. Clone the checkout: `gh repo clone zapatacomputing/forshor-submissions`. Work inside the clone.
-7. Ask the human before you run `./forshor setup` in the checkout for the first time. Then run it.
-8. `./forshor submit` creates a fork on the GitHub account of the human, if the account has none. It pushes a branch of the name `submission/...` to the fork.
-9. `./forshor submit` opens a public pull request. The pull request starts a hosted check, and the check uses quota.
+1. Install Python 3.11 or newer (primary `ForShor-Rust` starter pack uses Python standard library only; `./forshor` needs Python 3.12 or newer), Git, and GitHub CLI (`gh`). Do not run `pip install qualtran`.
+2. Verify the starter pack and pinned `zapatacomputing/ForShor-Rust` binary (`forshor-rust.pin.json`) in milliseconds with `python starter.py examples --check`. Make sure that every example prints `MATCHES`. If an example prints `DIFFERS FROM`, stop. Tell the human. Do not price a policy.
+3. Ask the human to sign in to GitHub: `gh auth login --hostname github.com`. `./forshor` stops with a message when you did not sign in to GitHub.
+4. Clone the checkout: `gh repo clone zapatacomputing/forshor-submissions`. Work inside the clone.
+5. For native `Submission/policy.json` submissions, zero Lean installation is needed. For `--legacy-compat` Lean replay, ask the human before you run `./forshor setup` in the checkout for the first time. Then run it.
+6. `./forshor submit` creates a fork on the GitHub account of the human, if the account has none. It pushes a branch of the name `submission/...` to the fork.
+7. `./forshor submit` opens a public pull request. The pull request starts a hosted check, and the check uses quota.
 
 ## How to use the rules
 
@@ -779,14 +777,16 @@ Table 16 lists the local commands. It gives the input of each command, what it p
 
 | Command | Input | What it proves | What it does not prove |
 |---|---|---|---|
-| `python starter.py examples --check` | None | The pack installs and its engine reproduces the shipped examples. | Nothing about your policy. |
-| `python starter.py price FILE` | A tables file | The Python price: T, Q, Q times T, and the exact widths. | It does not check the policy in Lean. It prices the default design only. It ignores the `slicedAdd` line: see RULE-085. |
-| `python starter.py template FILE --out Policy.lean` | A tables file | Nothing. It writes a `Policy.lean`. | It is not a proof check. It adds the `slicedAdd` line to a PhaseProduct file. |
-| `python starter.py forshor-doc FILE` | The document that ForShor printed | The price of that document. | It does not check the file in Lean. It does not price the streamed comparator. |
+| `python starter.py examples --check` | None | The pack installs and verifies every shipped example (`ForShor-Rust` cold replay, or legacy engine with `--legacy-compat`). | Nothing about your policy. |
+| `python starter.py emit` | A `Submission/policy.json` draft (or table JSON with `--from-table`) | Fail-closed Layer-0 schema check and canonical JSON output (`<= 2 MiB`, zero unknown keys, zero duplicates, zero floats). | Does not run arithmetic evaluation or publish. |
+| `python starter.py price` | A `Submission/policy.json` or tables file | Exact-width `ForShor-Rust` evaluation and price: T, Q, Q times T (or legacy Python price with `--legacy-compat`). | Local estimate only; does not publish or give a board rank. |
+| `python starter.py verify` | A `Submission/policy.json` file | SHA-256 binary check, Verus/S5 `ForShor-Rust` evaluation, `FS5` sealing, and cold-replay match. | Does not use quota, does not publish, does not test repeat rules. |
+| `python starter.py template` | A tables file | Legacy transition helper (`--legacy-lean`): writes a `Policy.lean`. | Not a proof check; legacy `--legacy-compat` path only. |
+| `python starter.py forshor-doc` | A legacy Lean printed document | Legacy Epoch `ab1f8887b1b50e56` Python price of that document. | Not a proof check; legacy replay only. |
 | `./forshor setup` | None | The pinned Lean and the trusted checker build. | Nothing about your policy. |
-| `./forshor check` | `Policy.lean` in the checkout | The source gate, the Lean build, the policy check, and the summary rules pass on your machine. | It does not use quota. It does not publish. It gives no rank. It does not test the repeat rules. |
-| `./forshor check --hosted-limits` | `Policy.lean` in the checkout | The same checks, stopped at the hosted time budgets. | It does not use quota. It does not publish. |
-| `./forshor submit` | `Policy.lean` in the checkout | It opens the public pull request for the hosted check. The check uses quota. | A pass of the hosted check is not a publication. |
+| `./forshor check` | `Submission/policy.json` (or `Policy.lean` under `--legacy-compat`) | The source gate, the verifier check, and the summary rules pass on your machine. | It does not use quota. It does not publish. It gives no rank. It does not test the repeat rules. |
+| `./forshor check --hosted-limits` | `Submission/policy.json` (or `Policy.lean` under `--legacy-compat`) | The same checks, stopped at the hosted time budgets. | It does not use quota. It does not publish. |
+| `./forshor submit` | `Submission/policy.json` (or `Policy.lean` under `--legacy-compat`) | It opens the public pull request for the hosted check. The check uses quota. | A pass of the hosted check is not a publication. |
 | `./forshor status --watch` | None | The state of the last submission, until it ends. | It does not change the submission. |
 
 ## L. What you tell the human
@@ -820,31 +820,62 @@ Report the actual result of each check. Do not report a result as better than it
 - **RULE-255** Set no synthesis method in the file of a kick, not with `synthesis`, a family's `Rotations` field, or a step. The id is `R:kick-method`.
 - **RULE-256** A kick is priced at δ = 0.01 only, on the full board, as a variant of the same policy. The plain row of the policy is unchanged and the two coexist.
 
+## M. Native `Submission/policy.json` and `ForShor-Rust` rules (primary path)
+
+The primary submission path uses native strict JSON at `Submission/policy.json` (plus optional `Submission/summary.tex`) evaluated by the SHA-256-verified binary from `zapatacomputing/ForShor-Rust` (`forshor-rust.pin.json`). Zero Lean build, zero Lean heartbeats, and zero Lean tactics run on this path (`harness/VERIFICATION.md`).
+
+- **RULE-257** Submit one canonical JSON file at `Submission/policy.json` as a regular UTF-8 file of at most 2,097,152 bytes (2 MiB). Enforce zero unknown keys, zero duplicate object keys at any depth, zero JSON floating-point literals in admissibility fields, and zero reserved `$serde_json::private::` keys.
+- **RULE-258** Add `Submission/summary.tex` only if the human wants a summary. Keep `Submission/summary.tex` a regular UTF-8 file, non-empty, at most 102,400 bytes, with no control characters except tab, line feed, and carriage return. Never submit `Submission/summary.tex` alone.
+- **RULE-259** On a native `Submission/policy.json` pull request, change only `Submission/policy.json` and optional `Submission/summary.tex`. Never edit any frozen Epoch `ab1f8887b1b50e56` path: `evaluation/engine/`, `TableGeneration/`, `lakefile.lean`, `lake-manifest.json`, `lean-toolchain`, `PROVENANCE.md`, `leaderboard/`, or `BENCHMARK.md` (extends RULE-211 and RULE-212).
+- **RULE-260** Validate and canonicalize `Submission/policy.json` with `python starter.py emit` before pricing or verifying. Encode every error budget, allowance, and `delta` as a canonical decimal string (such as `"1e-2"` or `"25e-5"`), never as a JSON float.
+- **RULE-261** Price and verify natively with `python starter.py price` and `python starter.py verify` using a SHA-256-verified `forshor` binary from `zapatacomputing/ForShor-Rust` pinned in `forshor-rust.pin.json`. Pass `--hosted` to `python starter.py emit` and `python starter.py verify` before opening a pull request.
+- **RULE-262** Never keep `"experiment": true` in a hosted `Submission/policy.json`. Every hosted full-board design submission must set `"phaseProductEntry"` to the 40-lowercase-hex submission ID of a published PhaseProduct entry and omit `"experiment"`.
+- **RULE-263** Verify the `forshor` binary SHA-256 fail-closed before execution; never bypass a checksum mismatch, symlink refusal, or `E:receipt-mismatch` cold-replay failure.
+- **RULE-264** Respect mechanical `S0` to `S5` assurance ceilings: `MODEL` and `EMPIRICAL` estimates cap at `S2`. Never claim a higher assurance grade than the verifier supports (`E:assurance-promotion`).
+- **RULE-265** State the `ForShor-Rust` four-tier verification boundary accurately (`harness/VERIFICATION.md`). Verus proves 16 Layer-1 crates (634 checks, 147 of 147 mutants). Charon and Aeneas extract 6 Layer-1 crates to Lean 4 (`v4.36.0`, 0 `sorry`, standard axioms only). Charon and Aeneas do not extract Layer-2 or Layer-3 lowering and pricing to Lean 4. Qualtran `CompiledCircuitIrBloq` checks runtime summary `CircuitIr` records at `delta = 0`. State the exact cost basis (`EXACT`, `BOUND`, `FIT`, or expected `MODEL`).
+- **RULE-266** Use `python starter.py template --legacy-lean` only when preparing a `--legacy-compat` transition file at `TableGeneration/Submission/Policy.lean`. Never modify both `Submission/policy.json` and `TableGeneration/Submission/Policy.lean` in the same pull request.
+- **RULE-267** Look up any `ForShor-Rust` refusal code (`E:parse-unknown-field`, `E:parse-duplicate-key`, `E:parse-oversized`, `E:parse-private-token`, `E:assurance-promotion`, `E:receipt-mismatch`) in Table 17, fix the submission, and re-verify locally before retrying.
+- **RULE-268** Native `Submission/policy.json` supports `1` to `4,096` bands and native Toom-Cook arity `2 <= k <= 64` across both `bands` and `tree`, with or without `inv_cert`. Optional `inv_cert` (`{inv_t_flat, scale_d}` with non-zero `scale_d` and `D*D` i128 entries) enables fast S5 C2 certification in `forshor-kernel-toomcook-fast`. Keep `k <= 64` and at most `4,096` bands; larger values are refused fail-closed.
+- **RULE-269** Native `Submission/policy.json` supports four boards: `pp`, `ptp`, `full`, and `compose` (`contract_version: 1`, `modules`, `use`), covering `1.669T+` circuit-design combinations and full 4-delta (`1e-2`, `3e-4`, `1e-4`, `1e-6`) evaluation whenever fixed `max_error` reservations fit strictly inside `delta / 2`. Extended `board: "full"` designs using `scratch_negation`, `step1`/`step5` controlled kicks, `shave` paired with catalytic steps/kicks/leaves, catalytic `step4` with `HRS-PP-hybrid`, full 7-slot HRS cuts, `multiplier`, `hwp`/`load_free_leaf_p`/`adaptive_b3` leaves, `mlowgate`, or `parity_iqft` auto-route cleanly to `ForShor-Rust` `board: "compose"`.
+- **RULE-270** Native product requests accept `pp_modmul_score` on `pp`, `ptp_squarer_a2z` on `ptp` (equal `A` and `B` widths required), `exact_widths: false` (scanned widths on standalone grow `pp`/`ptp`), and `uniform` / `adaptive_b3` leaves on `ptp`. Never combine `pp_modmul_score` with `PhaseTripleProduct`, `ptp_squarer_a2z` with `PhaseProduct` or unequal widths, or `exact_widths: false` with `shave`.
+- **RULE-271** Respect every fail-closed `ForShor-Rust` conflict refusal: never combine `sliced_add` with `scratch_negation` (`sliced_options`), `shave` with `sliced_add` or `scratch_negation` (`shave_options`), HRS comparator with `quotient_stream` or `split_step_compare` (`comparator_multiplier_conflict`), `quotient_stream` with a `scratch` QFT or driver (`quotient_has_no_scratch`), `hwp(measured_uncompute: true)` on controlled steps (`measure_under_control`), or `load_free_leaf_p(mixed_rounding: true)` with `fresh_rng: false` (`seed_not_fresh`).
+- **RULE-272** Enforce causal readout rules on `full` and `compose`: semiclassical readout requires `power_order: "descending"` (refuses `"ascending"` as `noncausal_feedback_order`) and forbids `parity_iqft` and `iqft` (`measured_has_no_iqft`). Every `mlowgate` ("forshor.mlowgate/v1") `ffPhase` node must reference only prior `measureReset` slots (`mlowgate_noncausal_ffphase`).
+
+**Table 17. ForShor-Rust native limits and refusal codes**
+
+| Item or refusal code | Rule or meaning | Fix |
+|---|---|---|
+| `Submission/policy.json` size | At most 2,097,152 bytes (2 MiB), regular UTF-8 file | Reduce bands or formatting; never use a symlink |
+| `Submission/summary.tex` size | At most 102,400 bytes (100 KiB), regular UTF-8 file, non-empty | Shorten summary; omit if unwanted |
+| Native `bands` count | `1` to `4,096` bands (strictly decreasing thresholds) | Keep between 1 and 4,096 bands |
+| Native `k` arity | `2` to `64` across both `bands` and `tree` (optional `inv_cert`) | Keep `2 <= k <= 64`; check `inv_cert` dimensions and non-zero `scale_d` |
+| `E:parse-unknown-field` | An object contains a key outside the strict schema allowlist | Remove the unknown key; check `SUBMISSION_FORMAT.md` |
+| `E:parse-duplicate-key` | Duplicate key at any JSON object depth | Keep each key once per object |
+| `E:parse-oversized` | Payload exceeds the byte cap or nesting limit | Keep `Submission/policy.json` within 2 MiB and depth 64 |
+| `E:parse-private-token` | Reserved `$serde_json::private::` parser key | Remove reserved keys |
+| `E:assurance-promotion` | Claimed assurance grade exceeds mechanical evidence ceiling (`MODEL`/`EMPIRICAL` cap at `S2`) | Lower claimed grade or use a higher-assurance construction |
+| `E:receipt-mismatch` | Cold replay disagrees with a sealed `FS5` receipt | Re-seal with the pinned binary; report if deterministic |
+| `sliced_options` / `shave_options` | Incompatible `sliced_add` + `scratch_negation`, or `shave` + `sliced_add`/`scratch_negation`/`exact_widths: false` | Remove one conflicting product option |
+| `measure_under_control` | `hwp(measured_uncompute: true)` selected on controlled steps | Set `measured_uncompute: false` |
+| `seed_not_fresh` | `load_free_leaf_p(mixed_rounding: true, fresh_rng: false)` | Set `fresh_rng: true` or `mixed_rounding: false` |
+| `comparator_multiplier_conflict` | HRS comparator paired with `quotient_stream` or `split_step_compare` | Use one comparator or multiplier topology |
+| `quotient_has_no_scratch` | `scratch` QFT or driver selected under `quotient_stream` | Remove the `scratch` Fourier selector |
+| `ptp_squarer_unequal_ab` | `ptp_squarer_a2z: true` with unequal `A` and `B` operand widths | Supply equal `widths[0] == widths[1]` |
+
 ## Before you submit
 
-Do the steps in order.
+Do the steps in order (native `Submission/policy.json` primary path; use the `--legacy-compat` steps only if submitting a legacy `Policy.lean`).
 
-1. Finish the setup of the section Setup.
+1. Finish the setup of the section Setup (`python starter.py examples --check`).
 2. Ask the human to check the challenge dates on the challenge page (RULE-242).
-3. Run `starter.py price` for a band policy. Read the exact ladder (RULE-039).
-4. Put the file at `TableGeneration/Submission/Policy.lean` in the checkout. Add `summary.tex` if the human wants it.
-5. Check that the working tree changes only `Policy.lean` and `summary.tex`, and that both are regular files (RULE-004).
-6. Check the file sizes against Table 12 (RULE-008).
-7. Check that the file declares one namespace of Table 2 (RULE-048). Check that no string literal has a line that starts with a namespace declaration (RULE-050).
-8. Check the imports against Table 4 (RULE-056).
-9. Check that the code has no word of Table 5 (RULE-064).
-10. Check that every selector is in a form of Table 6 (RULE-074). Check that the file has one declaration for each selector (RULE-077).
-11. If the file declares an option of Table 11, check that it has no `def slicedAdd` line (RULE-086).
-12. Check that each band has `k` from 2 to 8 (RULE-034). Check that the thresholds strictly decrease (RULE-037).
-13. Check that the ladder shrinks at every arrow (RULE-038).
-14. Check that a band policy has no `widthRule := .scan` (RULE-030). If a file names `negation := .scratch`, check that the file declares no other option (RULE-032). In a tree, check that the line `widthRule := .exact` is in the file (RULE-031).
-15. Check that the policy is not a repeat of a submission that the account made before (RULE-018).
-16. Check the order-finding rule (RULE-027).
-17. Check that every price uses δ = 0.01 and no flat 11 T per rotation (RULE-161).
-18. Run `./forshor check`. Read the whole result (RULE-223).
-19. Count the hosted checks of the account in the last hour and in the last day. Make sure that one more is inside Table 12 (RULE-196).
-20. Ask the human if you can submit. Tell the human the effects of `./forshor submit` (RULE-206).
-21. Run `./forshor submit` only after the human asks (RULE-206).
-22. Check that the pull request changes only the two submission files (RULE-004).
-23. Run `./forshor status --watch` until the check ends (RULE-226).
-24. Tell the human the outcome, the exact message, and the checks that you did not run (RULE-233).
+3. Canonicalize your native submission with `python starter.py emit` and `--hosted` (RULE-257, RULE-260). Confirm zero unknown keys, zero duplicate keys, zero floats, and size within 2 MiB.
+4. Price and cold-verify locally with `python starter.py price` and `python starter.py verify` using `--hosted` (RULE-261, RULE-262, RULE-263). Confirm every band shrinks at exact widths and every price uses δ = 0.01 with no flat 11 T per rotation (RULE-161).
+5. Place the file at `Submission/policy.json` in the checkout (and optional `Submission/summary.tex` if the human wants it, RULE-258). Confirm that the working tree changes only those regular files and touches zero frozen Epoch `ab1f8887b1b50e56` paths (`evaluation/engine/`, `TableGeneration/`, RULE-211, RULE-259).
+6. For a full order-finding design, confirm `"phaseProductEntry"` names a published 40-lowercase-hex PhaseProduct entry and `"experiment"` is absent (RULE-027, RULE-262). Confirm the policy is not a repeat (RULE-018).
+7. Run `./forshor check` in the checkout and read the full output (RULE-223).
+8. Count the hosted checks of the account in the last hour and in the last day. Make sure that one more is inside Table 12 (RULE-196).
+9. Ask the human if you can submit. Tell the human the effects of `./forshor submit` (RULE-206).
+10. Run `./forshor submit` only after the human asks (RULE-206).
+11. Check that the pull request changes only the allowed submission files (RULE-004, RULE-259).
+12. Run `./forshor status --watch` until the check ends (RULE-226).
+13. Tell the human the outcome, the exact message, the `ForShor-Rust` provenance and cost basis, and the checks that you did not run (RULE-233, RULE-265).

@@ -1,0 +1,78 @@
+{
+  "board": "compose",
+  "contract_version": 1,
+  "fourier": {
+    "data": {
+      "backend": "ross_selinger",
+      "max_error": "2e-7",
+      "target": "approximate"
+    },
+    "work": {
+      "backend": "catalytic",
+      "max_error": "2e-7",
+      "target": "approximate"
+    }
+  },
+  "leaf": {
+    "form": "hwp",
+    "measured_uncompute": false,
+    "r_cap": 8,
+    "schema": "forshor.phase-leaf/v1"
+  },
+  "modules": {
+    "kmy3_scratch": {
+      "bands": [
+        {
+          "k": 3,
+          "ops": [
+            [3, 1, 2, 0, 0],
+            [3, 1, 0, 0, 0],
+            [4, 0],
+            [4, 1],
+            [4, 2],
+            [2, 1],
+            [3, 1, 0, 0, 0],
+            [3, 1, 2, 0, 1],
+            [3, 0, 1, 0, 0],
+            [3, 1, 0, 0, 0],
+            [3, 1, 2, 0, 1],
+            [4, 0],
+            [4, 1],
+            [2, 1],
+            [3, 1, 2, 0, 1],
+            [0, 0, 1],
+            [3, 0, 1, 0, 0],
+            [3, 1, 0, 0, 0],
+            [3, 1, 2, 0, 1],
+            [1, 1, 1]
+          ],
+          "points": [
+            [false, 0],
+            [false, 1],
+            [true, 0],
+            [false, -1],
+            [false, -2]
+          ],
+          "threshold": 81
+        }
+      ],
+      "exact_widths": true,
+      "mode": "PhaseProduct",
+      "overflow": "grow",
+      "scratch_negation": true
+    }
+  },
+  "multiplier": "quotient_stream",
+  "power_order": "descending",
+  "readout": "semiclassical",
+  "sizes": [
+    {
+      "n": 2048,
+      "rounds": 4095,
+      "work": 2347
+    }
+  ],
+  "use": {
+    "default": "kmy3_scratch"
+  }
+}

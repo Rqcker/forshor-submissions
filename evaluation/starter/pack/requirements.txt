@@ -1,11 +1,7 @@
-# ForShor Challenge starter pack: Python 3.11 or 3.12. Do NOT pip install qualtran: it is vendored in engine/vendor (0.8.0.dev0).
-attrs>=23.2.0
-cachetools>=5.3
-typing_extensions>=4.10.0
-frozendict
-networkx
-numpy>=1.26,<3.0
-sympy
-cirq-core~=1.4
-scipy
-quimb
+# ForShor Challenge starter pack (ForShor-Rust primary path):
+# Python 3.11+ standard library ONLY — zero third-party Python packages and zero Lean installation required.
+# The SHA-256-verified `forshor` binary from https://github.com/zapatacomputing/ForShor-Rust
+# (pinned in forshor-rust.pin.json) performs all verification, receipt sealing, and pricing natively.
+#
+# For historical Epoch ab1f8887b1b50e56 `--legacy-engine` replay only, install requirements-legacy.txt
+# (and never `pip install qualtran` — the legacy engine vendors Qualtran 0.8.0.dev0).

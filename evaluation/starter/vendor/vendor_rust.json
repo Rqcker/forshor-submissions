@@ -1,0 +1,26 @@
+{
+ "schema": "forshor-starter.vendor-rust/v1",
+ "note": "Build manifest for the default lightweight ForShor-Rust starter pack (zero vendored Python/Qualtran engine, zero Lean trees). Historical Epoch ab1f8887b1b50e56 replay continues to use vendor/vendor.json via build_starter_pack.py --legacy-engine.",
+ "epoch": "forshor-rust-v1",
+ "legacy_epoch": "ab1f8887b1b50e56",
+ "repo": "https://github.com/zapatacomputing/ForShor-Rust",
+ "pin_file": "pack/forshor-rust.pin.json",
+ "files": [
+  {
+   "source": "docs/references/windowed-reference.json",
+   "dest": "references/windowed-reference.json"
+  }
+ ],
+ "native_templates": [
+  "templates/pp_submission.json",
+  "templates/ptp_submission.json",
+  "templates/full_design_submission.json",
+  "templates/tree_submission.json",
+  "templates/ancilla_free_submission.json"
+ ],
+ "legacy_templates": [
+  "templates/Policy.lean",
+  "templates/tree.Policy.lean",
+  "templates/LICENSE.forshor"
+ ]
+}

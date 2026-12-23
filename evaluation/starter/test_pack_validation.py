@@ -16,7 +16,7 @@ def main():
     args = parser.parse_args()
 
     def run(*parts, error=None):
-        result = subprocess.run([args.python, "-I", str(args.pack / "starter.py"), *map(str, parts)],
+        result = subprocess.run([args.python, "-I", "-B", str(args.pack / "starter.py"), *map(str, parts)],
                                 capture_output=True, text=True, timeout=120)
         if error is None:
             assert result.returncode == 0, (parts, result.stderr)
