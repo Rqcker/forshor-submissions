@@ -2987,7 +2987,7 @@ def test_live_emitters_and_compose_export_site_v2(tmp_path: Path):
     assert all(p["panel"]["shave"]["synthesis"] == "direct" for p in pub_sh["priced"])
 
     # 2. forshor-rust-v1 compose exports (composeSpec, scratch_negation on full, step1 kick, 4^7 HRS cuts,
-    #    quotient_stream, split_step_compare, load_free_leaf_p, mlowgate, pp_modmul_score, ptp_squarer_a2z)!
+    #    quotient_stream, split_step_compare, load_free_leaf_p, mlowgate, pp_modmul_score; ptp_squarer_a2z is refused everywhere)!
     compose_cases: list[tuple[str, Dict[str, Any], int, str]] = [
         ("compose_tpl", comp_tpl, 4, "composeSpec"),
         ("full_scratch", {"board": "full", "phaseProductEntry": ppe, "request": {**pp_tpl["request"], "scratch_negation": True}, "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
@@ -2998,7 +2998,6 @@ def test_live_emitters_and_compose_export_site_v2(tmp_path: Path):
         ("full_load_free", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}, 4, "composeSpec"),
         ("full_mlowgate", {"board": "full", "phaseProductEntry": ppe, "mlowgate": _sample_mlowgate_doc(), "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("pp_modmul", {**pp_tpl, "request": {**pp_tpl["request"], "pp_modmul_score": True}}, 4, "ppModmulScore"),
-        ("ptp_squarer", {**ptp_tpl, "request": {**ptp_tpl["request"], "ptp_squarer_a2z": True}}, 4, "ptpSquarerA2z"),
     ]
     for label, doc, want_panels, want_key in compose_cases:
         pub, sc = export_site_v2.export_publish_request(doc, live_bin, mode_profile="rust_v21")
