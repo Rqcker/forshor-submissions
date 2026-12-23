@@ -2220,14 +2220,15 @@ class ForShorRefusal(RuntimeError):
         return self.refusal_class in self.VERDICT_CLASSES
 
     def sentence(self) -> str:
-        """The participant-facing reason: where the binary refused, its reason (and detail), and its stable code."""
+        """The participant-facing reason. The binary puts its participant sentence in `refusal.detail` and a short
+        code word in `refusal.reason`: the sentence is shown as is, with the stable code; without a sentence, where
+        the binary refused and its reason word."""
+        if self.detail:
+            return f"{self.detail} ({self.code})"
         where = f" on board {self.board}" if self.board else ""
         if self.delta:
             where += f" at delta {self.delta}"
-        text = self.reason
-        if self.detail and self.detail not in text:
-            text = f"{text}: {self.detail}"
-        return f"ForShor-Rust refused the policy{where}: {text} ({self.code})"
+        return f"ForShor-Rust refused the policy{where}: {self.reason} ({self.code})"
 
     @classmethod
     def _build(cls, prefix: str, doc: dict[str, Any], refusal: Any, payload: dict[str, Any]) -> "ForShorRefusal":

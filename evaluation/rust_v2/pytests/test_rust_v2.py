@@ -3405,6 +3405,14 @@ def test_forshor_refusal_keeps_secondary_budget_skip_text():
     assert isinstance(err, RuntimeError) and "error_limit" in str(err)
     assert str(err).startswith("forshor refused request: ")
     assert err.is_verdict and err.sentence() == "ForShor-Rust refused the policy on board full at delta 1e-6: error_limit (E:error_limit)"
+    # The binary's participant sentence (refusal.detail) is shown as is, with its code.
+    env = _refusal_envelope("REJECTION", "E:a2z_not_phase_triple_product", "a2z_not_phase_triple_product")
+    env["refusal"]["detail"] = "This design squares one register (an A^2 Z circuit) instead of multiplying three registers, so it is not a PhaseTripleProduct; remove \"ptp_squarer_a2z\"."
+    err = export_site_v2.ForShorRefusal.from_envelope(env, {"board": "ptp", "delta": "1e-2"})
+    assert err.sentence() == env["refusal"]["detail"] + " (E:a2z_not_phase_triple_product)"
+    for code in ("E:unpriced_leaf", "E:unpriced_result"):
+        e2 = export_site_v2.ForShorRefusal.from_envelope(_refusal_envelope("REJECTION", code, code[2:]), {"board": "full"})
+        assert e2.is_verdict and e2.code == code
 
 
 def test_unpriced_binary_result_is_refused_before_any_record(tmp_path: Path):
@@ -3617,6 +3625,8 @@ def _compose_replay_runner():
         key = epoch_rust.sha256_canonical(payload)
         assert key in recorded, f"no recorded ForShor-Rust response for {payload.get('board')} request {key[:12]}"
         env, res = copy.deepcopy(recorded[key])
+        # The recording strips circuit_ir to stay small; intake requires the Qualtran cross-check, so supply a valid IR.
+        res.setdefault("circuit_ir", _sample_circuit_ir())
         return env, res
 
     return runner, calls

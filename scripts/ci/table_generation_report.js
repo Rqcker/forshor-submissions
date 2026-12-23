@@ -409,7 +409,7 @@ function reportBody(result, workflowRun) {
       '',
       'Status: **FAILURE**',
       '',
-      'Preflight checks passed, but full Lean verification did not complete.',
+      `Preflight checks passed, but full ${result.kind === 'rust-policy' ? 'ForShor-Rust' : 'Lean'} verification did not complete.`,
       'Check the workflow run.',
     ].join('\n');
   }
