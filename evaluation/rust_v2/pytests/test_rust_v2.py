@@ -2629,9 +2629,12 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
     assert c_res["policy"]["qualtranAgree"] is True
     assert seen_pools == [5_000_000, 150_000, 50_000, 500]
     v_doc = json.loads(v_out.read_text(encoding="utf-8"))
-    assert sorted(v_doc["bills"].keys()) == ["compose/1e-2", "compose/1e-4", "compose/1e-6", "compose/3e-4"]
-    assert v_doc["bills"]["compose/1e-2"]["Q"] == 6963
-    assert v_doc["bills"]["compose/1e-2"]["Q_disjoint"] == 7844
+    # `compose` is the wire format sent to the binary; the result is billed (and published) on the Order Finding board.
+    assert v_doc["boards"] == ["full"]
+    assert sorted(v_doc["bills"].keys()) == ["full/1e-2", "full/1e-4", "full/1e-6", "full/3e-4"]
+    assert all(b["cli_board"] == "compose" for b in v_doc["bills"].values())
+    assert v_doc["bills"]["full/1e-2"]["Q"] == 6963
+    assert v_doc["bills"]["full/1e-2"]["Q_disjoint"] == 7844
 
     # rust_verifier preflight accepts board="compose" cleanly!
     comp_repo = tmp_path / "comp_repo"
@@ -3002,7 +3005,10 @@ def test_live_emitters_and_compose_export_site_v2(tmp_path: Path):
         export_site_v2.assert_firewall_clean(pub, allow_rust_v21_edition=True)
         assert len(pub["priced"]) == want_panels, f"{label}: got {len(pub['priced'])} panels"
         assert all(want_key in item["panel"] for item in pub["priced"]), f"{label}: missing {want_key}"
-        assert sc["mode_profile"] == "rust_v21" and len(sc["entries"]) == want_panels, label
+        # A compose-priced panel also records the product baseline its panel fields describe.
+        compose_roles = [e for e in sc["entries"] if e["role"] == "compose_evaluation"]
+        assert sc["mode_profile"] == "rust_v21" and len(compose_roles or sc["entries"]) == want_panels, label
+        assert "compose" not in {p["board"] for p in pub["priced"]} | set(pub["submission"]["boards"]), label
 
 
 def test_direct_ext72_lookup_and_profile_gating():
@@ -3593,3 +3599,110 @@ def test_already_archived_unpublished_entry_resumes_after_epoch_migration(tmp_pa
     assert receipt["snapshotId"] == "c" * 64 and len(sent) == 1
     assert sent[0]["priced"][0]["row"]["name"] == "alice_sub2"
     assert {p: p.read_bytes() for p in sorted(arch_dir.rglob("*")) if p.is_file()} == stranded, "no second archive entry"
+
+
+# ---------------------------------------------------------------- compose designs publish on the Order Finding board
+COMPOSE_REPLAY_DIR = Path(__file__).resolve().parent / "data"
+
+
+def _compose_replay_runner():
+    """Replays pinned ForShor-Rust v1.0.0 responses recorded for `data/compose_full_board_cases.json` (circuit_ir stripped)."""
+    import gzip
+
+    recorded = json.loads(gzip.decompress((COMPOSE_REPLAY_DIR / "compose_full_board_replay.json.gz").read_bytes()))
+    calls: list[Dict[str, Any]] = []
+
+    def runner(_binary: Path, payload: Dict[str, Any], _catalog: Path | None = None):
+        calls.append(payload)
+        key = epoch_rust.sha256_canonical(payload)
+        assert key in recorded, f"no recorded ForShor-Rust response for {payload.get('board')} request {key[:12]}"
+        env, res = copy.deepcopy(recorded[key])
+        return env, res
+
+    return runner, calls
+
+
+def _board_ids(obj: Any, out: set[str]) -> set[str]:
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "board" and isinstance(v, str):
+                out.add(v)
+            elif k == "boards" and isinstance(v, list):
+                out.update(x for x in v if isinstance(x, str))
+            else:
+                _board_ids(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _board_ids(v, out)
+    return out
+
+
+@pytest.mark.parametrize("case", ["direct_compose", "full_auto_routed"])
+def test_compose_designs_publish_on_order_finding_board(tmp_path: Path, case: str):
+    """A design ForShor-Rust prices through its `board: "compose"` wire format (a direct compose submission, or a
+    `board: "full"` submission auto-routed there) is billed, archived and published on the Order Finding board `full`,
+    with the compose price unchanged as the row's T and Q; `compose` never appears as a published board id."""
+    cases = json.loads((COMPOSE_REPLAY_DIR / "compose_full_board_cases.json").read_text(encoding="utf-8"))
+    doc = cases[case]
+    runner, calls = _compose_replay_runner()
+    src = tmp_path / "policy.json"
+    src.write_text(json.dumps(doc), encoding="utf-8")
+    dummy_bin = tmp_path / "forshor"
+    dummy_bin.write_bytes(b"replayed-binary")
+
+    # 1. Intake: bills are keyed by the published board; the binary still receives the compose wire format.
+    v_out, r_out = tmp_path / "v.json", tmp_path / "r.json"
+    res = intake_rust.verify_only(
+        source_path=src, binary=dummy_bin, login="alice", verification_out=v_out, result_out=r_out, runner=runner,
+    )
+    assert res["verified"] is True and res["policy"]["boards"] == ["full"]
+    v_doc = json.loads(v_out.read_text(encoding="utf-8"))
+    assert v_doc["boards"] == ["full"]
+    assert sorted(v_doc["bills"]) == ["full/1e-2", "full/1e-4", "full/1e-6", "full/3e-4"]
+    assert all(b["cli_board"] == "compose" for b in v_doc["bills"].values())
+    assert {c["board"] for c in calls} == {"compose"}
+
+    # 2. Publish: the cold re-verify and the publish request both target the Order Finding board.
+    arch_dir = tmp_path / "archive"
+    (arch_dir / "leaderboard").mkdir(parents=True)
+    (arch_dir / "leaderboard/policy-submissions.json").write_text(
+        json.dumps({"schema": "forshor.policy-archive/v1", "policies": []}) + "\n", encoding="utf-8",
+    )
+    model = epoch_rust.forshor_rust_model(
+        epoch_rust.load_pin(), edition=v_doc["forshorRust"]["edition"], binary_sha256=v_doc["forshorRust"]["binarySha256"],
+    )
+    sent: list[Dict[str, Any]] = []
+    receipt = intake_rust.publish_from(
+        verification_path=v_out, binary=dummy_bin, login="alice", pull=7, head_sha="c" * 40, run_id="70",
+        archive_checkout=arch_dir, out_path=tmp_path / "pub.json", mode_profile="rust_v21", runner=runner,
+        fetch_state=lambda: {
+            "epoch": epoch_rust.epoch_of(model), "model": model, "baseGeneration": "1", "completedEvaluations": {},
+            "retiredSubmissionIds": [], "nextNumbers": {}, "publication": {"updatedAt": "2026-12-22T12:00:00.000Z"},
+        },
+        send_request=lambda payload: sent.append(payload) or {"snapshotId": "d" * 64, "alreadyPublished": False},
+        local_archive_only=True,
+    )
+    assert receipt["boards"] == ["full"]
+    assert len(sent) == 1
+    pub = sent[0]
+    assert _board_ids(pub, set()) == {"full"}, "compose is a wire format, never a published board id"
+    assert pub["submission"]["boards"] == ["full"]
+    assert sorted(p["delta"] for p in pub["priced"]) == sorted(["1e-2", "3e-4", "1e-4", "1e-6"])
+    archived = json.loads((arch_dir / "leaderboard/policy-submissions.json").read_text(encoding="utf-8"))["policies"]
+    assert archived[-1]["boards"] == ["full"]
+
+    for item in pub["priced"]:
+        panel, row = item["panel"], item["row"]
+        assert item["board"] == "full" and panel["board"] == "full"
+        assert row["detail"].endswith(f"/full-{item['delta']}.json")
+        # The score is ForShor-Rust's compose price, unchanged: its T and its live-qubit peak.
+        price = panel["composeSpec"]["price"]
+        bill = v_doc["bills"][f"full/{item['delta']}"]
+        assert row["T"] == price["tModel"] == bill["T"]
+        assert row["qubits"] == price["qLive"] == bill["Q"]
+        assert price["qDisjoint"] == bill["Q_disjoint"]
+        assert panel["fullRun"] is None
+        assert panel["composeSpec"]["schema"] == "forshor-rust.compose-spec/v1"
+        # The panel describes the design's product policy, so its digest is that policy's (the PhaseProduct entry it varies).
+        assert pub["submission"]["policyDigest"] == export_site_v2.policy_panel_digest(panel["policyJson"])
+        assert len(panel["levels"]) == len(panel["ladder"])

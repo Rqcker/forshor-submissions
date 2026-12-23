@@ -2358,7 +2358,8 @@ def _resolve_intake_boards(
 ) -> Tuple[List[str], Optional[str]]:
     board = canonical_sub["board"]
     if board == "compose":
-        return ["compose"], canonical_sub.get("phaseProductEntry")
+        # `compose` is a wire format, not a board: an order-finding design is ranked on the Order Finding board.
+        return [export_site_v2.ORDER_FINDING_BOARD], canonical_sub.get("phaseProductEntry")
     req = canonical_sub["request"]
     if board == "ptp":
         return ["ptp"], None

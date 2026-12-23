@@ -647,7 +647,7 @@ def _attach_direct_ext72(target: dict[str, Any], ext_records: list[dict[str, Any
         spec["directExt72"] = dict(best_ext)
     else:
         target["composeSpec"] = {
-            "schema": "forshor.compose-spec/v1",
+            "schema": COMPOSE_SPEC_SCHEMA,
             "directExt72": dict(best_ext),
         }
 
@@ -7102,6 +7102,130 @@ def _deltas_for_rust_v1(submission_doc: dict[str, Any], board: str, submitted: O
     return tuple(out) if out else ("1e-2",)
 
 
+# The site's `composeSpecSchema` (strict): only these keys, in this shape, may be published.
+COMPOSE_SPEC_SCHEMA = "forshor-rust.compose-spec/v1"
+_SITE_MULTIPLIERS = ("reference", "quotient_stream", "split_step_compare")
+
+
+def _compose_product_module(submission_doc: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The inline product module a direct `board: "compose"` design uses by default (None without one)."""
+    modules = submission_doc.get("modules") or {}
+    use = submission_doc.get("use") or {}
+    names = [use["default"]] if isinstance(use.get("default"), str) else []
+    names += sorted(v for v in use.values() if isinstance(v, str) and v not in names)
+    for name in names:
+        mod = modules.get(name)
+        if isinstance(mod, dict) and isinstance(mod.get("bands"), list) and mod.get("mode") in ("PhaseProduct", "PhaseTripleProduct"):
+            return mod
+    return None
+
+
+def _site_compose_leaf(leaf: Any) -> Optional[dict[str, Any]]:
+    """A declared compose leaf in the site's `composeLeafSchema` shape (None when the form has no published shape)."""
+    if not isinstance(leaf, dict):
+        return None
+    form = leaf.get("form")
+    if form == "rotations":
+        return {"form": "rotations", "method": str(leaf.get("method", "ross_selinger"))}
+    if form in ("signed_product", "uniform"):
+        return {"form": form}
+    if form == "adaptive_b3":
+        return {"form": "adaptive_b3"}
+    if form == "cma":
+        out: dict[str, Any] = {"form": "cma", "maxError": str(leaf["max_error"])}
+        if leaf.get("max_leaf_bits") is not None:
+            out["maxLeafBits"] = int(leaf["max_leaf_bits"])
+        if leaf.get("rest") is not None:
+            out["rest"] = str(leaf["rest"])
+        return out
+    if form == "hwp":
+        out = {"form": "hwp"}
+        if leaf.get("r_cap") is not None:
+            out["rCap"] = int(leaf["r_cap"])
+        if leaf.get("measured_uncompute") is not None:
+            out["measuredUncompute"] = bool(leaf["measured_uncompute"])
+        return out
+    if form == "load_free_leaf_p":
+        out = {
+            "form": "load_free_leaf_p",
+            "catalystBits": int(leaf["catalyst_bits"]),
+            "rounding": "mixed_rounding" if leaf.get("mixed_rounding") else "deterministic",
+        }
+        if leaf.get("fresh_rng") is not None:
+            out["freshRng"] = bool(leaf["fresh_rng"])
+        return out
+    return None
+
+
+def _count_ff_phases(node: Any) -> int:
+    if isinstance(node, dict):
+        own = 1 if node.get("op") == "ffPhase" else 0
+        return own + sum(_count_ff_phases(v) for v in node.values() if isinstance(v, (dict, list)))
+    if isinstance(node, list):
+        return sum(_count_ff_phases(v) for v in node)
+    return 0
+
+
+def _site_compose_spec(
+    cli_req: dict[str, Any],
+    *,
+    delta: str,
+    rotations: int,
+    compiled: Optional["CompiledPolicy"] = None,
+) -> dict[str, Any]:
+    """The published `composeSpec` of a compose-priced order-finding panel, in the site's strict schema."""
+    spec: dict[str, Any] = {"schema": COMPOSE_SPEC_SCHEMA}
+    if "multiplier" in cli_req:
+        topo = _multiplier_topology(cli_req["multiplier"])
+        if topo in _SITE_MULTIPLIERS:
+            spec["multiplier"] = topo
+        if isinstance(cli_req["multiplier"], str) and cli_req["multiplier"] != topo:
+            spec["multiplierProfile"] = cli_req["multiplier"][:80]
+    comp = cli_req.get("comparator")
+    if isinstance(comp, dict) and comp.get("kind") == "hrs":
+        spec["comparator"] = "HRS-PP-hybrid"
+    leaf = _site_compose_leaf(cli_req.get("leaf"))
+    if leaf is not None:
+        spec["leaf"] = leaf
+    if "mlowgate" in cli_req:
+        ml = cli_req["mlowgate"]
+        ml_doc = ml["document"] if isinstance(ml, dict) and "document" in ml else ml
+        rounds = int(((ml_doc.get("meta") or {}).get("rounds", ml_doc.get("num_measurements", 0))))
+        spec["mlowgate"] = {
+            "schema": str(ml_doc.get("schema", "")),
+            "rounds": rounds,
+            "measurements": int(ml_doc.get("num_measurements", 0)),
+            "ffNontrivial": _count_ff_phases(ml_doc.get("circuit")),
+            "documentSha256": sha256_canonical(ml_doc),
+        }
+    if "power_order" in cli_req:
+        spec["powerOrder"] = str(cli_req["power_order"])
+    syn_val = cli_req.get("synthesis")
+    uses_direct = syn_val == "direct" or (isinstance(syn_val, dict) and any(v == "direct" for v in syn_val.values()))
+    if uses_direct and rotations > 0 and delta in DELTA_EXACT:
+        eps_op_comp = (Fraction(1, 2) * DELTA_EXACT[delta]) / rotations
+        if eps_op_comp * 2 < Fraction(1, 1 << 56):
+            d_comp = lookup_direct_rate(eps_op_comp, allow_ext72=True)
+            if "directExt72" in d_comp:
+                spec["directExt72"] = d_comp["directExt72"]
+    if compiled is not None:
+        certs = []
+        for i, band in enumerate(compiled.request.get("bands") or []):
+            cert = band.get("inv_cert") if isinstance(band, dict) else None
+            if isinstance(cert, dict):
+                certs.append({
+                    "bandIndex": i,
+                    "k": int(band["k"]),
+                    "rule": "goodPointsByInv",
+                    "scaleD": str(int(cert["scale_d"])),
+                    "certSha256": sha256_canonical(cert),
+                    "verified": True,
+                })
+        if certs:
+            spec["invCert"] = certs
+    return spec
+
+
 def _build_compose_panel(
     *,
     submission_doc: dict[str, Any],
@@ -7146,67 +7270,22 @@ def _build_compose_panel(
         tables = []
         bands = []
 
-    compose_spec: dict[str, Any] = {
-        "schema": "forshor.compose-spec/v1",
+    compose_spec = _site_compose_spec(cli_req, delta=delta, rotations=rotations, compiled=compiled)
+    plan_sha = str(compose_res.get("plan_sha256") or sha256_canonical(cli_req))
+    # The order-finding run's ranked price on the Order Finding board (the row's T and Q), exactly as ForShor-Rust priced it.
+    compose_spec["price"] = {
+        "planSha256": plan_sha,
         "contractVersion": int(cli_req.get("contract_version", 1)),
-        "planSha256": str(compose_res.get("plan_sha256") or sha256_canonical(cli_req)),
-        "readout": str(cli_req.get("readout", "coherent")),
-        "powerOrder": str(cli_req.get("power_order", "descending" if cli_req.get("readout") == "semiclassical" else "ascending")),
+        "readout": "semiclassical" if cli_req.get("readout") == "semiclassical" else "coherent",
         "poolPpb": int(cli_req.get("pool_ppb", _delta_to_pool_ppb(delta))),
         "qLive": q_live,
         "qDisjoint": q_disjoint,
         "baseT": base_t,
         "rotations": rotations,
         "tModel": t_model,
-        "priceKind": str(price.get("kind", "model_only")),
-        "aggregation": aggregation,
-        "modules": sorted((cli_req.get("modules") or {}).keys()),
-        "use": dict(cli_req.get("use") or {}),
-        "sizes": list(cli_req.get("sizes") or []),
+        "priceKind": str(price.get("kind", "model_only"))[:40],
+        "aggregation": aggregation[:40],
     }
-    if "multiplier" in cli_req:
-        compose_spec["multiplier"] = cli_req["multiplier"]
-    if "comparator" in cli_req:
-        compose_spec["comparator"] = cli_req["comparator"]
-    if "fourier" in cli_req:
-        compose_spec["fourier"] = cli_req["fourier"]
-    if "synthesis" in cli_req:
-        compose_spec["synthesis"] = cli_req["synthesis"]
-        syn_val = cli_req["synthesis"]
-        uses_direct = syn_val == "direct" or (
-            isinstance(syn_val, dict) and any(v == "direct" for v in syn_val.values())
-        )
-        if uses_direct and rotations > 0 and delta in DELTA_EXACT:
-            eps_op_comp = (Fraction(1, 2) * DELTA_EXACT[delta]) / rotations
-            if eps_op_comp * 2 < Fraction(1, 1 << 56):
-                d_comp = lookup_direct_rate(eps_op_comp, allow_ext72=True)
-                if "directExt72" in d_comp:
-                    compose_spec["directExt72"] = d_comp["directExt72"]
-    if "transforms" in cli_req:
-        tr = cli_req["transforms"]
-        tr_sum: dict[str, Any] = {}
-        if "selective_kick" in tr:
-            tr_sum["selectiveKickSteps"] = sorted(tr["selective_kick"].keys())
-        if "catalytic" in tr:
-            tr_sum["catalyticSteps"] = sorted(tr["catalytic"].keys())
-        compose_spec["transforms"] = tr_sum
-    if "leaf" in cli_req:
-        compose_spec["leaf"] = cli_req["leaf"]
-    if "primitive" in cli_req:
-        compose_spec["primitive"] = cli_req["primitive"]
-    if "mlowgate" in cli_req:
-        ml = cli_req["mlowgate"]
-        ml_doc = ml["document"] if isinstance(ml, dict) and "document" in ml else ml
-        compose_spec["mlowgate"] = {
-            "schema": str(ml_doc.get("schema", "")),
-            "numMeasurements": int(ml_doc.get("num_measurements", 0)),
-        }
-    if "iqft" in cli_req:
-        compose_spec["iqft"] = {"cutoff": int(cli_req["iqft"].get("cutoff", 0))}
-    if "provider" in cli_req:
-        compose_spec["provider"] = str(cli_req["provider"])
-    if any(isinstance(m, dict) and m.get("scratch_negation") for m in (cli_req.get("modules") or {}).values()):
-        compose_spec["scratchNegation"] = True
 
     leaf_w = int(ladder[-1]["width"])
     panel: dict[str, Any] = {
@@ -7230,8 +7309,11 @@ def _build_compose_panel(
         "engine2T": t_model,
         "qubits": q_live,
         "qubitsLabel": "ForShor-Rust compose live-qubit peak",
-        "qubitsRule": "Exact compose live-qubit peak (Q_live) and disjoint layout bound (Q_disjoint)",
-        "qubitsStatic": q_disjoint,
+        "qubitsRule": (
+            f"Exact compose live-qubit peak (Q_live = {q_live}); disjoint layout bound Q_disjoint = {q_disjoint}; "
+            f"{aggregation} price of compose plan {plan_sha}"
+        ),
+        "qubitsStatic": None,
         "qubitsLeanStatic": None,
         "qubitsQualtranPeak": None,
         "levels": [
@@ -7303,6 +7385,21 @@ def has_full_only_design(submission_doc: dict[str, Any]) -> bool:
     )
 
 
+# The dashboard's boards. `compose` is the ForShor-Rust CLI wire format of an order-finding design: it is never a published
+# board id, and every result priced through it is published on the Order Finding board.
+PUBLISHED_BOARDS = ("full", "pp", "ptp")
+ORDER_FINDING_BOARD = "full"
+
+
+def _published_board(board: str) -> str:
+    """The dashboard board a priced result is published on (`compose` -> the Order Finding board `full`)."""
+    if board == "compose":
+        return ORDER_FINDING_BOARD
+    if board not in PUBLISHED_BOARDS:
+        raise ValueError(f"unsupported published board: {board!r} (expected one of {PUBLISHED_BOARDS})")
+    return board
+
+
 def resolve_boards(
     submission_doc: dict[str, Any],
     *,
@@ -7324,9 +7421,11 @@ def resolve_boards(
             )
 
     if raw_board == "compose":
+        # `board: "compose"` names ForShor-Rust's wire format for an order-finding design, not a leaderboard: the
+        # design is ranked on the Order Finding board beside every other full run.
         if boards_override is not None:
-            return list(boards_override), explicit_primitive_from
-        return ["compose"], explicit_primitive_from
+            return [_published_board(b) for b in boards_override], explicit_primitive_from
+        return [ORDER_FINDING_BOARD], explicit_primitive_from
 
     request = submission_doc["request"]
     mode = request.get("mode")
@@ -7450,15 +7549,15 @@ def export_publish_request(
         compiled_opt: Optional[CompiledPolicy] = None
         if raw_board == "compose":
             title = submission_doc.get("title") or "ForShor-Rust Compose submission"
-            policy_digest = sha256_canonical(
-                {k: v for k, v in submission_doc.items() if k not in _WRAPPER_ONLY_KEYS}
-            )
-            policy_json: dict[str, Any] = {
-                "name": title,
-                "mode": "Compose",
-                "modules": submission_doc["modules"],
-                "use": submission_doc["use"],
-            }
+            # The panel shows the product policy the design's default sites use (as every other full-board panel does);
+            # a design without an inline product module publishes an empty table program.
+            product_module = _compose_product_module(submission_doc)
+            if product_module is not None:
+                compiled_opt = CompiledPolicy(product_module, title=title)
+                policy_json: dict[str, Any] = compiled_opt.policy_json
+            else:
+                policy_json = {"name": title, "mode": "Compose", "bands": []}
+            policy_digest = policy_panel_digest(policy_json)
             is_measured = submission_doc.get("readout") == "semiclassical"
             is_shave = any(
                 isinstance(m, dict) and m.get("overflow") == "shave"
@@ -7599,6 +7698,8 @@ def export_publish_request(
         trust = _trust_of(verification)
 
         priced: list[dict[str, Any]] = []
+        product_cache: dict[str, dict[str, Any]] = {}
+        one_qubit_cache: dict[str, int] = {}
         for b, delta, cli_req, _env, res in compose_runs:
             detail_path = f"/results/v2/e/{epoch}/policies/{eff_head_sha}/{b}-{delta}.json"
             panel, row_t, row_q, row_t_kind = _build_compose_panel(
@@ -7615,6 +7716,50 @@ def export_publish_request(
                 rust_cost_check=rust_cost_check,
                 compiled=compiled_opt,
             )
+            if compiled_opt is not None:
+                # Like every other full-board panel, the panel's own fields describe the product policy as ONE phase
+                # product at the model width (its plain product bill); the order-finding run's ranked price is the
+                # compose price in `composeSpec.price` (the run has no legacy `fullRun` census).
+                prod_req = compiled_opt.request
+                prod_board = "ptp" if prod_req.get("mode") == "PhaseTripleProduct" else "pp"
+                if delta not in product_cache:
+                    p_cli: dict[str, Any] = {"board": prod_board, "request": prod_req, "submitted": {}}
+                    if not (is_shave and delta == "1e-2"):
+                        p_cli["delta"] = delta
+                    p_env, p_res = call_cli(binary, p_cli, catalog_path)
+                    sidecar_entries.append(_sidecar_entry(b, delta, "product_baseline", p_env, p_res))
+                    product_cache[delta] = p_res
+                core, _ = _build_product_panel_core(
+                    compiled_opt,
+                    product_cache[delta]["bill"],
+                    b,
+                    delta,
+                    epoch,
+                    eff_head_sha,
+                    verification,
+                    rust_cost_check=rust_cost_check,
+                    is_extended_product=_is_extended_product_request(prod_req),
+                )
+                core["title"] = title
+                if compiled_opt.has_tree and not is_shave:
+                    core["tree"] = compiled_opt.build_policy_tree(2048)
+                if is_sliced and not is_shave:
+                    core["slicedAdd"] = _build_panel_sliced_add(compiled_opt, 2048)
+                if is_scratch:
+                    if prod_board not in one_qubit_cache:
+                        _, r1 = call_cli(
+                            binary,
+                            {"board": prod_board, "request": dict(prod_req, scratch_negation=False), "submitted": {}, "delta": "1e-2"},
+                            catalog_path,
+                        )
+                        one_qubit_cache[prod_board] = int(r1["bill"]["Q"])
+                    core["qubitsRule"] = "Under the scratch negation, each width-w negate holds w + 1 clean qubits."
+                    core["scratchNegation"] = _build_scratch_negation_block(
+                        compiled_opt, prod_board, core, one_qubit_cache[prod_board]
+                    )
+                core["composeSpec"] = panel["composeSpec"]
+                core["fullRun"] = None
+                panel = core
             row: dict[str, Any] = {
                 "rowId": eff_head_sha,
                 "origin": "submission",
