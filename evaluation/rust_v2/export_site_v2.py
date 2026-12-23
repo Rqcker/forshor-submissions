@@ -6671,7 +6671,7 @@ def normalize_uniform_leaf(submitted: dict[str, Any], mode: str) -> dict[str, An
     leaf = submitted.get("submitted_phase_leaf")
     if isinstance(leaf, dict) and leaf.get("form") == "uniform":
         if "submitted_primitive" in submitted:
-            raise ValueError("R:leaf-twice: cannot combine submitted_primitive with submitted_phase_leaf")
+            raise ValueError("exclusive_primitive_leaf: cannot combine submitted_primitive with submitted_phase_leaf")
         out = {k: v for k, v in submitted.items() if k != "submitted_phase_leaf"}
         out["submitted_primitive"] = {
             "schema": "forshor.primitive-selection/v1",
