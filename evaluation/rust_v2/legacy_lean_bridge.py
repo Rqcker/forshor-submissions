@@ -359,7 +359,7 @@ def _parse_op_literal(item: str) -> List[int]:
 
 # ---------------------------------------------------------------- declarations & records
 _COL0_COMMAND_RE = re.compile(
-    r"^(abbrev|def|theorem|lemma|open|section|end|variable|universe|namespace|example|"
+    r"^(?:@\[[^\]]+\]\s+)*(abbrev|def|theorem|lemma|open|section|end|variable|universe|namespace|example|"
     r"set_option|structure|inductive|private|protected|noncomputable)\b"
 )
 _IGNORED_COL0_COMMANDS = frozenset({"open", "section", "end", "variable", "universe"})
@@ -396,7 +396,7 @@ def _extract_declarations(ns_body: str) -> List[Tuple[str, str, str, str]]:
         if cmd in _REJECTED_COL0_COMMANDS:
             _reject(f"non-canonical command `{cmd}` inside policy namespace is not supported in --legacy-compat.")
         block = "\n".join(lines[start:end]).strip()
-        m = re.match(r"^(abbrev|def|theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)\s*(.*)$", block, re.S)
+        m = re.match(r"^(?:@\[[^\]]+\]\s+)*(abbrev|def|theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)\s*(.*)$", block, re.S)
         if not m:
             _reject(f"malformed declaration starting with `{lines[start][:60]}`.")
             raise AssertionError("unreachable")
