@@ -433,6 +433,7 @@ def test_rust_environment_refuses_unpinned_and_verifies_real_tarball(tmp_path: P
 
     triple = rust_environment.detect_target_triple()
     pin = copy.deepcopy(epoch_rust.load_pin())
+    pin.pop("verifier", None)  # this pin defines another epoch; the live pin's compatible release is not one of its
     pin["commit"] = commit
     pin["edition"] = edition
     pin["targets"][triple] = {
@@ -1276,6 +1277,7 @@ def test_intake_rust_verify_only_and_publish_from_end_to_end(tmp_path: Path):
     pin = epoch_rust.load_pin()
     expected_model = epoch_rust.forshor_rust_model(
         pin,
+        commit=v_doc["forshorRust"]["commit"],
         edition=v_doc["forshorRust"]["edition"],
         binary_sha256=v_doc["forshorRust"]["binarySha256"],
     )
@@ -3701,7 +3703,8 @@ def test_compose_designs_publish_on_order_finding_board(tmp_path: Path, case: st
         json.dumps({"schema": "forshor.policy-archive/v1", "policies": []}) + "\n", encoding="utf-8",
     )
     model = epoch_rust.forshor_rust_model(
-        epoch_rust.load_pin(), edition=v_doc["forshorRust"]["edition"], binary_sha256=v_doc["forshorRust"]["binarySha256"],
+        epoch_rust.load_pin(), commit=v_doc["forshorRust"]["commit"], edition=v_doc["forshorRust"]["edition"],
+        binary_sha256=v_doc["forshorRust"]["binarySha256"],
     )
     sent: list[Dict[str, Any]] = []
     receipt = intake_rust.publish_from(
@@ -3825,3 +3828,47 @@ def test_quotient_stream_multiplier_refused_by_name_everywhere(tmp_path: Path):
     for sel in ("reference", "split_step_compare", {"topology": "split_step_compare", "profile": "split-step4-kicks"}):
         intake_rust.validate_submission_doc({**compose_tpl, "multiplier": sel}, allow_experiment=False)
         starter.validate_native_submission({**compose_tpl, "multiplier": sel}, allow_experiment=False)
+
+
+# ---------------------------------------------------------------- Compatible verifier release (no epoch migration)
+def test_compatible_verifier_release_keeps_the_epoch_and_names_the_release_that_priced_a_row(tmp_path: Path):
+    raw = json.loads((RUST_V2_DIR / "forshor-rust.pin.json").read_text(encoding="utf-8"))
+    without = {k: v for k, v in raw.items() if k != "verifier"}
+    # The verifier block is not part of the model: the epoch string is byte-identical with and without it.
+    assert epoch_rust.forshor_rust_model(raw) == epoch_rust.forshor_rust_model(without)
+    assert epoch_rust.rust_epoch_of(epoch_rust.forshor_rust_model(raw)) == "ea4e888f79dda488"
+    ver = raw["verifier"]
+    assert ver["compatibleWith"] == "ea4e888f79dda488"
+    parity = (RUST_V2_DIR / "data" / "compatible-release-1.0.2-parity.json").read_bytes()
+    assert hashlib.sha256(parity).hexdigest() == ver["parity"]["reportSha256"]
+    assert json.loads(parity)["existing"]["differing"] == 0
+
+    rel = epoch_rust.verifier_release(raw)
+    assert (rel["commit"], rel["edition"], rel["version"]) == (ver["commit"], ver["edition"], ver["version"])
+    view = epoch_rust.verifier_view(raw)
+    assert view["targets"] == ver["targets"] and view["commit"] == ver["commit"]
+    assert epoch_rust.verifier_release(without)["commit"] == raw["commit"]
+
+    accepted = epoch_rust.accepted_releases(raw)
+    assert [r["commit"] for r in accepted] == [raw["commit"], ver["commit"]]
+    assert accepted[0]["binaries"] == [raw["targets"]["x86_64-unknown-linux-gnu"]["binarySha256"]]
+    vbin = next(iter(ver["targets"].values()))["binarySha256"]
+    assert epoch_rust.require_accepted_release(raw, commit=ver["commit"], edition=ver["edition"], binary_sha256=vbin)
+    for bad in ({"commit": ver["commit"], "edition": raw["edition"], "binary_sha256": vbin},
+                {"commit": ver["commit"], "edition": ver["edition"], "binary_sha256": "0" * 64},
+                {"commit": "a" * 40, "edition": ver["edition"], "binary_sha256": vbin}):
+        with pytest.raises(ValueError, match="not a release this epoch accepts"):
+            epoch_rust.require_accepted_release(raw, **bad)
+
+    # A verifier claiming compatibility with another epoch, or without zero-difference parity, is refused fail-closed.
+    for mutate, msg in ((lambda v: v.update(compatibleWith="0" * 16), "is compatible with epoch"),
+                        (lambda v: v["parity"].update(differing=1), "parity evidence"),
+                        (lambda v: v.pop("parity"), "exact keys")):
+        bad_pin = copy.deepcopy(raw)
+        mutate(bad_pin["verifier"])
+        with pytest.raises(ValueError, match=msg):
+            epoch_rust.accepted_releases(bad_pin)
+        f = tmp_path / "bad-pin.json"
+        f.write_text(json.dumps(bad_pin), encoding="utf-8")
+        with pytest.raises(rust_environment.RustEnvironmentError, match=msg):
+            rust_environment.load_pin(f)

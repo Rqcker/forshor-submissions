@@ -1187,8 +1187,8 @@ def _validate_leaf_spec(
             if "max_leaf_bits" not in lf and lf["rest"] != "ross_selinger":
                 raise StrictSubmissionError(f"{where}.rest: cma_rest_without_cutoff requires max_leaf_bits")
     elif form == "hwp" and allow_extended:
-        if board in ("pp", "ptp"):
-            raise StrictSubmissionError(f"{where}: hwp leaf requires board 'full' or 'compose'")
+        # On the PhaseProduct and PhaseTripleProduct boards ForShor-Rust prices hwp on the standalone (uncontrolled)
+        # product; there measured_uncompute is allowed, as on any uncontrolled product call of a compose design.
         _check_keys(lf, frozenset({"schema", "form", "r_cap", "measured_uncompute"}), where)
         if "r_cap" in lf:
             rc = _require_strict_int(lf["r_cap"], f"{where}.r_cap")
@@ -1200,8 +1200,6 @@ def _validate_leaf_spec(
                 f"{where}: measure_under_control: hwp(measured_uncompute=true) is forbidden on controlled steps"
             )
     elif form == "load_free_leaf_p" and allow_extended:
-        if board in ("pp", "ptp"):
-            raise StrictSubmissionError(f"{where}: load_free_leaf_p requires board 'full' or 'compose'")
         _check_keys(lf, frozenset({"schema", "form", "catalyst_bits", "mixed_rounding", "fresh_rng"}), where)
         cb = _require_strict_int(lf.get("catalyst_bits"), f"{where}.catalyst_bits")
         if not (4 <= cb <= 64):
@@ -2696,6 +2694,7 @@ def verify_only(
         is_shave = req.get("overflow") == "shave"
 
     pin = epoch_rust.load_pin(pin_path)
+    rel = epoch_rust.verifier_release(pin)
     call_cli = runner or export_site_v2.run_forshor_clean
     boards, _ = _resolve_intake_boards(canonical_sub, submitted)
 
@@ -2808,10 +2807,10 @@ def verify_only(
         "canonicalSubmission": canonical_sub,
         "canonicalSubmissionSha256": canonical_sub_sha,
         "forshorRust": {
-            "repo": pin["repo"],
-            "version": pin["version"],
-            "commit": pin["commit"],
-            "edition": str(pin["edition"] if catalog_path is not None else (first_env.get("edition") or pin["edition"])),
+            "repo": rel["repo"],
+            "version": rel["version"],
+            "commit": rel["commit"],
+            "edition": str(rel["edition"] if catalog_path is not None else (first_env.get("edition") or rel["edition"])),
             "inputSha256": str(first_env.get("input_sha256") or canonical_sub_sha),
             "assuranceGrade": str(first_env.get("assurance_grade") or "S5"),
             "costBasis": str(first_env.get("cost_basis") or "FIT"),
@@ -2965,6 +2964,7 @@ def publish_from(
     require_publishable_record(v)
 
     pin = epoch_rust.load_pin(pin_path)
+    rust_release: Optional[Dict[str, str]] = None
     if mode_profile == "rust_v21":
         fr_rec = v.get("forshorRust") or {}
         rec_bin_sha = fr_rec.get("binarySha256")
@@ -2974,6 +2974,14 @@ def publish_from(
             edition=str(fr_rec.get("edition") or pin["edition"]),
             binary_sha256=str(rec_bin_sha) if isinstance(rec_bin_sha, str) and _HEX64_RE.fullmatch(rec_bin_sha) else None,
         )
+        # A record priced by the pin's compatible verifier release belongs to the pin's own epoch: its model is the
+        # pin's (the epoch does not move) and the row names the release that priced it. Any other record keeps the
+        # model of its own release, which the publisher refuses unless that is the live model.
+        compat = epoch_rust.accepted_releases(pin)[1:]
+        if any(fr_rec.get("commit") == r["commit"] and fr_rec.get("edition") == r["edition"] and rec_bin_sha in r["binaries"]
+               for r in compat):
+            model = epoch_rust.forshor_rust_model(pin)
+            rust_release = {"commit": str(fr_rec["commit"]), "edition": str(fr_rec["edition"])}
     else:
         model = dict(export_site_v2.DEFAULT_MODEL)
 
@@ -3018,6 +3026,7 @@ def publish_from(
             qualtran_summary=qt_summary,
             legacy_provenance=legacy_prov,
             archive_commit=archive_holder.get("commit"),
+            rust_release=rust_release,
         )
         sidecar_holder["sidecar"] = sidecar
         return pub_req

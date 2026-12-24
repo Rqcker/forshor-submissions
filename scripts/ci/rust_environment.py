@@ -67,10 +67,19 @@ def detect_target_triple(system: Optional[str] = None, machine: Optional[str] = 
 
 
 def load_pin(pin_path: Path = DEFAULT_PIN) -> Dict[str, Any]:
+    """The pin as the installer reads it: the release CI runs (`verifier` when the pin lists a compatible release)."""
     raw = json.loads(Path(pin_path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or raw.get("schema") != "forshor-rust.pin/v1":
         raise RustEnvironmentError(f"{pin_path}: invalid or unsupported pin schema")
-    return raw
+    if "verifier" not in raw:
+        return raw
+    sys.path.insert(0, str(REPO_ROOT / "evaluation" / "rust_v2"))
+    import epoch_rust  # noqa: E402
+
+    try:
+        return epoch_rust.verifier_view(raw)
+    except ValueError as err:
+        raise RustEnvironmentError(f"{pin_path}: {err}") from err
 
 
 def _require_real_sha256(val: Any, label: str) -> str:

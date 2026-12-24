@@ -1,0 +1,55 @@
+{
+ "epoch": "ea4e888f79dda488",
+ "existing": {
+  "byKind": {
+   "menu": 164,
+   "run": 100,
+   "tpl": 40
+  },
+  "differing": 0,
+  "requests": 304,
+  "verifiedRuns": [
+   "51455934003",
+   "51461330532",
+   "51479738552",
+   "51480511101",
+   "51480672364",
+   "51481066065",
+   "51483554264",
+   "51484463340",
+   "51485432287",
+   "51485617015",
+   "51487303092",
+   "51489739577",
+   "51518848488",
+   "51520582491",
+   "51520778277",
+   "51523326873",
+   "51543161862",
+   "51544863047",
+   "51547254644",
+   "51549920831"
+  ]
+ },
+ "new": {
+  "binarySha256": "09b7b793d2e1244f0837968339a5d31178b3e80ed5f406eaf002e0d48b2aa8f9",
+  "commit": "161eecd818d4e882efd7e8ca965dcd8518e56b7d",
+  "edition": "412a576040f744fcc59c9d48dfda20606c76f5ec122f10195dbf27a87e3ba825",
+  "target": "aarch64-apple-darwin",
+  "version": "1.0.2"
+ },
+ "newForms": {
+  "differing": 40,
+  "requests": 40
+ },
+ "old": {
+  "binarySha256": "68a0ec93a7d41581693dfc100dbcf9a3220b91dcd65d2c4610d5ee8706955a01",
+  "commit": "12a507a103063997f080e00c4a586956327f2e08",
+  "edition": "e32af4eb4d66c5dc9081cac87b869becfed6818fb9fca5022f75a55a95dcca8c",
+  "target": "aarch64-apple-darwin",
+  "version": "1.0.1"
+ },
+ "rule": "byte-identical forshor --clean --envelope-v2 replies with the edition string normalised",
+ "rustRowsCovered": 15,
+ "schema": "forshor-rust.compatible-release-parity/v1"
+}

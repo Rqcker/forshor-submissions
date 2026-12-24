@@ -207,6 +207,82 @@ def rust_epoch_of(
     return ep
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Compatible releases. The epoch is the hash of the model, and the model names ONE ForShor-Rust release (the pin's
+# top-level `commit` / `edition` / `targets`). A later release that prices every row of the epoch identically may run
+# the verifier without an epoch migration: it is listed under `verifier`, which is NOT part of the model, so the epoch
+# string does not move. It must name the epoch it is compatible with and carry its parity evidence (every request of
+# every ForShor-Rust-priced row of that epoch, ΔQ = ΔToffoli+And = ΔRot = ΔT = 0). A row it prices names it in
+# `verification.forshorRust` (commit, edition); the site accepts such a row only under that epoch
+# (`COMPATIBLE_RUST_RELEASES` in forshor-site `results-v2.ts`).
+# ---------------------------------------------------------------------------------------------------------------------
+_VERIFIER_KEYS = {"compatibleWith", "version", "releaseTag", "commit", "edition", "d1SourcesSha256", "parity", "targets"}
+_PARITY_KEYS = {"rule", "requests", "rustRows", "differing", "reportSha256"}
+
+
+def _validate_verifier(pin: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    ver = pin.get("verifier")
+    if ver is None:
+        return None
+    if not isinstance(ver, dict) or set(ver) != _VERIFIER_KEYS:
+        raise ValueError(f"pin verifier must have exact keys {sorted(_VERIFIER_KEYS)}")
+    if ver["compatibleWith"] != rust_epoch_of(forshor_rust_model(pin)):
+        raise ValueError(f"pin verifier {ver['version']!r} is compatible with epoch {ver['compatibleWith']!r}, "
+                         f"not with this pin's epoch {rust_epoch_of(forshor_rust_model(pin))!r}")
+    if not _HEX40_RE.fullmatch(str(ver["commit"])) or not _HEX64_RE.fullmatch(str(ver["edition"])):
+        raise ValueError("pin verifier commit/edition must be 40/64 lowercase hex")
+    par = ver["parity"]
+    if not isinstance(par, dict) or set(par) != _PARITY_KEYS or par["differing"] != 0 or not par["requests"] or not par["rustRows"]:
+        raise ValueError("pin verifier parity evidence must show every request repricing identically (differing == 0)")
+    if not _HEX64_RE.fullmatch(str(par["reportSha256"])):
+        raise ValueError("pin verifier parity.reportSha256 must be 64 lowercase hex")
+    if not isinstance(ver["targets"], dict) or not ver["targets"] or not all(
+        isinstance(t, dict) and _HEX64_RE.fullmatch(str(t.get("binarySha256", ""))) for t in ver["targets"].values()
+    ):
+        raise ValueError("pin verifier targets must each pin a 64-hex binarySha256")
+    return ver
+
+
+def verifier_release(pin: Optional[Dict[str, Any]] = None, *, pin_path: Optional[Path] = None) -> Dict[str, Any]:
+    """The release CI runs: the pin's `verifier` when present, else the epoch-defining release itself."""
+    p = pin if pin is not None else load_pin(pin_path)
+    ver = _validate_verifier(p)
+    src = ver if ver is not None else p
+    return {"repo": str(p["repo"]), "version": str(src["version"]), "releaseTag": str(src.get("releaseTag", "")),
+            "commit": str(src["commit"]), "edition": str(src["edition"]), "targets": dict(src["targets"])}
+
+
+def verifier_view(pin: Dict[str, Any]) -> Dict[str, Any]:
+    """The pin as the binary installer reads it: the verifier release's version, commit, edition and targets."""
+    rel = verifier_release(pin)
+    view = copy.deepcopy(pin)
+    view.update({k: rel[k] for k in ("version", "releaseTag", "commit", "edition", "targets")})
+    if isinstance(view.get("provenanceCheck"), dict):
+        view["provenanceCheck"]["expectedVersion"] = rel["version"]
+    return view
+
+
+def accepted_releases(pin: Optional[Dict[str, Any]] = None, *, pin_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Every release whose rows this pin's epoch takes: the epoch-defining one, then its compatible verifier."""
+    p = pin if pin is not None else load_pin(pin_path)
+    # The epoch-defining release: exactly the binary its model names (as the publisher's model equality checked before).
+    out = [{"commit": str(p["commit"]), "edition": str(p["edition"]), "binaries": [_default_binary_sha256_from_pin(p)]}]
+    ver = _validate_verifier(p)
+    if ver is not None:
+        out.append({"commit": str(ver["commit"]), "edition": str(ver["edition"]),
+                    "binaries": sorted({str(t["binarySha256"]) for t in ver["targets"].values()})})
+    return out
+
+
+def require_accepted_release(pin: Dict[str, Any], *, commit: Any, edition: Any, binary_sha256: Any) -> Dict[str, Any]:
+    """The accepted release a verification record names, or ValueError (a record from any other binary is refused)."""
+    for rel in accepted_releases(pin):
+        if commit == rel["commit"] and edition == rel["edition"] and binary_sha256 in rel["binaries"]:
+            return rel
+    raise ValueError(f"verification names ForShor-Rust {commit!r} / edition {edition!r} / binary {binary_sha256!r}, "
+                     "which is not a release this epoch accepts")
+
+
 def panel_path(epoch: str, row_id: str, board: str, delta: str) -> str:
     return f"/results/v2/e/{epoch}/policies/{row_id}/{board}-{delta}.json"
 

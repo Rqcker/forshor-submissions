@@ -76,5 +76,28 @@
       "binaryPath": "forshor",
       "binarySha256": "68a0ec93a7d41581693dfc100dbcf9a3220b91dcd65d2c4610d5ee8706955a01"
     }
+  },
+  "verifier": {
+    "compatibleWith": "ea4e888f79dda488",
+    "version": "1.0.2",
+    "releaseTag": "v1.0.2",
+    "commit": "161eecd818d4e882efd7e8ca965dcd8518e56b7d",
+    "edition": "412a576040f744fcc59c9d48dfda20606c76f5ec122f10195dbf27a87e3ba825",
+    "d1SourcesSha256": "PENDING-RELEASE",
+    "parity": {
+      "rule": "every request of every ForShor-Rust-priced row of the epoch, the starter templates and the leaf/primitive menu reprice byte-identically (edition string normalised): dQ = dToffoli+And = dRot = dT = 0",
+      "requests": 304,
+      "rustRows": 15,
+      "differing": 0,
+      "reportSha256": "33a81bcf9f4309b858a376f871f333d2971d4cdd8d2f7c15c2be50db8d74e7e8"
+    },
+    "targets": {
+      "aarch64-apple-darwin": {
+        "binaryPath": "forshor",
+        "binarySha256": "09b7b793d2e1244f0837968339a5d31178b3e80ed5f406eaf002e0d48b2aa8f9",
+        "url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.2/forshor-rust-v1.0.2-aarch64-apple-darwin.tar.gz",
+        "tarballSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
   }
 }

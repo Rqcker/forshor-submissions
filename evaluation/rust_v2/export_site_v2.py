@@ -3973,6 +3973,82 @@ def _build_synthesis_blocks(
     return synthesis_block, expected_block, exp_t, exp_q
 
 
+PP_OVERLAY_LEAF_RULE = "forshor-rust standalone product through the compose leaf overlay (overlays::apply_primitive_and_leaf)"
+PP_OVERLAY_LEDGER_RULE = "leaf rounding reserved from delta/2 before the remaining rotations (Ross-Selinger)"
+
+
+def _build_pp_overlay_leaf_block(
+    leaf_decl: dict[str, Any],
+    board: str,
+    delta: str,
+    leaf_bill: dict[str, Any],
+    *,
+    base_t: Optional[float],
+    base_q: Optional[int],
+) -> dict[str, Any]:
+    """`panel.leaf` for hwp / load_free_leaf_p on the pp / ptp board. ForShor-Rust prices it; this only restates its bill."""
+    form = leaf_decl["form"]
+    attr = leaf_bill.get("attribution") or {}
+    ev = attr.get("leaf") or {}
+    product = attr.get("product") or {}
+    if attr.get("method") != form or ev.get("kind") not in ("hwp_leaf", "load_free_leaf_p"):
+        raise RuntimeError(f"{form} leaf bill does not carry its overlay evidence")
+    budget = leaf_bill.get("error_budget") or {}
+    t_num, t_den = int(leaf_bill["T_num"]), int(leaf_bill["T_den"])
+    ranked_t = float(leaf_bill["T"])
+    if not math.isclose(ranked_t, t_num / t_den, rel_tol=1e-12):
+        raise RuntimeError(f"{form} leaf T {ranked_t} differs from its exact T {t_num}/{t_den}")
+    qubits = int(leaf_bill["Q"])
+    eff_base_q = int(base_q) if base_q is not None else int(product["Q"])
+    if eff_base_q != int(product["Q"]):
+        raise RuntimeError(f"{form} leaf priced on a product of {product['Q']} qubits, the panel has {eff_base_q}")
+    params: dict[str, Any] = {**(_site_compose_leaf(leaf_decl) or {})}
+    params.pop("form", None)
+    params.update({
+        "controlled": False,
+        "baseT": float(base_t) if base_t is not None else None,
+        "baseQubits": eff_base_q,
+        "productTBase": int(product["base_T"]),
+        "productRotations": int(product["rotations"]),
+        "TBase": int(leaf_bill["base_T"]),
+        "rotations": int(leaf_bill["rotations"]),
+        "TNum": str(t_num),
+        "TDen": str(t_den),
+    })
+    if leaf_bill.get("rate_num") is not None:
+        params["ratePerRotation"] = f"{int(leaf_bill['rate_num'])}/{int(leaf_bill['rate_den'])}"
+    for k_src, k_dst in (("cell_ands", "cellAnds"), ("hw_toffolis", "hwToffolis"), ("hwp_rotations", "hwpRotations"),
+                         ("replaced_rotations", "replacedRotations"), ("t_per_hw_toffoli", "tPerHwToffoli"),
+                         ("peak_scratch", "peakScratch"), ("sites", "sites"), ("t_per_site", "tPerSite"),
+                         ("kick_ands_per_site", "kickAndsPerSite"), ("phase_T", "phaseT"),
+                         ("rounding_ppb_ceil", "roundingPpbCeil"), ("loaded_ancillas_eliminated", "loadedAncillasEliminated"),
+                         ("cost_basis", "costBasis")):
+        if ev.get(k_src) is not None:
+            v = ev[k_src]
+            params[k_dst] = str(int(v)) if isinstance(v, str) and v.isdigit() else v
+    if params["baseT"] is None:
+        params.pop("baseT")
+    pool_str = format_fraction(Fraction(1, 2) * DELTA_EXACT[delta])
+    block: dict[str, Any] = {
+        "schema": "forshor.phase-leaf-price/v1",
+        "form": form,
+        "rule": PP_OVERLAY_LEAF_RULE,
+        "rankedT": ranked_t,
+        "tKind": "expected" if str(leaf_bill.get("T_kind", "")).lower() == "expected" else "deterministic",
+        "params": params,
+        "ledger": {
+            "rule": PP_OVERLAY_LEDGER_RULE,
+            "pool": pool_str,
+            "reservedBeforeRotations": str(budget.get("reserved_before_rotations", "0")),
+            "forRotations": str(budget.get("for_rotations", pool_str)),
+        },
+    }
+    if qubits != eff_base_q:
+        block["qubits"] = qubits
+    return block
+
+
+
 def _build_leaf_block(
     leaf_decl: dict[str, Any],
     board: str,
@@ -4289,6 +4365,11 @@ def _build_leaf_block(
             "sites": sites_out,
             "qubits": eff_base_q + extra_q,
         }
+
+    if form in PP_ONLY_LEAF_FORMS:
+        if board not in ("pp", "ptp"):
+            raise ValueError(f"R:pp-only-leaf: {form} is priced on the PhaseProduct boards; the full board takes it in a compose design")
+        return _build_pp_overlay_leaf_block(leaf_decl, board, delta, leaf_bill, base_t=base_t, base_q=base_q)
 
     if form == "rotations":
         method = leaf_decl["method"]
@@ -6494,7 +6575,7 @@ def _build_verification(
         forshor_rust_ev: dict[str, Any] = {
             "schema": FORSHOR_RUST_VERIFICATION_SCHEMA,
             "repo": model["forshorRust"]["repo"],
-            "commit": model["forshorRust"]["commit"],
+            "commit": rust_meta.get("commit") or model["forshorRust"]["commit"],
             "edition": rust_meta["edition"],
             "inputSha256": rust_meta["inputSha256"],
             "sealSha256": rust_meta["sealSha256"],
@@ -7517,7 +7598,19 @@ def resolve_boards(
         if has_full_only_design(submission_doc):
             return ["full"], sha256_canonical({"parent_of": request})[:40]
         return (["pp"] if request.get("scratch_negation") else ["pp", "full"]), None
+    if _has_pp_only_leaf(submission_doc):
+        # hwp / load_free_leaf_p are priced on the standalone product; the full board takes them in a compose design
+        # built on this entry (phaseProductEntry), never as a plain coherent full row.
+        return ["pp"], explicit_primitive_from
     return (["pp"] if _is_standalone_only_pp_request(request) else ["pp", "full"]), explicit_primitive_from
+
+
+PP_ONLY_LEAF_FORMS = ("hwp", "load_free_leaf_p")
+
+
+def _has_pp_only_leaf(submission_doc: dict[str, Any]) -> bool:
+    leaf = (submission_doc.get("submitted") or {}).get("submitted_phase_leaf")
+    return isinstance(leaf, dict) and leaf.get("form") in PP_ONLY_LEAF_FORMS
 
 
 def deltas_for_board(
@@ -7562,8 +7655,13 @@ def export_publish_request(
     archive_commit: Optional[str] = None,
     mode: Optional[str] = None,
     forshor_rust_commit: Optional[str] = None,
+    rust_release: Optional[dict[str, str]] = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run `forshor --clean --envelope-v2` and produce `(publish_request_v2, signed_sidecar)`.
+
+    `rust_release` ({"commit", "edition"}) names the ForShor-Rust release that priced the request when it is a
+    compatible release of the epoch's model (`epoch_rust.accepted_releases`); the model, and so the epoch, are unchanged
+    and `verification.forshorRust` names the release that did the work. Omitted, it is the model's own release.
 
     Supports:
       - legacy: `mode_profile="legacy"` (or `mode="sto-site-v3"`, epoch `ab1f8887b1b50e56`), AND
@@ -7724,7 +7822,7 @@ def export_publish_request(
         epoch_rust.validate_rust_model(active_model)
         epoch = epoch_of(active_model)
 
-        eff_edition = str(active_model["forshorRust"]["edition"])
+        eff_edition = str((rust_release or {}).get("edition") or active_model["forshorRust"]["edition"])
         eff_input_sha = str(first_env.get("input_sha256") or sha256_canonical(submission_doc))
         grade_rank = {"S5": 5, "S4": 4, "S2": 2}
         basis_rank = {"EXACT": 5, "BOUND": 4, "FIT": 3, "MODEL": 2}
@@ -7774,6 +7872,7 @@ def export_publish_request(
             "assuranceGrade": eff_grade,
             "costBasis": eff_basis,
             "legacyProvenance": legacy_provenance,
+            "commit": (rust_release or {}).get("commit"),
         }
         verification = _build_verification(
             compiled_opt,
@@ -8049,8 +8148,9 @@ def export_publish_request(
     rust_cost_check: Optional[dict[str, Any]] = None
     rust_meta_opt: Optional[dict[str, Any]] = None
     if is_v21:
-        # Bind verification.forshorRust.edition strictly to the epoch model's pinned edition!
-        eff_edition = str(active_model["forshorRust"]["edition"])
+        # Bind verification.forshorRust.edition to the epoch model's pinned edition, or to the compatible release
+        # that priced the request (`rust_release`, accepted against this model by `epoch_rust.accepted_releases`).
+        eff_edition = str((rust_release or {}).get("edition") or active_model["forshorRust"]["edition"])
         eff_input_sha = str(first_env.get("input_sha256") or sha256_canonical(submission_doc))
         eff_grade = _normalize_rust_assurance_grade(first_env.get("assurance_grade") or "S5")
         eff_cost_basis = _normalize_rust_cost_basis(first_env.get("cost_basis") or "FIT")
@@ -8096,6 +8196,7 @@ def export_publish_request(
             "assuranceGrade": eff_grade,
             "costBasis": eff_cost_basis,
             "legacyProvenance": legacy_provenance,
+            "commit": (rust_release or {}).get("commit"),
         }
 
     verification = _build_verification(
