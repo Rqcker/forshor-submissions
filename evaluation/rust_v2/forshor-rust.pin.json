@@ -16,28 +16,44 @@
       "crate": "order_finding_s5",
       "sfCheckModule": "OrderFindingS5",
       "sourceSha256": "5f0cb4fb486485ab7a550f33cb389d4ea4831699b5b99fca47e36e07745dc027",
-      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
       "sorryCount": 0
     },
     {
       "crate": "gadget_dag_core",
       "sfCheckModule": "GadgetDagCore",
       "sourceSha256": "d7f4816a3e21339b6ccc4efbf72f173171c600ccc4317bef41d897bc06a9c83c",
-      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
       "sorryCount": 0
     },
     {
       "crate": "f2_phase_verus",
       "sfCheckModule": "F2PhaseVerus",
       "sourceSha256": "97f6dd1e030483ae4f358cd860f5f68648c6596967029e169164ad34f28970ee",
-      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
       "sorryCount": 0
     },
     {
       "crate": "rns_arith_s5_core",
       "sfCheckModule": "RnsArithS5Core",
       "sourceSha256": "c6c05c08fde90a099411c489e1f1539a61943b1efe9133890abf3a96013a83d4",
-      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
       "sorryCount": 0
     },
     {
@@ -46,14 +62,22 @@
       "sourceSha256": "c5bd56cbfbe6a35bd400e65baef4ac106966d977f98a4a46b49710d3f1e58bb1",
       "sfCheckLogSha256": "abc304adcf5ce7aa42a97e261a6a0ef32c8d0ea6876a3dba49acd2746954bad8",
       "theorems": 40,
-      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
       "sorryCount": 0
     },
     {
       "crate": "forshor-kernel-toomcook-fast",
       "sfCheckModule": "SFCheck_7af78413",
       "sourceSha256": "dfb0fdf73698c233b6636c283c86703738190b3cdb7dc5504cae399b2473f38a",
-      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
       "sorryCount": 0
     }
   ],
@@ -81,22 +105,29 @@
     "compatibleWith": "ea4e888f79dda488",
     "version": "1.0.2",
     "releaseTag": "v1.0.2",
-    "commit": "161eecd818d4e882efd7e8ca965dcd8518e56b7d",
-    "edition": "412a576040f744fcc59c9d48dfda20606c76f5ec122f10195dbf27a87e3ba825",
-    "d1SourcesSha256": "PENDING-RELEASE",
+    "commit": "b75cf67fef75cf665538dbd5eb062d6ac8afa701",
+    "edition": "38cd635fed632ee2b06bbac18c4614a8ef08c1d5afa417dfa8ad37f0fe4badb6",
+    "d1SourcesSha256": "a5e0a761c04a84da0637f504474b28576019c75754d4bc7903710fd56393e4bc",
     "parity": {
-      "rule": "every request of every ForShor-Rust-priced row of the epoch, the starter templates and the leaf/primitive menu reprice byte-identically (edition string normalised): dQ = dToffoli+And = dRot = dT = 0",
-      "requests": 304,
-      "rustRows": 15,
+      "rule": "every request of every ForShor-Rust-priced row of the epoch (native rows: the intake's and the publisher's requests; legacy rows: archived head and native re-pricing at 4 deltas), the starter templates and the leaf/primitive menu, on every pinned target: byte-identical replies, edition string normalised (dQ = dToffoli+And = dRot = dT = 0)",
+      "report": "data/compatible-release-1.0.2-parity.json",
+      "requests": 2093,
+      "rustRows": 223,
       "differing": 0,
-      "reportSha256": "33a81bcf9f4309b858a376f871f333d2971d4cdd8d2f7c15c2be50db8d74e7e8"
+      "reportSha256": "db5c283e8d82a33455e3f4c03a00d36676d4aa77b3e05f47b6b0934944bd9000"
     },
     "targets": {
+      "x86_64-unknown-linux-gnu": {
+        "binaryPath": "forshor",
+        "binarySha256": "54b0a5d69311455b1e1077be7cf598a5597d7d9ee29cc7b559b65cc1a685471f",
+        "url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.2/forshor-rust-v1.0.2-x86_64-unknown-linux-gnu.tar.gz",
+        "tarballSha256": "c81bdec64e8d694fe22f3f3ce28297e8b62032d356ea55a05ef22077e3aca3bb"
+      },
       "aarch64-apple-darwin": {
         "binaryPath": "forshor",
-        "binarySha256": "09b7b793d2e1244f0837968339a5d31178b3e80ed5f406eaf002e0d48b2aa8f9",
+        "binarySha256": "ae9feb4b42071f9bbf382cc6f6ece45457643d9a921f1a946f9ad5e64110a972",
         "url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.2/forshor-rust-v1.0.2-aarch64-apple-darwin.tar.gz",
-        "tarballSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        "tarballSha256": "6692a7abb99e7dc588567a95c817641078b88d70eb30427ca42262e7431507af"
       }
     }
   }

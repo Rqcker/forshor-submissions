@@ -214,7 +214,12 @@ CANONICAL_RUST_PIN = REPO / "evaluation" / "rust_v2" / "forshor-rust.pin.json"
 
 def project_starter_pin(canonical_pin: dict) -> dict:
     """Deterministically project `evaluation/rust_v2/forshor-rust.pin.json` (`forshor-rust.pin/v1`)
-    into the starter-pack pin format (`forshor-rust.starter-pin/v1`)."""
+    into the starter-pack pin format (`forshor-rust.starter-pin/v1`). The pack ships the release CI runs: the pin's
+    compatible `verifier` release when it has one (`epoch_rust.verifier_view`), else the epoch-defining release."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rust_v2"))
+    import epoch_rust
+
+    canonical_pin = epoch_rust.verifier_view(canonical_pin)
     repo = str(canonical_pin["repo"]).rstrip("/")
     release = str(canonical_pin.get("releaseTag") or f"v{canonical_pin['version']}")
     base_url = f"{repo}/releases/download/{release}"
