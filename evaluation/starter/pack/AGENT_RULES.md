@@ -4,7 +4,7 @@
 
 - ForShor is a quantum circuit optimization challenge. The main task is to minimize Q × T for one run of the order-finding circuit in the multiplicative group of integers modulo N. Keep the circuit correct at the specified error budget.
 - Compare peak live logical qubits (Q), T-gate count (T) and Q × T on the chosen board. The PhaseProduct and PhaseTripleProduct boards each score one standalone circuit, not the full run.
-- This document lists the rules of the `forshor-submissions` harness: the native `Submission/policy.json` path powered by `zapatacomputing/ForShor-Rust` (Section M, RULE-257 to RULE-272, zero Lean heartbeats or tactics on the primary path) and the `--legacy-compat` `Policy.lean` rules for Epoch `ab1f8887b1b50e56` transition compatibility (Sections A to L, RULE-001 to RULE-256).
+- This document lists the rules of the `forshor-submissions` harness: the native `Submission/policy.json` path powered by `zapatacomputing/ForShor-Rust` (Section M, RULE-257 to RULE-275, zero Lean heartbeats or tactics on the primary path) and the `--legacy-compat` `Policy.lean` rules for Epoch `ab1f8887b1b50e56` transition compatibility (Sections A to L, RULE-001 to RULE-256).
 - Use it when you prepare a ForShor challenge submission for a human.
 - Each rule has a stable id, `RULE-nnn`.
 - Each section groups rules of one kind.
@@ -840,6 +840,9 @@ The primary submission path uses native strict JSON at `Submission/policy.json` 
 - **RULE-270** Native product requests accept `pp_modmul_score` on `pp`, `exact_widths: false` (scanned widths on standalone grow `pp`/`ptp`), and `uniform` leaves on `ptp`. Never combine `pp_modmul_score` with `PhaseTripleProduct` or `exact_widths: false` with `shave`. `ptp_squarer_a2z: true` is refused on every board as `ptp_squarer_a2z_refused` (an $A^2 Z$ squarer is not the board's circuit). Never declare `adaptive_b3` as a leaf (`submitted_phase_leaf` or a `compose` `leaf`): ForShor-Rust offers adaptive-b3 only as a primitive selector, and the leaf is refused on every board as `adaptive_b3_not_a_leaf`.
 - **RULE-271** Respect every fail-closed `ForShor-Rust` conflict refusal: never combine `sliced_add` with `scratch_negation` (`sliced_options`), `shave` with `sliced_add` or `scratch_negation` (`shave_options`), HRS comparator with `quotient_stream` or `split_step_compare` (`comparator_multiplier_conflict`), `quotient_stream` with a `scratch` QFT or driver (`quotient_has_no_scratch`), `hwp(measured_uncompute: true)` on controlled steps (`measure_under_control`), or `load_free_leaf_p(mixed_rounding: true)` with `fresh_rng: false` (`seed_not_fresh`).
 - **RULE-272** Enforce causal readout rules on `full` and `compose`: semiclassical readout requires `power_order: "descending"` (refuses `"ascending"` as `noncausal_feedback_order`) and forbids `parity_iqft` and `iqft` (`measured_has_no_iqft`). Every `mlowgate` ("forshor.mlowgate/v1") `ffPhase` node must reference only prior `measureReset` slots (`mlowgate_noncausal_ffphase`).
+- **RULE-273** Price an order-finding design at the board's one instance. Omit `sizes`, or set it to exactly `[{"n": 2048, "work": 2347, "rounds": 4095}]`; any other value is refused as `sizes_not_board`.
+- **RULE-274** Keep an order-finding design's error ledger strictly below $\delta / 2$: `pool_ppb` plus every fixed reservation (Fourier, catalytic and leaf `max_error`, and ForShor-Rust's charges for driver cuts, preparations and an IQFT) is strictly below `5000000` ppb at $\delta = 0.01$. Omit `pool_ppb` to get $\delta / 2$ less the reservations less 1 ppb. A design over the budget is refused as `error_budget_exceeded`.
+- **RULE-275** Put a recursion `tree`, `forest` or `trees` on PhaseProduct policies only. A PhaseTripleProduct policy is priced from its bands; a tree on it is refused as `ptp_tree_refused`.
 
 **Table 17. ForShor-Rust native limits and refusal codes**
 
@@ -862,6 +865,9 @@ The primary submission path uses native strict JSON at `Submission/policy.json` 
 | `quotient_has_no_scratch` | `scratch` QFT or driver selected under `quotient_stream` | Remove the `scratch` Fourier selector |
 | `ptp_squarer_a2z_refused` | `ptp_squarer_a2z: true` on any board or module (an $A^2 Z$ squarer, not the board's circuit) | Remove `ptp_squarer_a2z` |
 | `adaptive_b3_not_a_leaf` | `{"form": "adaptive_b3"}` as `submitted_phase_leaf` or a `compose` `leaf` (adaptive-b3 is a primitive selector, not a leaf) | Remove the leaf; choose `rotations`, `uniform`, `signed_product`, `cma`, `hwp` or `load_free_leaf_p` where the board offers it |
+| `sizes_not_board` | `sizes` other than the board's `[{"n": 2048, "work": 2347, "rounds": 4095}]` | Remove `sizes` |
+| `error_budget_exceeded` | `pool_ppb` plus the fixed error reservations is not strictly below $\delta / 2$ (`5000000` ppb at $\delta = 0.01$) | Lower the `max_error` values or `pool_ppb`, or omit `pool_ppb` |
+| `ptp_tree_refused` | A `tree`, `forest` or `trees` on a PhaseTripleProduct policy | Remove the tree; give the bands |
 | `not_priced` | The verifier's result for a board and $\delta$ has no complete bill (`Q`, `T` and the Qualtran cross-check) | Choose options that `starter.py price` prices on every board the submission reaches |
 
 ## Before you submit

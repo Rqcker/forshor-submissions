@@ -2541,7 +2541,10 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
         cli_st = starter.build_cli_payload({**v_st, "delta": "3e-4"})
         assert cli_in["board"] == "compose" and cli_in["contract_version"] == 1, label
         assert cli_st["board"] == "compose" and cli_st["contract_version"] == 1, label
-        assert cli_in["pool_ppb"] == 150_000 and cli_st["pool_ppb"] == 150_000, label
+        # The rotation pool is delta / 2 less the design's fixed reservations less 1 ppb (the error budget, strictly
+        # below delta / 2), the same in both.
+        reserved = math.ceil(intake_rust._fixed_reserved_fraction(v_in) * 1_000_000_000)
+        assert cli_in["pool_ppb"] == cli_st["pool_ppb"] == 150_000 - reserved - 1, label
         if label in ("step1_ctrl_kick", "step5_ctrl_kick"):
             assert "modulus" in cli_in["transforms"] and "base" in cli_in["transforms"]
         if label == "parity_iqft":
@@ -2610,6 +2613,8 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
                     "Q": 7844,
                     "charges": {"base_T": "1000000", "rotations": "50000"},
                     "price": {"T_model": 1_883_171_041_933.95, "kind": "model_only", "aggregation": "deterministic_model"},
+                    # ForShor-Rust's combined ceiling: the pool plus the template's 4e-7 Fourier reservation.
+                    "error": {"combined_ceiling_ppb": payload["pool_ppb"] + 400},
                 }]
             }],
             "circuit_ir": cir,
@@ -2645,7 +2650,8 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
     assert c_res["policy"]["board"] == "compose"
     assert c_res["policy"]["mode"] == "Compose"
     assert c_res["policy"]["qualtranAgree"] is True
-    assert seen_pools == [5_000_000, 150_000, 50_000, 500]
+    # delta / 2 less the template's 400 ppb of reservations less 1 ppb, at every delta (the error budget).
+    assert seen_pools == [4_999_599, 149_599, 49_599, 99]
     v_doc = json.loads(v_out.read_text(encoding="utf-8"))
     # `compose` is the wire format sent to the binary; the result is billed (and published) on the Order Finding board.
     assert v_doc["boards"] == ["full"]

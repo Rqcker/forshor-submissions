@@ -766,6 +766,11 @@ def _validate_request_object(
     if pp_modmul_score:
         norm_req["pp_modmul_score"] = True
 
+    if mode == "PhaseTripleProduct" and any(k in req for k in ("tree", "forest", "trees")):
+        raise StrictSubmissionError(
+            f"ptp_tree_refused: {where}: a PhaseTripleProduct policy is priced from its bands; ForShor-Rust takes a recursion "
+            "tree (tree, forest or trees) on PhaseProduct policies only; remove the tree and give the bands"
+        )
     if "tree" in req:
         t_val = req["tree"]
         if isinstance(t_val, list) and t_val and isinstance(t_val[0], list):
@@ -1353,6 +1358,14 @@ def _validate_sizes(sizes: Any, where: str) -> List[Dict[str, Any]]:
                 if not (1 <= r <= (1 << 20)):
                     raise StrictSubmissionError(f"{where}[{idx}].rounds out of range 1..2^20")
         out.append(dict(s_obj))
+    # The board is one instance (owner ruling 2026-12-24): a design is priced at exactly the board's sizes.
+    if not export_site_v2.sizes_are_board(out):
+        raise StrictSubmissionError(
+            f"{export_site_v2.SIZES_NOT_BOARD}: the Order Finding board scores one instance, "
+            f"{json.dumps(list(export_site_v2.BOARD_SIZES), separators=(', ', ': '))} (n = 2048, a 2,347-qubit work "
+            f"register, 4,095 rounds); this design sets {where} to {json.dumps(out, separators=(', ', ': '))}: "
+            f"remove {where} or set it to exactly the board's value"
+        )
     return out
 
 
@@ -2152,7 +2165,6 @@ def build_compose_cli_request(canonical_sub: Dict[str, Any], delta: str) -> Dict
     Accepts either a direct `board: "compose"` submission or an extended `board: "full"`
     submission using compose-unlocked axes.
     """
-    pool_ppb = _delta_to_pool_ppb(delta)
 
     if canonical_sub["board"] == "compose":
         cli: Dict[str, Any] = {
@@ -2163,9 +2175,9 @@ def build_compose_cli_request(canonical_sub: Dict[str, Any], delta: str) -> Dict
         if "parity_iqft" in canonical_sub and "iqft" not in cli:
             cli["iqft"] = canonical_sub["parity_iqft"]
         if delta != canonical_sub.get("delta", "1e-2") or "pool_ppb" not in cli:
-            cli["pool_ppb"] = pool_ppb
+            cli["pool_ppb"] = _compose_pool_ppb(canonical_sub, delta)
         if "sizes" not in cli:
-            cli["sizes"] = [{"n": 2048, "work": 2347, "rounds": 4095}]
+            cli["sizes"] = export_site_v2.board_sizes()
         return cli
 
     # Auto-route board: "full" -> board: "compose"
@@ -2174,7 +2186,7 @@ def build_compose_cli_request(canonical_sub: Dict[str, Any], delta: str) -> Dict
     sub = _normalize_submitted_selectors(raw_sub, req["mode"])
     readout = sub.get("submitted_readout", "coherent")
     power_order = canonical_sub.get("power_order") or ("descending" if readout == "semiclassical" else "ascending")
-    sizes = list(canonical_sub.get("sizes") or [{"n": 2048, "work": 2347, "rounds": 4095}])
+    sizes = list(canonical_sub.get("sizes") or export_site_v2.board_sizes())
     primary_n = int(sizes[0].get("n", 2048)) if sizes and isinstance(sizes[0], dict) and "n" in sizes[0] else 2048
 
     cli = {
@@ -2184,7 +2196,7 @@ def build_compose_cli_request(canonical_sub: Dict[str, Any], delta: str) -> Dict
         "use": {"default": "m"},
         "readout": readout,
         "power_order": power_order,
-        "pool_ppb": canonical_sub["pool_ppb"] if ("pool_ppb" in canonical_sub and delta == canonical_sub.get("delta", "1e-2")) else pool_ppb,
+        "pool_ppb": _compose_pool_ppb(canonical_sub, delta),
         "sizes": sizes,
     }
     if "shares_ppb" in canonical_sub:
@@ -2338,6 +2350,37 @@ def _fixed_reserved_fraction(canonical_sub: Dict[str, Any]) -> Fraction:
     return total
 
 
+def _is_compose_route(canonical_sub: Dict[str, Any], board: str) -> bool:
+    return canonical_sub["board"] == "compose" or (board == "full" and needs_compose_route(canonical_sub))
+
+
+def _compose_pool_ppb(canonical_sub: Dict[str, Any], delta: str) -> int:
+    """The rotation pool at `delta`: the declared `pool_ppb` at the declared delta, otherwise delta / 2 less the fixed
+    reservations rounded up to whole ppb, less 1 ppb (every allowance draws from the one synthesis pool delta / 2, and the
+    whole ledger stays strictly below it)."""
+    if "pool_ppb" in canonical_sub and delta == canonical_sub.get("delta", "1e-2"):
+        return int(canonical_sub["pool_ppb"])
+    return _delta_to_pool_ppb(delta) - math.ceil(_fixed_reserved_fraction(canonical_sub) * _BILLION) - 1
+
+
+def _compose_budget_refusal(delta: str, *, pool_ppb: Optional[int] = None, reserved_ppb: Optional[int] = None,
+                            ceiling_ppb: Any = None) -> StrictSubmissionError:
+    cap = _delta_to_pool_ppb(delta)
+    if ceiling_ppb is not None or reserved_ppb is None:
+        ledger = f"ForShor-Rust's combined error ceiling for this design is {ceiling_ppb} ppb"
+    elif pool_ppb is None or pool_ppb < 1:
+        ledger = f"this design's fixed error reservations alone total {reserved_ppb} ppb, leaving no rotation pool"
+    else:
+        ledger = (f"this design's error ledger totals {pool_ppb + reserved_ppb} ppb (rotation pool_ppb {pool_ppb} + fixed "
+                  f"reservations {reserved_ppb})")
+    return StrictSubmissionError(
+        f"{export_site_v2.ERROR_BUDGET_CODE}: {ledger}; the rotation pool and every reservation (Fourier, catalytic and "
+        f"leaf max_error, preparation and IQFT ceilings) must sum strictly below the budget at delta = {delta}, delta / 2 = "
+        f"{cap} ppb; lower those max_error values or pool_ppb (an omitted pool_ppb is delta / 2 less the reservations "
+        "less 1 ppb)"
+    )
+
+
 def _is_standalone_only_pp_request(req: Dict[str, Any]) -> bool:
     """True when a `board: "pp"` request uses standalone-only product options unavailable on `full`."""
     if req.get("scratch_negation") is True:
@@ -2380,11 +2423,22 @@ def _deltas_for_intake_board(canonical_sub: Dict[str, Any], board: str) -> Tuple
     or explicit `shares_ppb` sums exceed `delta / 2`.
     """
     fixed = _fixed_reserved_fraction(canonical_sub)
+    fixed_ppb = math.ceil(fixed * _BILLION)
+    compose = _is_compose_route(canonical_sub, board)
+    declared = canonical_sub.get("delta", "1e-2")
     shares = canonical_sub.get("shares_ppb")
     shares_sum = sum(shares.values()) if isinstance(shares, dict) else 0
     out: List[str] = []
     for d in DELTA_PRESETS:
         half_d = _delta_to_fraction(d) / 2
+        if compose:
+            # Error budget (owner ruling 2026-12-24): rotation pool + fixed reservations < delta / 2 (SUBMISSION_FORMAT).
+            pool = _compose_pool_ppb(canonical_sub, d)
+            if fixed >= half_d or pool < 1 or pool + fixed_ppb >= _delta_to_pool_ppb(d):
+                if d == declared:
+                    raise _compose_budget_refusal(d, pool_ppb=pool if "pool_ppb" in canonical_sub else None,
+                                                  reserved_ppb=fixed_ppb)
+                continue
         if fixed > 0 and fixed >= half_d:
             continue
         if shares_sum > 0 and shares_sum > _delta_to_pool_ppb(d):
@@ -2660,6 +2714,23 @@ def verify_only(
                     continue
                 raise
             _refuse_a2z_result(res)
+            if _is_compose_route(canonical_sub, b):
+                # ForShor-Rust's combined ceiling (pool + reservations + driver omission + preparation + IQFT) must stay
+                # strictly below delta / 2. A pool the participant did not declare gives up what the binary charges beyond the declared
+                # max_error values (one re-run); a fanned-out delta that still does not fit is not priced, the declared
+                # delta is refused.
+                ceiling = export_site_v2.compose_error_ceiling_ppb(res)
+                cap = _delta_to_pool_ppb(delta)
+                derived = not ("pool_ppb" in canonical_sub and delta == canonical_sub.get("delta", "1e-2"))
+                if derived and ceiling is not None and ceiling >= cap and cli_req["pool_ppb"] - (ceiling - cap + 1) >= 1:
+                    cli_req = dict(cli_req, pool_ppb=cli_req["pool_ppb"] - (ceiling - cap + 1))
+                    env, res = call_cli(binary, cli_req, catalog_path)
+                    _refuse_a2z_result(res)
+                    ceiling = export_site_v2.compose_error_ceiling_ppb(res)
+                if ceiling is None or ceiling >= cap:
+                    if delta != canonical_sub.get("delta", "1e-2"):
+                        continue
+                    raise _compose_budget_refusal(delta, ceiling_ppb=ceiling)
             if first_env is None:
                 first_env = env
             if circuit_ir_doc is None and isinstance(res.get("circuit_ir"), dict):

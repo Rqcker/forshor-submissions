@@ -1994,10 +1994,58 @@ def needs_compose_route(payload: Dict[str, Any]) -> bool:
     return False
 
 
+#: The Order Finding board's one instance (n = 2048, 2,347-qubit work register, 4,095 rounds): the only accepted `sizes`.
+BOARD_SIZES = [{"n": 2048, "work": 2347, "rounds": 4095}]
+
+
+def _compose_reserved_ppb(payload: Dict[str, Any]) -> int:
+    """The design's fixed error reservations (every `max_error` it declares), rounded up to whole ppb."""
+    total = Fraction(0)
+
+    def add(entry: Any) -> None:
+        nonlocal total
+        if isinstance(entry, dict) and isinstance(entry.get("max_error"), str) and MAX_ERROR_RE.fullmatch(entry["max_error"]):
+            total += _delta_to_fraction(entry["max_error"])
+
+    for c in ((payload.get("transforms") or {}).get("catalytic") or {}).values():
+        add(c)
+    if payload["board"] == "compose":
+        for group in ("modules", "fourier"):
+            for entry in (payload.get(group) or {}).values():
+                add(entry)
+        add(payload.get("leaf"))
+    else:
+        sub = payload.get("submitted") or {}
+        add(sub.get("submitted_phase_leaf"))
+        design = (sub.get("submitted_full_run") or {}).get("design") or {}
+        for group in ("qft", "phase_product"):
+            for entry in (design.get(group) or {}).values():
+                add(entry)
+    return math.ceil(total * _BILLION)
+
+
+def _compose_pool_ppb(payload: Dict[str, Any], delta_s: str) -> int:
+    """The board's sizes and error budget (the hosted intake's rules): `sizes` is the board's or omitted, and the rotation
+    pool plus every fixed reservation is strictly below delta / 2; an omitted `pool_ppb` is delta / 2 less the
+    reservations less 1 ppb."""
+    if "sizes" in payload and payload["sizes"] != BOARD_SIZES:
+        raise StarterError(f"sizes_not_board: the Order Finding board scores one instance, {json.dumps(BOARD_SIZES)}; "
+                           "remove sizes or set it to exactly that value")
+    cap = _delta_to_pool_ppb(delta_s)
+    reserved = _compose_reserved_ppb(payload)
+    pool = payload["pool_ppb"] if "pool_ppb" in payload else cap - reserved - 1
+    if pool < 1 or pool + reserved >= cap:
+        raise StarterError(f"error_budget_exceeded: rotation pool {max(pool, 0)} ppb + fixed reservations {reserved} ppb is not "
+                           f"strictly below the budget delta / 2 = {cap} ppb at delta = {delta_s}; lower the max_error values or pool_ppb")
+    return pool
+
+
 def build_cli_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Translate a validated native `Submission/policy.json` into the exact `forshor` CLI wire JSON."""
     board = payload["board"]
     delta_s = payload.get("delta", DEFAULT_DELTA_STR)
+    if board == "compose" or (board == "full" and needs_compose_route(payload)):
+        pool_ppb = _compose_pool_ppb(payload, delta_s)
     if board == "compose":
         cli = {
             k: v for k, v in payload.items()
@@ -2005,10 +2053,9 @@ def build_cli_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
         if "parity_iqft" in payload and "iqft" not in cli:
             cli["iqft"] = payload["parity_iqft"]
-        if "pool_ppb" not in cli and "delta" in payload:
-            cli["pool_ppb"] = _delta_to_pool_ppb(delta_s)
+        cli["pool_ppb"] = pool_ppb
         if "sizes" not in cli:
-            cli["sizes"] = [{"n": 2048, "work": 2347, "rounds": 4095}]
+            cli["sizes"] = [dict(x) for x in BOARD_SIZES]
         return cli
 
     if board == "full" and needs_compose_route(payload):
@@ -2016,7 +2063,7 @@ def build_cli_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         sub = _normalize_submitted_for_cli(payload.get("submitted") or {}, req["mode"])
         ro = sub.get("submitted_readout", "coherent")
         po = payload.get("power_order") or ("descending" if ro == "semiclassical" else "ascending")
-        sizes = list(payload.get("sizes") or [{"n": 2048, "work": 2347, "rounds": 4095}])
+        sizes = list(payload.get("sizes") or [dict(x) for x in BOARD_SIZES])
         prim_n = int(sizes[0].get("n", 2048)) if sizes and isinstance(sizes[0], dict) and "n" in sizes[0] else 2048
         mod_req: Dict[str, Any] = {
             "mode": req["mode"],
@@ -2036,7 +2083,7 @@ def build_cli_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             "use": {"default": "m"},
             "readout": ro,
             "power_order": po,
-            "pool_ppb": payload.get("pool_ppb", _delta_to_pool_ppb(delta_s)),
+            "pool_ppb": pool_ppb,
             "sizes": sizes,
         }
         for fk in ("shares_ppb", "limit_ppb", "mlowgate", "provider", "disabled_providers", "preparations"):
@@ -2132,9 +2179,27 @@ def invoke_forshor_eval(binary: Path, payload: Dict[str, Any]) -> Dict[str, Any]
     if not lines:
         raise StarterError("ForShor-Rust produced no output")
     try:
-        return json.loads(lines[-1])
+        reply = json.loads(lines[-1])
     except json.JSONDecodeError as e:
         raise StarterError(f"ForShor-Rust returned invalid JSON: {e}") from None
+    _check_error_ceiling(payload, cli_payload, reply)
+    return reply
+
+
+def _check_error_ceiling(payload: Dict[str, Any], cli_payload: Dict[str, Any], reply: Any) -> None:
+    """ForShor-Rust's combined error ceiling of a compose run must be strictly below delta / 2 (the hosted intake's rule)."""
+    try:
+        ceiling = reply["evaluations"][0]["instances"][0]["error"]["combined_ceiling_ppb"]
+    except (KeyError, IndexError, TypeError):
+        return
+    cap = _delta_to_pool_ppb(payload.get("delta", DEFAULT_DELTA_STR))
+    if type(ceiling) is not int or ceiling < cap:
+        return
+    if "pool_ppb" in payload:
+        raise StarterError(f"error_budget_exceeded: ForShor-Rust's combined error ceiling is {ceiling} ppb, not strictly below delta / 2 = "
+                           f"{cap} ppb; lower the max_error values, the driver cuts or pool_ppb")
+    print(f"note: ForShor-Rust charges {ceiling - cap + 1} ppb beyond the declared max_error values; hosted intake prices this "
+          f"design with pool_ppb {cli_payload['pool_ppb'] - (ceiling - cap + 1)} (set it to see the same price here)", file=sys.stderr)
 
 
 def invoke_forshor_seal(binary: Path, payload_bytes: bytes) -> bytes:
