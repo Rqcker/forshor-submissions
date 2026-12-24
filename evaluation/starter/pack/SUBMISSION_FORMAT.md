@@ -67,14 +67,26 @@ Both `python3 starter.py emit` and `ForShor-Rust` enforce these rules before any
 
 ### Canonical Native Examples
 
-All six canonical starter templates ship under `templates/` and pass `starter.py emit`, `starter.py price`, and `starter.py verify`:
+All seven canonical starter templates ship under `templates/` and pass `starter.py emit`, `starter.py price`, and `starter.py verify`:
 
 1. **PhaseProduct (`templates/pp_submission.json`):** `board: "pp"`, KMY (2024) `k = 3` table at threshold `81`, `exact_widths: true`, `overflow: "grow"`, `submitted: {}`.
 2. **PhaseTripleProduct (`templates/ptp_submission.json`):** `board: "ptp"`, KMY (2024) `k = 4` table at threshold `520`, `exact_widths: true`, `overflow: "grow"`, `submitted: {}`.
 3. **Full Order-Finding Design (`templates/full_design_submission.json`):** `board: "full"`, `submitted_readout: "semiclassical"`, approximate `data` QFT at `max_error: "25e-5"` (uses `"experiment": true` locally; replace with `"phaseProductEntry"` before submitting).
 4. **Recursion Tree (`templates/tree_submission.json`):** `board: "pp"`, shipped Toom-3 + Karatsuba bands with preorder `tree: [2, 0, 5, 1, 2, 1, 3, 1, 0, 1, 1, 0, 2, 0, 5, 1, 1, 1, 1, 1]`.
 5. **Ancilla-Free PhaseProduct (`templates/ancilla_free_submission.json`):** `board: "pp"`, KMY (2024) `k = 3`, `overflow: "shave"`, exact live peak $Q = 4{,}096$.
-6. **Composable Extended Order Finding (`templates/compose_extended_submission.json`):** `board: "compose"`, `contract_version: 1`, KMY `k = 3` module with `scratch_negation: true`, `multiplier: "quotient_stream"`, semiclassical readout (`power_order: "descending"`), approximate `data` + catalytic `work` QFTs (`max_error: "2e-7"`, fitting all 4 $\delta$ presets), and coherent `hwp` leaf (`r_cap: 8`, `measured_uncompute: false`). Names the published PhaseProduct entry it builds on (`"phaseProductEntry": "8b148c44cfb775e85a647be93f7337ebad78d9cc"`, replace it with the entry your design builds on) and is hosted-ready without `"experiment": true`; scored and published on the Order Finding (`full`) board.
+6. **Composable Extended Order Finding (`templates/compose_extended_submission.json`):** `board: "compose"`, `contract_version: 1`, KMY `k = 3` module with `scratch_negation: true`, `multiplier: "quotient_stream"`, semiclassical readout (`power_order: "descending"`), approximate `data` + catalytic `work` QFTs (`max_error: "2e-7"`, fitting all 4 $\delta$ presets), and coherent `hwp` leaf (`r_cap: 8`, `measured_uncompute: false`). A feature showcase for local `starter.py` runs: the entry it names (`"phaseProductEntry": "8b148c44cfb775e85a647be93f7337ebad78d9cc"`) has another policy and leaf, so it is not publishable as it is (refused before anything is archived). To publish a design, start from template 7, or name an entry whose policy and leaf your module repeats (see below).
+7. **Order-Finding Design on a Published Entry (`templates/compose_on_entry_submission.json`):** `board: "compose"`, the same semiclassical `quotient_stream` design and QFTs as template 6 with no leaf, on the policy of the published PhaseProduct entry it names (`"phaseProductEntry": "902ecd43ff76a15b03a91e4221bdb7dc244c3f08"`: its two KMY bands, `k = 3` at threshold `40` and `k = 2` at threshold `18`). Publishable as it is, once per participant; scored and published on the Order Finding (`full`) board.
+
+#### What `phaseProductEntry` must name
+
+A `compose` design takes a published PhaseProduct-board entry as its input and adds an order-finding design to it, so the publisher checks the entry against the design before anything is archived, and refuses with the code in brackets:
+
+- the entry is published (`R:pp-input-unknown`), not retired (`R:pp-input-retired`), on the PhaseProduct board (`R:pp-input-board`), and has its plain full-board row at `delta` `1e-2`;
+- its policy is the design's module policy: the same bands, points and operations (`R:pp-input-policy`);
+- it was priced with the same adder (`sliced_add`), the same leaf (no `leaf` when the entry has none) and the same primitive (`R:pp-input-kind`);
+- the design is new for that entry (`R:pp-input-repeat`), and a participant publishes one design of each readout per policy.
+
+Copy the entry's bands from its published panel (`policyJson`) or its archived `Submission/policy.json` into the design's module.
 
 ### The `submitted` Design Overlay Object
 

@@ -37,7 +37,7 @@ CAUTION: The `slicedAdd` line changes the price (RULE-083).
 | checkout | Your clone of `zapatacomputing/forshor-submissions`. |
 | submission | One pull request that adds `Submission/policy.json` and, if wanted, `Submission/summary.tex` (or `Policy.lean` and `summary.tex` under `--legacy-compat`). |
 | policy | The circuit specification in `Submission/policy.json` (or `def policy` in `Policy.lean` under `--legacy-compat`). It lists the bands, the thresholds, and the tables. |
-| tables file | A legacy JSON file with the tables of a band policy (`starter.py --legacy-compat` or `starter.py emit --from-table`). Native submissions use `templates/pp_submission.json`, `templates/ptp_submission.json`, `templates/full_design_submission.json`, `templates/tree_submission.json`, `templates/ancilla_free_submission.json`, and `templates/compose_extended_submission.json`. |
+| tables file | A legacy JSON file with the tables of a band policy (`starter.py --legacy-compat` or `starter.py emit --from-table`). Native submissions use `templates/pp_submission.json`, `templates/ptp_submission.json`, `templates/full_design_submission.json`, `templates/tree_submission.json`, `templates/ancilla_free_submission.json`, `templates/compose_extended_submission.json`, and `templates/compose_on_entry_submission.json`. |
 | band | One table and the threshold from which it applies. |
 | threshold | The width from which a band applies. |
 | `k` | The arity of a band table. It is a whole number from 2 to 8. |

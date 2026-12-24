@@ -21,6 +21,7 @@ NATIVE_TEMPLATES = (
     "templates/tree_submission.json",
     "templates/ancilla_free_submission.json",
     "templates/compose_extended_submission.json",
+    "templates/compose_on_entry_submission.json",
 )
 
 PRIVATE_NOTE = re.compile(r"\b20\d\d-\d\d-\d\d\b|\bOption [A-Z]\b|by decision|Resource_Lab|\b[A-Z]-\d\d\b|\bused to\b|\bno longer\b|\bcurrently\b|\bpreviously\b|\bformerly\b"

@@ -28,6 +28,7 @@ NATIVE_TEMPLATES = (
     "tree_submission.json",
     "ancilla_free_submission.json",
     "compose_extended_submission.json",
+    "compose_on_entry_submission.json",
 )
 
 
