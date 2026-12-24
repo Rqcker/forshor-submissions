@@ -300,11 +300,11 @@ COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "leaf
 COMPOSE_ANCILLA_FREE_REFUSAL = (
     "compose_ancilla_free_not_offered: an ancilla-free design (overflow \"shave\") priced through the composed wire format "
     "(board \"compose\", or a board \"full\" design with compose-only options) runs every module at overflow \"shave\" with the "
-    "reference multiplier, no leaf or a rotation-method leaf, and catalysis or selective kicks only on the Fourier drivers and "
-    "the uncontrolled steps step2 and step4; it may not use a per-node overflow list, another leaf or module leaf options "
-    "(leaf_method, max_error, max_leaf_bits, rest), a primitive, a per-step tree or other module product options, an alternate "
-    "multiplier, kicks or catalysis on step1 or step5, the HRS comparator, mlowgate, iqft, provider, disabled_providers or "
-    "preparations; drop the option, or set overflow to \"grow\""
+    "reference or quotient_stream multiplier, no leaf or a rotation-method leaf, and catalysis or selective kicks only on the "
+    "Fourier drivers and the uncontrolled steps step2 and step4; it may not use a per-node overflow list, another leaf or module "
+    "leaf options (leaf_method, max_error, max_leaf_bits, rest), a primitive, a per-step tree or other module product options, "
+    "another multiplier or a quotient-* multiplier profile, kicks or catalysis on step1 or step5, the HRS comparator, mlowgate, "
+    "iqft, provider, disabled_providers or preparations; drop the option, or set overflow to \"grow\""
 )
 # The composed wire keys an ancilla-free design may carry (`compose_ancilla_free_refused`); its module keys and transforms.
 _AF_COMPOSE_KEYS = frozenset({
@@ -315,6 +315,9 @@ _AF_COMPOSE_KEYS = frozenset({
 _AF_MODULE_KEYS = frozenset({"mode", "bands", "exact_widths", "overflow", "scratch_negation", "sliced_add"})
 _AF_TRANSFORM_KEYS = frozenset({"modulus", "selective_kick", "catalytic"})
 _AF_UNCONTROLLED_STEPS = frozenset({"step2", "step4"})
+# The multipliers an ancilla-free composed design may name, by topology alone (no profile): the reference multiplier and
+# quotient_stream, whose Steps 3/4 the W1 census prices on the same ancilla-free product sites (RULE-282).
+_AF_MULTIPLIERS = frozenset({"reference", "quotient_stream", "quotientStream"})
 TAP_MERGE_REFUSAL = (
     'tap_merge_not_offered: merged controlled taps (tap_merge or u4_merge set to true) are not offered on any board; the '
     'published ancilla-free construction has one controlled tap per site (tapMerging false); remove tap_merge and u4_merge '
@@ -1389,8 +1392,8 @@ def compose_ancilla_free_refused(cli: Dict[str, Any]) -> bool:
     if set(cli) - _AF_COMPOSE_KEYS:
         return True
     mult = cli.get("multiplier")
-    if mult is not None and mult != "reference" and not (isinstance(mult, dict) and mult.get("topology") == "reference"
-                                                         and set(mult) == {"topology"}):
+    if mult is not None and not (isinstance(mult, str) and mult in _AF_MULTIPLIERS) and not (
+            isinstance(mult, dict) and set(mult) == {"topology"} and mult.get("topology") in _AF_MULTIPLIERS):
         return True
     leaf = cli.get("leaf")
     if leaf is not None and not (isinstance(leaf, dict) and leaf.get("form") == "rotations"):

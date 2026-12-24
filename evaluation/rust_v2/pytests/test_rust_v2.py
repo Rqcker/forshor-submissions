@@ -4100,12 +4100,24 @@ def test_upfront_refusals_batch2_name_their_rule_before_any_work():
     accepted({**af_compose, "transforms": {"modulus": "7", "selective_kick": {"step2": {"max_gradient_bits": 16}},
                                             "catalytic": {"step4": {"max_error": "1e-4"}}}})
     accepted({**af_compose, "multiplier": "reference"})
+    # The quotient_stream multiplier, by its topology alone, is offered beside shave (owner ruling: RULE-282(e) lifted for
+    # quotient_stream; its W1 Steps 3/4 are census sites of the same ancilla-free run). Its quotient-* profiles stay refused, and
+    # split_step_compare stays refused everywhere by name (RULE-283).
+    for qs in ("quotient_stream", "quotientStream", {"topology": "quotient_stream"}, {"topology": "quotientStream"}):
+        accepted({**af_compose, "multiplier": qs})
+    for prof in ("quotient-exact", "quotient-catalytic", {"topology": "quotient_stream", "profile": "quotient-exact"},
+                 {"profile": "quotient-step2-fallback"}):
+        refused({**af_compose, "multiplier": prof}, intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
+    for ssc in ("split_step_compare", "splitCompare", {"topology": "split_step_compare"}, "split-step4-kicks"):
+        refused({**af_compose, "multiplier": ssc}, intake_rust.SPLIT_STEP_COMPARE_REFUSAL)
     for bad in ({**af_compose, "modules": {mid: {**shave_mod, "overflow": ["grow", "shave"]}}},
                 {**af_compose, "modules": {mid: {**shave_mod, "leaf_method": "signed"}}},
                 {**af_compose, "modules": {mid: {**shave_mod, "tree": [0]}}},
                 {**af_compose, "leaf": {"schema": "forshor.phase-leaf/v1", "form": "signed_product"}},
                 {**af_compose, "primitive": {"schema": "forshor.primitive-selection/v1", "backend": "catalytic-b2", "scope": "full"}},
-                {**af_compose, "multiplier": "quotient_stream"},
+                {**af_compose, "multiplier": "quotient_stream", "leaf": {"schema": "forshor.phase-leaf/v1", "form": "signed_product"}},
+                {**af_compose, "multiplier": "quotient_stream", "transforms": {"modulus": "7", "base": "3",
+                                                                               "selective_kick": {"step1": {"max_gradient_bits": 16}}}},
                 {**af_compose, "transforms": {"modulus": "7", "base": "3", "selective_kick": {"step1": {"max_gradient_bits": 16}}}},
                 {**af_compose, "transforms": {"modulus": "7", "base": "3", "catalytic": {"step5": {"max_error": "1e-4"}}}}):
         refused(bad, intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
@@ -4125,6 +4137,12 @@ def test_upfront_refusals_batch2_name_their_rule_before_any_work():
                   {"step5": {"backend": "catalytic", "max_error": "2e-7"}}):
         refused(run_design(steps), intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
     accepted({**run_design({"step1": {"backend": "selective_kick", "max_gradient_bits": 16}}), "request": pp["request"]})
+    # A board "full" ancilla-free design naming the quotient_stream multiplier routes to the composed wire format and is offered.
+    accepted({**af_full, "multiplier": "quotient_stream"})
+    refused({**af_full, "multiplier": "quotient-exact"}, intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
+    refused({**af_full, "multiplier": "split_step_compare"}, intake_rust.SPLIT_STEP_COMPARE_REFUSAL)
+    refused({**run_design({"step5": {"backend": "selective_kick", "max_gradient_bits": 16}}), "multiplier": "quotient_stream"},
+            intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
 
     # 3. operand widths are the board's
     for doc, n_ops in ((pp, 2), (ptp, 3)):
@@ -4210,6 +4228,18 @@ def test_live_ancilla_free_compose_names_its_point_digest():
         assert "shave" not in p["panel"] and census["canonicalDigest"] == want and census["borrow"] == "internal"
         assert sum(s_["baseT"] for s_ in census["sites"]) == price["baseT"]
         assert sum(s_["rotations"] for s_ in census["sites"]) == price["rotations"]
+        assert all(s_["kernel"] == "internal_borrow" for s_ in census["sites"] if s_["xw"] is not None and s_["zw"])
+
+    # The same ancilla-free design on the quotient_stream multiplier prints its census: the W1 Steps 3/4 (`own`) and the
+    # eliminated scratch register are census sites, every product site stays on the ancilla-free kernel.
+    comp_qs = {**comp_shave, "multiplier": "quotient_stream"}
+    pub_qs, _ = export_site_v2.export_publish_request(comp_qs, live_bin, mode_profile="rust_v21")
+    for p in pub_qs["priced"]:
+        census = p["panel"]["composeSpec"]["ancillaFree"]
+        price = p["panel"]["composeSpec"]["price"]
+        assert p["panel"]["composeSpec"].get("multiplier") == "quotient_stream" and census["canonicalDigest"] == want
+        assert sum(s_["baseT"] for s_ in census["sites"]) == price["baseT"]
+        assert {s_["role"] for s_ in census["sites"]} >= {"own"} and "step4" not in {s_["role"] for s_ in census["sites"]}
         assert all(s_["kernel"] == "internal_borrow" for s_ in census["sites"] if s_["xw"] is not None and s_["zw"])
 
 
