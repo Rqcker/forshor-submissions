@@ -8232,8 +8232,9 @@ def export_publish_request(
             else deltas_for_board(b, is_shave=is_shave, is_hybrid=is_hybrid, has_leaf=has_leaf)
         )
         if is_v21 and has_leaf and (submitted.get("submitted_phase_leaf") or {}).get("form") in PP_ONLY_LEAF_FORMS:
-            # The overlay leaf reserves its own rounding error from the pool (ForShor-Rust prices it); a tighter delta
-            # whose pool it exhausts is not published, exactly as the verification skipped it (1e-2 never is).
+            # The overlay leaf reserves its own rounding error from the pool (ForShor-Rust prices it). A board prices all
+            # four deltas or only 1e-2 (results-v2 `parsePublishRequest`), so when a tighter pool is exhausted the entry
+            # publishes at 1e-2 alone; 1e-2 is never skipped.
             def _leaf_funded(d: str, _b: str = b) -> bool:
                 try:
                     call_cli(binary, {"board": _b, "request": request, "delta": d,
@@ -8244,7 +8245,8 @@ def export_publish_request(
                     raise
                 return True
 
-            b_deltas = tuple(d for d in b_deltas if d == "1e-2" or _leaf_funded(d))
+            if not all(d == "1e-2" or _leaf_funded(d) for d in b_deltas):
+                b_deltas = ("1e-2",)
         deltas_by_board[b] = list(b_deltas)
 
         for delta in b_deltas:
