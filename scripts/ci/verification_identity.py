@@ -58,8 +58,11 @@ CARRIED = {
     # the verification and its cold re-verify (new results only; a carried receipt is re-priced by the publish step, and
     # no published row is re-verified), and main's fingerprint at 0586cb5 (676356e4, this change's merge base): the
     # split_step_compare multiplier and its split-* profiles refused up front as split_step_compare_not_offered (priced
-    # outside ForShor-Rust's refinement check; no published row selects one).
-    "ed0afe54e528e9ac2f61014505ce35234ea97993589f3f707ed95017fde0b548": (
+    # outside ForShor-Rust's refinement check; no published row selects one), and main's fingerprint at 0700d3e (ed0afe54,
+    # this change's merge base): ancilla-free composed order-finding designs offered with the options whose census ForShor-Rust
+    # prices and printed with it (composeSpec.ancillaFree), the rest refused up front (new results only; no published row is
+    # ancilla-free and composed, and no published row is re-verified).
+    "34b50add9d2e0ca7b89d0723d889622545f38e5f14ca1114b41067d4291b000c": (
         "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
         "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
         "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
@@ -69,6 +72,7 @@ CARRIED = {
         "cb4f400a50642fc2156a88ca8cd0d70e631e29e6c550d13a0879ffbc32592a95",
         "82f69883e05b217f030ed78253edea0d8ac176e07e58138b7d315143e9be42ef",
         "676356e4b94b058e7b89d369ccf384d6240785381a8ed2b88e3ca2ed10da596a",
+        "ed0afe54e528e9ac2f61014505ce35234ea97993589f3f707ed95017fde0b548",
     ),
 }
 
