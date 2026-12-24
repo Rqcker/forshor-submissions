@@ -39,6 +39,14 @@ def main():
                     "digest": metadata["policyDigest"]}}))
         return 0
     if args.rust or kind == "rust-policy":
+        # Ask the publisher first, so a request it refuses is refused with nothing archived (see rust_preflight.py).
+        from rust_preflight import preflight
+        reason = preflight(metadata, url, os.environ["PUBLISHER_TOKEN"], verification=Path("artifacts/verification.json").resolve(),
+                           archive=Path("archive").resolve(), binary=Path(os.environ["FORSHOR_RUST_BIN"]))
+        if reason is not None:
+            Path("publication-result.json").write_text(json.dumps({"refused": True, "stage": "publisher", "reason": reason}))
+            print(f"Rejected before archiving: {reason}", file=sys.stderr)
+            return 1
         command = [
             sys.executable, "-B", str(REPO / "evaluation/rust_v2/intake_rust.py"),
             "--publish-from", "artifacts/verification.json",
