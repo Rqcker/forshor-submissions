@@ -3974,7 +3974,9 @@ def _build_synthesis_blocks(
 
 
 PP_OVERLAY_LEAF_RULE = "forshor-rust standalone product through the compose leaf overlay (overlays::apply_primitive_and_leaf)"
-PP_OVERLAY_LEDGER_RULE = "leaf rounding reserved from delta/2 before the remaining rotations (Ross-Selinger)"
+# The ledger records only labels and exact rationals (results-v2 leafScalar): leaf rounding is reserved from delta/2
+# before the remaining rotations are priced by Ross-Selinger.
+PP_OVERLAY_LEDGER_RULE = "leaf_rounding_then_ross_selinger"
 
 
 def _build_pp_overlay_leaf_block(
