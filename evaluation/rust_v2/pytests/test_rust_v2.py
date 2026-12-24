@@ -2495,13 +2495,6 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
                 "phase_product": {"step5": {"backend": "selective_kick", "max_gradient_bits": 16}},
             }},
         }}),
-        ("shave_cat_step2", {**base_full, "request": {**base_full["request"], "overflow": "shave"}, "submitted": {
-            "submitted_readout": "semiclassical",
-            "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {
-                "schema": "forshor.design-local/v1", "qft": {},
-                "phase_product": {"step2": {"backend": "catalytic", "max_error": "2e-7"}},
-            }},
-        }}),
         ("hrs_cat_step4", {**base_full, "submitted": {
             "submitted_readout": "semiclassical",
             "submitted_comparator": "HRS-PP-hybrid",
@@ -2552,6 +2545,17 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
             assert "modulus" in cli_in["transforms"] and "base" in cli_in["transforms"]
         if label == "parity_iqft":
             assert "iqft" in cli_in and "parity_iqft" not in cli_in
+
+    # An ancilla-free product the composed wire format would price (shave + a catalytic step) is refused up front: a composed
+    # run publishes no ancilla-free circuit census (compose_ancilla_free_not_offered).
+    shave_cat = {**base_full, "request": {**base_full["request"], "overflow": "shave"}, "submitted": {
+        "submitted_readout": "semiclassical",
+        "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {
+            "schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step2": {"backend": "catalytic", "max_error": "2e-7"}}}}}}
+    with pytest.raises(intake_rust.StrictSubmissionError, match="^compose_ancilla_free_not_offered: "):
+        intake_rust.validate_submission_doc(shave_cat, allow_experiment=False)
+    with pytest.raises(starter.StarterError, match="^compose_ancilla_free_not_offered: "):
+        starter.validate_native_submission(shave_cat, allow_experiment=False)
 
     # Product extended axes: pp_modmul_score, ptp_squarer_a2z, exact_widths=False, uniform/adaptive_b3 on ptp
     pp_mm = _sample_pp_submission()
@@ -2695,7 +2699,7 @@ def test_extended_principled_refusals_fail_closed():
         ("shave_and_scratch", {**pp, "request": {**pp["request"], "overflow": "shave", "scratch_negation": True}}, "shave_options"),
         ("shave_and_scan", {**pp, "request": {**pp["request"], "overflow": "shave", "exact_widths": False}}, "shave_options"),
         ("mixed_shave_and_sliced", {**pp, "request": {**pp["request"], "overflow": ["grow", "shave"], "sliced_add": True}}, "shave_options"),
-        ("grow_af_node_opt", {**pp, "request": {**pp["request"], "tap_merge": True}}, "shave_node_options"),
+        ("grow_af_node_opt", {**pp, "request": {**pp["request"], "external_borrow": "external"}}, "shave_node_options"),
         ("mixed_ov_kick_form", {**pp, "request": {**pp["request"], "overflow": ["grow", "shave"], "kick_form": "b2u"}}, "mixed_overflow_kick_form"),
         ("pp_modmul_on_ptp", {**ptp, "request": {**ptp["request"], "pp_modmul_score": True}}, "pp_modmul_requires_pp"),
         ("ptp_squarer_on_pp", {**pp, "request": {**pp["request"], "ptp_squarer_a2z": True}}, "ptp_squarer_a2z_refused"),
@@ -3959,3 +3963,171 @@ def test_compatible_release_needs_zero_difference_parity_over_every_rust_row(tmp
         epoch_rust.require_parity_covers(raw, late)
     with pytest.raises(ValueError, match="does not say which ForShor-Rust release"):
         epoch_rust.require_parity_covers(raw, {"submissionIds": covered})
+
+
+def test_upfront_refusals_batch2_name_their_rule_before_any_work():
+    """Refused up front with one sentence each by the intake and the starter pack: the adaptive-b3 primitive on the product
+    boards, a compose module whose PhaseProduct program differs from the default module's, an ancilla-free compose module,
+    operand widths other than the board's, and merged controlled taps. The per-step tree, kernel and leaf options of a
+    compose module stay free."""
+    sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
+    import starter
+
+    for name in ("ADAPTIVE_B3_PRIMITIVE_REFUSAL", "COMPOSE_MODULE_PROGRAM_REFUSAL", "TAP_MERGE_REFUSAL", "CATALYTIC_CUTOFF_REFUSAL"):
+        assert getattr(starter, name) == getattr(intake_rust, name), name
+    assert export_site_v2.CATALYTIC_CUTOFF_REFUSAL == intake_rust.CATALYTIC_CUTOFF_REFUSAL
+    tpl_dir = REPO_ROOT / "evaluation/starter/pack/templates"
+    pp = json.loads((tpl_dir / "pp_submission.json").read_text(encoding="utf-8"))
+    ptp = json.loads((tpl_dir / "ptp_submission.json").read_text(encoding="utf-8"))
+    compose = json.loads((tpl_dir / "compose_on_entry_submission.json").read_text(encoding="utf-8"))
+
+    def refused(doc: Dict[str, Any], sentence: str) -> None:
+        with pytest.raises(intake_rust.StrictSubmissionError) as e_in:
+            intake_rust.validate_submission_doc(doc, allow_experiment=False)
+        assert str(e_in.value) == sentence
+        with pytest.raises(starter.StarterError) as e_st:
+            starter.validate_native_submission(doc, allow_experiment=False)
+        assert str(e_st.value) == sentence
+
+    def accepted(doc: Dict[str, Any]) -> None:
+        intake_rust.validate_submission_doc(doc, allow_experiment=False)
+        starter.validate_native_submission(doc, allow_experiment=False)
+
+    # 1. adaptive-b3 primitive on pp / ptp
+    for board, doc in (("pp", pp), ("ptp", ptp)):
+        prim = {"schema": "forshor.primitive-selection/v1", "backend": "adaptive-b3", "scope": board}
+        refused({**doc, "submitted": {"submitted_primitive": prim}}, intake_rust.ADAPTIVE_B3_PRIMITIVE_REFUSAL)
+        accepted({**doc, "submitted": {"submitted_primitive": {**prim, "backend": "catalytic-b2"}}})
+
+    # 2. compose modules run one program; kernels and leaf options may differ
+    (mid, module), = compose["modules"].items()
+    for other in ({**module, "bands": pp["request"]["bands"]}, {**module, "exact_widths": False}, {**module, "overflow": "shave"}, "leaf"):
+        refused({**compose, "modules": {mid: module, "o": other}, "use": {"default": mid, "step2": "o"}},
+                intake_rust.COMPOSE_MODULE_PROGRAM_REFUSAL)
+    for other in ({**module, "sliced_add": True}, {**module, "scratch_negation": True}, {**module, "leaf_method": "signed"},
+                  {**module, "exact_widths": True, "overflow": "grow"}, {**module, "tree": [0]}):
+        accepted({**compose, "modules": {mid: module, "o": other}, "use": {"default": mid, "step2": "o"}})
+
+    # 2b. compose modules grow: an ancilla-free product is published on pp / ptp or a board "full" request
+    for ov in ("shave", ["grow", "shave"]):
+        refused({**compose, "modules": {mid: {**module, "overflow": ov}}}, intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
+    accepted({**compose, "modules": {mid: {**module, "overflow": "grow"}}})
+    assert starter.COMPOSE_ANCILLA_FREE_REFUSAL == intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL
+    # ... and so does a board "full" ancilla-free design that the composed wire format prices (kicks, catalysis, leaves)
+    af_req = {**pp["request"], "overflow": "shave"}
+    af_full = {"board": "full", "phaseProductEntry": "a" * 40, "request": af_req, "submitted": {"submitted_readout": "semiclassical"}}
+    accepted(af_full)
+    def run_design(steps: Dict[str, Any]) -> Dict[str, Any]:
+        return {**af_full, "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {
+            "schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": steps}}}}
+    for steps in ({"step2": {"backend": "selective_kick", "max_gradient_bits": 16}},
+                  {"step1": {"backend": "selective_kick", "max_gradient_bits": 16}},
+                  {"step2": {"backend": "catalytic", "max_error": "2e-7"}}):
+        refused(run_design(steps), intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
+    accepted({**run_design({"step2": {"backend": "selective_kick", "max_gradient_bits": 16}}), "request": pp["request"]})
+
+    # 3. operand widths are the board's
+    for doc, n_ops in ((pp, 2), (ptp, 3)):
+        for key in ("widths", "operand_widths"):
+            bad = [2048] * (n_ops - 1) + [2047]
+            refused({**doc, "request": {**doc["request"], key: bad}},
+                    intake_rust.widths_refusal(f"request.{key}", bad, doc["request"]["mode"]))
+            accepted({**doc, "request": {**doc["request"], key: [2048] * n_ops}})
+    assert intake_rust.widths_refusal("request.widths", [1, 2], "PhaseProduct").startswith("widths_not_board: ")
+
+    # 4. merged controlled taps
+    shave_pp = {**pp, "request": {**pp["request"], "overflow": "shave"}}
+    for key in ("tap_merge", "u4_merge"):
+        refused({**shave_pp, "request": {**shave_pp["request"], key: True}}, intake_rust.TAP_MERGE_REFUSAL)
+        accepted({**shave_pp, "request": {**shave_pp["request"], key: False}})
+
+
+def test_catalytic_cutoff_keeps_no_leaf_reads_the_step_geometry_without_the_cutoff():
+    """A compose request whose every catalytic step keeps no leaf under its max_leaf_bits is detected from the request priced
+    without its catalytic transform (the cutoff never reaches the binary); a cutoff that keeps one leaf passes."""
+    tpl_dir = REPO_ROOT / "evaluation/starter/pack/templates"
+    compose = json.loads((tpl_dir / "compose_on_entry_submission.json").read_text(encoding="utf-8"))
+    (mid, module), = compose["modules"].items()
+    side = 2348
+    shapes = export_site_v2.CompiledPolicy(module, "t").trace_leaf_shapes_rect(side, side)
+    narrowest = min(a + b for a, b in shapes)
+    seen: list[Dict[str, Any]] = []
+
+    def runner(binary: Path, payload: Dict[str, Any], catalog: Any = None):
+        seen.append(payload)
+        part = {"role": "step2", "reference": {"kernel": "grow", "xw": 2348, "zw": 2050, "expansion": [{"xw": side, "zw": side, "count": 1}]}}
+        return {}, {"evaluations": [{"instances": [{"ledger": {"parts": [part], "evidence": {}}}]}]}
+
+    def req(cut: int) -> Dict[str, Any]:
+        return {"board": "compose", "modules": {mid: module}, "use": {"default": mid},
+                "transforms": {"modulus": "7", "catalytic": {"step2": {"max_error": "1e-4", "max_leaf_bits": cut}}}}
+
+    assert export_site_v2.catalytic_cutoff_keeps_no_leaf(Path("forshor"), req(narrowest - 1), runner=runner) is True
+    assert export_site_v2.catalytic_cutoff_keeps_no_leaf(Path("forshor"), req(narrowest), runner=runner) is False
+    assert all("transforms" not in p for p in seen)
+    uncut = req(narrowest)
+    del uncut["transforms"]["catalytic"]["step2"]["max_leaf_bits"]
+    seen.clear()
+    assert export_site_v2.catalytic_cutoff_keeps_no_leaf(Path("forshor"), uncut, runner=runner) is False and not seen
+
+
+def test_shave_rotation_rate_names_the_tolerance_the_t_was_priced_at():
+    """An ancilla-free product's panel tolerance and rate close the billed T: the bill's pair when it does, otherwise the
+    pair at delta's per-rotation tolerance delta / 2 / rotations."""
+    rots, base = 2393040, 1035072
+    bill_eps, bill_rate = 0.5 * 1e-2 / rots, export_site_v2.ross_selinger_t(0.5 * 1e-2 / rots)
+    assert export_site_v2._shave_rotation_rate("1e-2", base, rots, base + rots * bill_rate, bill_eps, bill_rate) == (bill_eps, bill_rate)
+    eps = 0.5 * 3e-4 / rots
+    rate = export_site_v2.ross_selinger_t(eps)
+    got = export_site_v2._shave_rotation_rate("3e-4", base, rots, base + rots * rate, bill_eps, bill_rate)
+    assert got == (eps, rate)
+    # a T that neither pair closes keeps the bill's pair
+    assert export_site_v2._shave_rotation_rate("3e-4", base, rots, 1.0, bill_eps, bill_rate) == (bill_eps, bill_rate)
+
+
+def test_live_ancilla_free_compose_names_its_point_digest():
+    """An ancilla-free compose design (an experiment: intake refuses it as compose_ancilla_free_not_offered) names its point
+    program by the PhaseProduct route's canonical digest."""
+    test_bin_env = os.environ.get("FORSHOR_RUST_TEST_BIN", "").strip()
+    if not test_bin_env or not Path(test_bin_env).is_file():
+        pytest.skip("FORSHOR_RUST_TEST_BIN not set")
+    live_bin = Path(test_bin_env)
+    comp_tpl = json.loads((REPO_ROOT / "evaluation/starter/pack/templates/compose_extended_submission.json").read_text(encoding="utf-8"))
+
+    comp_shave = json.loads(json.dumps(comp_tpl))
+    for m in comp_shave["modules"].values():
+        if isinstance(m, dict):
+            m["overflow"] = "shave"
+            m.pop("scratch_negation", None)
+            m.pop("sliced_add", None)
+    pub_cs, _ = export_site_v2.export_publish_request(comp_shave, live_bin, mode_profile="rust_v21")
+    want = export_site_v2.shave_point_digest(export_site_v2.CompiledPolicy(export_site_v2._compose_product_module(comp_shave), title="t").policy_json)
+    assert pub_cs["archive"]["overflow"] == pub_cs["submission"]["overflow"] == "shave"
+    assert pub_cs["archive"]["shaveCanonicalDigest"] == pub_cs["submission"]["shaveCanonicalDigest"] == want
+
+
+def test_derived_pool_fit_is_shared_by_verify_and_cold_reverify(monkeypatch):
+    """A composed run whose undeclared pool leaves ForShor-Rust's ceiling at delta / 2 is re-priced once with the excess given
+    up; the verification and the publish step's cold re-verify both price through `_fit_derived_pool`, so the cold bill is the
+    recorded one (it was 5.11849655851e13 cold vs 5.11849659029e13 recorded before)."""
+    import inspect
+    calls: list[int] = []
+    monkeypatch.setattr(export_site_v2, "compose_error_ceiling_ppb", lambda res: res["ceiling"])
+
+    def runner(binary, req, catalog=None):
+        calls.append(req["pool_ppb"])
+        return {}, {"ceiling": 4_999_999 if req["pool_ppb"] < 4_999_999 else 5_000_000}
+
+    sub = {"board": "compose"}
+    req = {"board": "compose", "pool_ppb": 4_999_999}
+    env, res = runner(None, req)
+    out_req, _, out_res, ceiling = intake_rust._fit_derived_pool(sub, "1e-2", req, env, res, Path("forshor"), None, runner)
+    assert out_req["pool_ppb"] == 4_999_998 and ceiling == 4_999_999 and calls == [4_999_999, 4_999_998]
+    # A declared pool at the declared delta is the participant's: never re-priced.
+    calls.clear()
+    declared = {"board": "compose", "pool_ppb": 4_999_999}
+    env, res = runner(None, req)
+    out_req, *_ = intake_rust._fit_derived_pool(declared, "1e-2", req, env, res, Path("forshor"), None, runner)
+    assert out_req is req and calls == [4_999_999]
+    src = inspect.getsource(intake_rust)
+    assert src.count("_fit_derived_pool(") == 3  # definition, verification, cold re-verify

@@ -107,6 +107,51 @@ QUOTIENT_STREAM_REFUSAL = (
     'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
 )
+# The adaptive-b3 primitive is priced inside an order-finding design only: a PhaseProduct or PhaseTripleProduct board
+# submission that selects it has no complete price, so it is refused by name before any work.
+ADAPTIVE_B3_PRIMITIVE_REFUSAL = (
+    'adaptive_b3_order_finding_only: the adaptive-b3 primitive is priced only inside an order-finding design (board "full" or "compose"), '
+    'and the PhaseProduct and PhaseTripleProduct boards do not price it; on board "pp" or "ptp" remove submitted_primitive or choose backend "catalytic-b2"'
+)
+# A catalytic step's `max_leaf_bits` keeps the PhaseProduct leaves with lx + lz <= max_leaf_bits. A design whose every
+# catalytic step keeps no leaf at the board's sizes selects no catalytic leaf at all: refused before it is priced
+# (`export_site_v2.catalytic_cutoff_keeps_no_leaf`). The starter pack prints the same sentence.
+CATALYTIC_CUTOFF_REFUSAL = (
+    "catalytic_cutoff_keeps_no_leaf: a catalytic step keeps only the PhaseProduct leaves whose bit width lx + lz is at most its max_leaf_bits, "
+    "and at the board's sizes no catalytic step of this design keeps a leaf; raise max_leaf_bits on a step to at least the bit width "
+    "lx + lz of its narrowest leaf, or omit max_leaf_bits"
+)
+# A compose design names one PhaseProduct-board entry, and the publisher checks its default module against that entry.
+# Every module it uses therefore runs the default module's PhaseProduct tables; a module may differ only in its per-step
+# recursion tree, kernel and leaf options (tree, sliced_add, scratch_negation, leaf_method, max_error, max_leaf_bits, rest),
+# which are part of the design. The starter pack prints the same sentence.
+COMPOSE_MODULE_PROGRAM_REFUSAL = (
+    "compose_module_program_differs: every module of a compose design runs the PhaseProduct program of its default module, "
+    "the PhaseProduct-board entry it names (the same mode, bands, overflow, exact_widths and other product options); a module "
+    "may differ only in its tree, sliced_add, scratch_negation and its leaf options (leaf_method, max_error, max_leaf_bits, rest); "
+    "give every module the default module's program"
+)
+# The keys of a compose module that are its per-step kernel and leaf options; every other key is its PhaseProduct program.
+COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "leaf_method", "max_error", "max_leaf_bits", "rest"})
+# The PhaseProduct and PhaseTripleProduct boards score operands of n = 2048 bits each: `widths` / `operand_widths` are
+# accepted only at exactly the board's value (`widths_refusal`). The starter pack and the site contract print the same sentence.
+BOARD_OPERAND_WIDTH = 2048
+WIDTHS_NOT_BOARD = "widths_not_board"
+# Merged controlled taps are not offered: the published ancilla-free construction has one controlled tap per site
+# (`tapMerging: false`). The starter pack and the builder check print the same sentence.
+# A design priced through the composed wire format carries no ancilla-free circuit census, so its products grow (RULE-282).
+COMPOSE_ANCILLA_FREE_REFUSAL = (
+    "compose_ancilla_free_not_offered: an ancilla-free product (overflow \"shave\") is published on the PhaseProduct and "
+    "PhaseTripleProduct boards and in a board \"full\" design priced on the order-finding request route, where its ancilla-free "
+    "circuit census is priced; a design priced through the composed wire format (board \"compose\", or a board \"full\" design "
+    "with compose-only options such as scratch negation, selective kicks, catalytic steps or transforms, a non-rotation leaf, a "
+    "primitive, an alternate multiplier or an explicit pool, transforms or sizes) publishes no ancilla-free census, so it may not "
+    "set overflow \"shave\"; set overflow to \"grow\" (or omit it), or drop the compose-only options"
+)
+TAP_MERGE_REFUSAL = (
+    "tap_merge_not_offered: merged controlled taps (tap_merge or u4_merge set to true) are not offered on any board; the published "
+    "ancilla-free construction has one controlled tap per site (tapMerging false); remove tap_merge and u4_merge or set them to false"
+)
 NOT_PRICED_CODE = "not_priced"
 # Result states that carry no complete price: never verified, archived or published.
 UNPRICED_STATES = frozenset({"needs_derivation", "archived_reference"})
@@ -820,6 +865,8 @@ def _validate_request_object(
                 if not (1 <= wi <= 65536):
                     raise StrictSubmissionError(f"{where}.{w_key}[{j}]: width {wi} out of range 1..65536")
                 norm_ws.append(wi)
+            if norm_ws != [BOARD_OPERAND_WIDTH] * want_len:
+                raise StrictSubmissionError(widths_refusal(f"{where}.{w_key}", norm_ws, mode))
             norm_req[w_key] = norm_ws
 
     # Ancilla-free node options.
@@ -827,6 +874,8 @@ def _validate_request_object(
     u4_m = _require_strict_bool(req["u4_merge"], f"{where}.u4_merge") if "u4_merge" in req else None
     if tap_m is not None and u4_m is not None and tap_m != u4_m:
         raise StrictSubmissionError(f"{where}: conflicting_tap_merge between tap_merge and u4_merge")
+    if tap_m or u4_m:
+        raise StrictSubmissionError(TAP_MERGE_REFUSAL)
     if tap_m is not None:
         norm_req["tap_merge"] = tap_m
     if u4_m is not None:
@@ -1216,6 +1265,42 @@ def _validate_leaf_spec(
     return dict(lf)
 
 
+def widths_refusal(where: str, widths: List[int], mode: str) -> str:
+    """`widths_not_board`: the product boards score n = 2048-bit operands, so declared operand widths are the board's."""
+    board = [BOARD_OPERAND_WIDTH] * (3 if mode == "PhaseTripleProduct" else 2)
+    return (f"{WIDTHS_NOT_BOARD}: the PhaseProduct and PhaseTripleProduct boards score operands of n = 2048 bits each "
+            f"([2048, 2048] for PhaseProduct, [2048, 2048, 2048] for PhaseTripleProduct); this design sets {where} to "
+            f"{json.dumps(widths, separators=(', ', ': '))}: remove it or set it to exactly {json.dumps(board, separators=(', ', ': '))}")
+
+
+def compose_module_program(module: Any) -> Any:
+    """A compose module's PhaseProduct program: the module less its per-step kernel and leaf options
+    (`COMPOSE_KERNEL_KEYS`), less options at their defaults, with each band's `inv_cert` certificate left out (a terminal,
+    `leaf` or `table_from` module is its own program)."""
+    if not isinstance(module, dict) or "bands" not in module:
+        return module
+    defaults = {"exact_widths": True, "overflow": "grow"}
+    out = {k: v for k, v in module.items()
+           if k not in COMPOSE_KERNEL_KEYS and not (v == defaults[k] if k in defaults else v is False)}
+    out["bands"] = [{k: v for k, v in b.items() if k != "inv_cert"} if isinstance(b, dict) else b for b in module["bands"]]
+    return out
+
+
+def _module_shaves(module: Any) -> bool:
+    """A compose module whose product runs ancilla-free on any node (overflow "shave", or a per-node list naming it)."""
+    ov = module.get("overflow") if isinstance(module, dict) else None
+    return ov == "shave" or (isinstance(ov, list) and "shave" in ov)
+
+
+def _require_one_compose_program(modules: Dict[str, Any]) -> None:
+    """Every module of a compose design runs one PhaseProduct program (`COMPOSE_MODULE_PROGRAM_REFUSAL`)."""
+    programs = [compose_module_program(m) for m in modules.values()]
+    if any(p != programs[0] for p in programs[1:]):
+        raise StrictSubmissionError(COMPOSE_MODULE_PROGRAM_REFUSAL)
+    if any(_module_shaves(m) for m in modules.values()):
+        raise StrictSubmissionError(COMPOSE_ANCILLA_FREE_REFUSAL)
+
+
 def _validate_primitive_spec(p: Any, *, where: str, require_schema: bool, board: str) -> Dict[str, Any]:
     obj = _check_keys(p, frozenset({"schema", "backend", "scope"}), where)
     if require_schema:
@@ -1227,6 +1312,8 @@ def _validate_primitive_spec(p: Any, *, where: str, require_schema: bool, board:
     allowed_bk = ("catalytic-b2", "adaptive-b3") if require_schema else ("catalytic-b2", "catalyticB2", "adaptive-b3", "adaptiveB3")
     if bk not in allowed_bk:
         raise StrictSubmissionError(f"{where}.backend: unsupported primitive backend {bk!r}")
+    if board in ("pp", "ptp") and bk in ("adaptive-b3", "adaptiveB3"):
+        raise StrictSubmissionError(ADAPTIVE_B3_PRIMITIVE_REFUSAL)
     if board == "compose":
         if "scope" in obj and obj["scope"] not in ("pp", "ptp", "full"):
             raise StrictSubmissionError(f"{where}.scope: expected 'pp', 'ptp', or 'full'")
@@ -1663,6 +1750,7 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
     if len(used_mods) != len(norm_modules) or (defaults_used == 0 and "default" in use_map):
         raise StrictSubmissionError("use: unused_module_or_default")
     out["use"] = dict(use_map)
+    _require_one_compose_program(norm_modules)
 
     is_hrs = False
     if "comparator" in doc:
@@ -1948,6 +2036,8 @@ def validate_submission_doc(doc: Any, *, allow_experiment: bool = True) -> Dict[
             raise StrictSubmissionError("shares_ppb must be an object")
         out["shares_ppb"] = {k: _require_strict_int(v, f"shares_ppb.{k}") for k, v in doc["shares_ppb"].items()}
 
+    if out.get("request") is not None and _module_shaves(out["request"]) and needs_compose_route(out):
+        raise StrictSubmissionError(COMPOSE_ANCILLA_FREE_REFUSAL)
     return out
 
 
@@ -2528,6 +2618,21 @@ def _build_cli_request(
     return cli_req
 
 
+def _fit_derived_pool(canonical_sub: Dict[str, Any], delta: str, cli_req: Dict[str, Any], env: Dict[str, Any],
+                      res: Dict[str, Any], binary: Path, catalog_path: Optional[Path], call_cli: Any):
+    """A composed run's pool the participant did not declare gives up what ForShor-Rust charges beyond delta / 2 (one
+    re-run). The verification and its cold re-verify both price through here, so they send the binary the same pool."""
+    ceiling = export_site_v2.compose_error_ceiling_ppb(res)
+    cap = _delta_to_pool_ppb(delta)
+    derived = not ("pool_ppb" in canonical_sub and delta == canonical_sub.get("delta", "1e-2"))
+    if derived and ceiling is not None and ceiling >= cap and cli_req["pool_ppb"] - (ceiling - cap + 1) >= 1:
+        cli_req = dict(cli_req, pool_ppb=cli_req["pool_ppb"] - (ceiling - cap + 1))
+        env, res = call_cli(binary, cli_req, catalog_path)
+        _refuse_a2z_result(res)
+        ceiling = export_site_v2.compose_error_ceiling_ppb(res)
+    return cli_req, env, res, ceiling
+
+
 def _not_priced(where: str, why: str) -> StrictSubmissionError:
     return StrictSubmissionError(
         f"{NOT_PRICED_CODE}: the ForShor-Rust result {where} is not priced ({why}); "
@@ -2715,6 +2820,13 @@ def verify_only(
     )
 
     for b in boards:
+        if _is_compose_route(canonical_sub, b):
+            # A catalytic cutoff that keeps no leaf on any step is refused before the design is priced.
+            probe_req = _build_cli_request(canonical_sub, b, canonical_sub.get("delta", "1e-2"), is_shave=is_shave)
+            if export_site_v2.catalytic_cutoff_keeps_no_leaf(binary, probe_req, catalog_path, call_cli):
+                raise StrictSubmissionError(CATALYTIC_CUTOFF_REFUSAL)
+            break
+    for b in boards:
         for delta in _deltas_for_intake_board(canonical_sub, b):
             cli_req = _build_cli_request(canonical_sub, b, delta, is_shave=is_shave)
             try:
@@ -2730,14 +2842,8 @@ def verify_only(
                 # strictly below delta / 2. A pool the participant did not declare gives up what the binary charges beyond the declared
                 # max_error values (one re-run); a fanned-out delta that still does not fit is not priced, the declared
                 # delta is refused.
-                ceiling = export_site_v2.compose_error_ceiling_ppb(res)
+                cli_req, env, res, ceiling = _fit_derived_pool(canonical_sub, delta, cli_req, env, res, binary, catalog_path, call_cli)
                 cap = _delta_to_pool_ppb(delta)
-                derived = not ("pool_ppb" in canonical_sub and delta == canonical_sub.get("delta", "1e-2"))
-                if derived and ceiling is not None and ceiling >= cap and cli_req["pool_ppb"] - (ceiling - cap + 1) >= 1:
-                    cli_req = dict(cli_req, pool_ppb=cli_req["pool_ppb"] - (ceiling - cap + 1))
-                    env, res = call_cli(binary, cli_req, catalog_path)
-                    _refuse_a2z_result(res)
-                    ceiling = export_site_v2.compose_error_ceiling_ppb(res)
                 if ceiling is None or ceiling >= cap:
                     if delta != canonical_sub.get("delta", "1e-2"):
                         continue
@@ -2951,7 +3057,9 @@ def publish_from(
     for bd_key, recorded_bill in (v.get("bills") or {}).items():
         b_name, delta = bd_key.split("/", 1)
         cli_req = _build_cli_request(re_sub, b_name, delta, is_shave=is_shave)
-        _, cold_res = call_cli(binary, cli_req, catalog_path)
+        cold_env, cold_res = call_cli(binary, cli_req, catalog_path)
+        if _is_compose_route(re_sub, b_name):
+            _, _, cold_res, _ = _fit_derived_pool(re_sub, delta, cli_req, cold_env, cold_res, binary, catalog_path, call_cli)
         cold_bill = _extract_bill_metrics(cold_res)
         if cold_bill.get("Q") != recorded_bill.get("Q"):
             raise ValueError(f"cold re-verify Q mismatch on {bd_key}: cold={cold_bill.get('Q')} != recorded={recorded_bill.get('Q')}")

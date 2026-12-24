@@ -49,10 +49,15 @@ CARRIED = {
     # results only (a published row is never re-verified, and a carried receipt is re-priced by the publish step), and
     # main's fingerprint at def420a (730afc7d, this change's merge base): the quotient_stream multiplier and its
     # quotient-* profiles refused up front as quotient_stream_unavailable (no published row selects one), and main's
-    # fingerprint at the quotient_stream refusal (cb4f400a, this change's merge base): ForShor-Rust v1.0.2 as the epoch's
-    # compatible verifier (every published row reprices identically, parity report pinned) and quotient_stream offered
-    # again under it, priced by the verified lowering (no published row selects one).
-    "82f69883e05b217f030ed78253edea0d8ac176e07e58138b7d315143e9be42ef": (
+    # fingerprint at the quotient_stream refusal (cb4f400a): ForShor-Rust v1.0.2 as the epoch's compatible verifier
+    # (every published row reprices identically, parity report pinned) and quotient_stream offered again under it, priced
+    # by the verified lowering (no published row selects one), and main's fingerprint at 074c5fe (82f69883, this change's
+    # merge base): the adaptive-b3 primitive on the product boards, empty catalytic cutoffs, compose modules off the
+    # default tables, non-board operand widths, merged taps and ancilla-free products on the composed wire format refused
+    # up front, an AF rotation leaf priced at delta's tolerance, and a composed run's derived pool priced the same way by
+    # the verification and its cold re-verify (new results only; a carried receipt is re-priced by the publish step, and
+    # no published row is re-verified).
+    "676356e4b94b058e7b89d369ccf384d6240785381a8ed2b88e3ca2ed10da596a": (
         "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
         "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
         "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
@@ -60,6 +65,7 @@ CARRIED = {
         "dc6b7675e59407607c8e322816cb1a642ecdd7531121908b4bd01e74036f3ccb",
         "730afc7decedd4b2e4ec97b6b99a7f18aec7f2b73ff843a63e75adb1ad56f855",
         "cb4f400a50642fc2156a88ca8cd0d70e631e29e6c550d13a0879ffbc32592a95",
+        "82f69883e05b217f030ed78253edea0d8ac176e07e58138b7d315143e9be42ef",
     ),
 }
 

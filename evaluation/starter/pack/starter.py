@@ -261,6 +261,53 @@ QUOTIENT_STREAM_REFUSAL = (
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
 )
 
+# The adaptive-b3 primitive is priced only inside an order-finding design; the product boards refuse it
+# (`intake_rust.ADAPTIVE_B3_PRIMITIVE_REFUSAL`).
+ADAPTIVE_B3_PRIMITIVE_REFUSAL = (
+    'adaptive_b3_order_finding_only: the adaptive-b3 primitive is priced only inside an order-finding design (board "full" '
+    'or "compose"), and the PhaseProduct and PhaseTripleProduct boards do not price it; on board "pp" or "ptp" remove '
+    'submitted_primitive or choose backend "catalytic-b2"'
+)
+
+# A design whose every catalytic step's max_leaf_bits keeps no PhaseProduct leaf (`intake_rust.CATALYTIC_CUTOFF_REFUSAL`).
+CATALYTIC_CUTOFF_REFUSAL = (
+    'catalytic_cutoff_keeps_no_leaf: a catalytic step keeps only the PhaseProduct leaves whose bit width lx + lz is at '
+    "most its max_leaf_bits, and at the board's sizes no catalytic step of this design keeps a leaf; raise max_leaf_bits "
+    'on a step to at least the bit width lx + lz of its narrowest leaf, or omit max_leaf_bits'
+)
+
+# Every module of a compose design runs its default module's PhaseProduct program (`intake_rust.COMPOSE_MODULE_PROGRAM_REFUSAL`).
+COMPOSE_MODULE_PROGRAM_REFUSAL = (
+    'compose_module_program_differs: every module of a compose design runs the PhaseProduct program of its default '
+    'module, the PhaseProduct-board entry it names (the same mode, bands, overflow, exact_widths and other product '
+    'options); a module may differ only in its tree, sliced_add, scratch_negation and its leaf options '
+    "(leaf_method, max_error, max_leaf_bits, rest); give every module the default module's program"
+)
+COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "leaf_method", "max_error", "max_leaf_bits", "rest"})
+# Merged controlled taps are not offered (`intake_rust.TAP_MERGE_REFUSAL`).
+# A design priced through the composed wire format carries no ancilla-free circuit census, so its products grow (RULE-282).
+COMPOSE_ANCILLA_FREE_REFUSAL = (
+    "compose_ancilla_free_not_offered: an ancilla-free product (overflow \"shave\") is published on the PhaseProduct and "
+    "PhaseTripleProduct boards and in a board \"full\" design priced on the order-finding request route, where its ancilla-free "
+    "circuit census is priced; a design priced through the composed wire format (board \"compose\", or a board \"full\" design "
+    "with compose-only options such as scratch negation, selective kicks, catalytic steps or transforms, a non-rotation leaf, a "
+    "primitive, an alternate multiplier or an explicit pool, transforms or sizes) publishes no ancilla-free census, so it may not "
+    "set overflow \"shave\"; set overflow to \"grow\" (or omit it), or drop the compose-only options"
+)
+TAP_MERGE_REFUSAL = (
+    'tap_merge_not_offered: merged controlled taps (tap_merge or u4_merge set to true) are not offered on any board; the '
+    'published ancilla-free construction has one controlled tap per site (tapMerging false); remove tap_merge and u4_merge '
+    'or set them to false'
+)
+
+
+def widths_refusal(where: str, widths: List[int], mode: str) -> str:
+    """`widths_not_board` (`intake_rust.widths_refusal`): the product boards score n = 2048-bit operands."""
+    board = [2048] * (3 if mode == "PhaseTripleProduct" else 2)
+    return ("widths_not_board: the PhaseProduct and PhaseTripleProduct boards score operands of n = 2048 bits each "
+            "([2048, 2048] for PhaseProduct, [2048, 2048, 2048] for PhaseTripleProduct); this design sets " + where + " to "
+            + json.dumps(widths, separators=(", ", ": ")) + ": remove it or set it to exactly " + json.dumps(board, separators=(", ", ": ")))
+
 
 # -------------------------------------------------------------------------------------- lazy legacy engine
 _LEGACY_LOADED = False
@@ -780,6 +827,8 @@ def _validate_request(req: Any, board: Optional[str], *, allow_high_k: bool = Tr
             for j, wv in enumerate(ws):
                 if not _is_strict_int(wv) or not (1 <= wv <= 65536):
                     raise StarterError(f"{where}.{w_key}[{j}]: expected integer width in 1..65536")
+            if ws != [2048] * want_len:
+                raise StarterError(widths_refusal(f"{where}.{w_key}", list(ws), mode))
 
     tap_m = r.get("tap_merge")
     u4_m = r.get("u4_merge")
@@ -788,6 +837,8 @@ def _validate_request(req: Any, board: Optional[str], *, allow_high_k: bool = Tr
             raise StarterError(f"{where}.{k_b}: expected boolean")
     if tap_m is not None and u4_m is not None and tap_m != u4_m:
         raise StarterError(f"{where}: conflicting_tap_merge between tap_merge and u4_merge")
+    if tap_m or u4_m:
+        raise StarterError(TAP_MERGE_REFUSAL)
     cnot_m_bool: Optional[bool] = None
     if "cnot_mode" in r:
         cm = r["cnot_mode"]
@@ -1169,6 +1220,8 @@ def _validate_submitted(
             raise StarterError("submitted.submitted_primitive.schema must be 'forshor.primitive-selection/v1'")
         if p.get("backend") not in ("catalytic-b2", "adaptive-b3"):
             raise StarterError(f"submitted.submitted_primitive.backend: unsupported {p.get('backend')!r}")
+        if board in ("pp", "ptp") and p.get("backend") == "adaptive-b3":
+            raise StarterError(ADAPTIVE_B3_PRIMITIVE_REFUSAL)
         want_scope = "ptp" if board == "ptp" else "pp"
         if p.get("scope") != want_scope:
             raise StarterError(f"submitted.submitted_primitive.scope: expected {want_scope!r}")
@@ -1290,6 +1343,31 @@ def _validate_submitted(
     return s
 
 
+def _module_shaves(module: Any) -> bool:
+    """A compose module whose product runs ancilla-free on any node (overflow "shave", or a per-node list naming it)."""
+    ov = module.get("overflow") if isinstance(module, dict) else None
+    return ov == "shave" or (isinstance(ov, list) and "shave" in ov)
+
+
+def _compose_module_program(module: Any) -> Any:
+    """A compose module's PhaseProduct program: the module less its per-step kernel and leaf options
+    (`COMPOSE_KERNEL_KEYS`), less options at their defaults, with each band's `inv_cert` certificate left out (a terminal,
+    `leaf` or `table_from` module is its own program). The intake's `compose_module_program`."""
+    if not isinstance(module, dict) or "bands" not in module:
+        return module
+    defaults = {"exact_widths": True, "overflow": "grow"}
+    out = {k: v for k, v in module.items()
+           if k not in COMPOSE_KERNEL_KEYS and not (v == defaults[k] if k in defaults else v is False)}
+    out["bands"] = [{k: v for k, v in b.items() if k != "inv_cert"} if isinstance(b, dict) else b for b in module["bands"]]
+    return out
+
+
+def _all_catalytic_steps_cut(cli_payload: Dict[str, Any]) -> bool:
+    """Whether a compose request's every catalytic step declares max_leaf_bits."""
+    cat = (cli_payload.get("transforms") or {}).get("catalytic") if isinstance(cli_payload.get("transforms"), dict) else None
+    return isinstance(cat, dict) and bool(cat) and all(isinstance(c, dict) and "max_leaf_bits" in c for c in cat.values())
+
+
 def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool) -> Dict[str, Any]:
     _check_keys(doc, TOP_KEYS_COMPOSE, "submission")
     out: Dict[str, Any] = {}
@@ -1405,6 +1483,11 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
     if len(used_mods) != len(norm_mods) or (defaults == 0 and "default" in use_map):
         raise StarterError("use: unused_module_or_default")
     out["use"] = dict(use_map)
+    programs = [_compose_module_program(m) for m in norm_mods.values()]
+    if any(p != programs[0] for p in programs[1:]):
+        raise StarterError(COMPOSE_MODULE_PROGRAM_REFUSAL)
+    if any(_module_shaves(m) for m in norm_mods.values()):
+        raise StarterError(COMPOSE_ANCILLA_FREE_REFUSAL)
 
     is_hrs = False
     if "comparator" in doc:
@@ -1692,6 +1775,8 @@ def validate_native_submission(doc: Any, *, allow_high_k: bool = True, allow_exp
                 "(40 lowercase hex digits of a published PhaseProduct entry), or 'experiment': true for local testing"
             )
     out["submitted"] = sub
+    if out.get("request") is not None and _module_shaves(out["request"]) and needs_compose_route(out):
+        raise StarterError(COMPOSE_ANCILLA_FREE_REFUSAL)
     return out
 
 
@@ -2194,6 +2279,9 @@ def invoke_forshor_eval(binary: Path, payload: Dict[str, Any]) -> Dict[str, Any]
     if proc.returncode != 0 and b"InvalidInput" in proc.stderr:
         # Fallback for binaries that do not accept `--clean`
         proc = subprocess.run([str(binary)], input=raw, capture_output=True, timeout=120)
+    if proc.returncode == 101 and _all_catalytic_steps_cut(cli_payload):
+        # No catalytic step keeps a leaf under its max_leaf_bits (the hosted intake checks the leaf widths first).
+        raise StarterError(CATALYTIC_CUTOFF_REFUSAL)
     if proc.returncode != 0:
         detail = proc.stderr.decode("utf-8", errors="replace").strip() or proc.stdout.decode("utf-8", errors="replace").strip()
         raise StarterError(f"ForShor-Rust exited {proc.returncode}: {detail}")

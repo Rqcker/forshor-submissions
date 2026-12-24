@@ -497,6 +497,25 @@ def ross_selinger_t(eps: float) -> float:
     return 3.075 * math.log2(1.0 / eps) + 0.86
 
 
+def _shave_rotation_rate(
+    delta: str, base_t: int, rotations: int, panel_t: float, bill_eps: float, bill_rate: float
+) -> tuple[float, float]:
+    """The per-rotation tolerance and Ross-Selinger rate an ancilla-free PhaseProduct price is charged at.
+
+    ForShor-Rust prices an ancilla-free product at `delta`'s per-rotation tolerance `delta / 2 / rotations`. The bill's
+    `rotation_eps` / `ts_per_rotation` pair is used when it closes the billed T (`base + rotations * rate`); otherwise the
+    pair at `delta`'s tolerance, which closes it, so the panel, the AF census and every rotation leaf priced against them
+    (a `direct` leaf's table tolerance included) name the tolerance the T was priced at.
+    """
+    if rotations <= 0 or math.isclose(base_t + rotations * bill_rate, panel_t, rel_tol=1e-9):
+        return bill_eps, bill_rate
+    eps = 0.5 * DELTA_VALUES[delta] / rotations
+    rate = max(1.0, ross_selinger_t(eps))
+    if math.isclose(base_t + rotations * rate, panel_t, rel_tol=1e-9):
+        return eps, rate
+    return bill_eps, bill_rate
+
+
 def band_error(w: int, calls: int, depth: int) -> Fraction:
     m = w - depth
     if m <= 0:
@@ -6390,6 +6409,7 @@ def _build_product_panel_core(
         panel_eps = float(pp_bill["rotation_eps"])
         ts_per_rot = float(pp_bill["ts_per_rotation"])
         panel_t = _extract_product_bill_t(pp_bill)
+        panel_eps, ts_per_rot = _shave_rotation_rate(delta, base_t, rotations, panel_t, panel_eps, ts_per_rot)
         levels, ladder, ladder_label, used_digests = compiled.trace_levels_shave(n, panel_t, rotations)
         leaf_calls_total = int(levels[-1]["nodes"])
         qubits = int(pp_bill["Q"])
@@ -7005,6 +7025,86 @@ def compose_budget_fits(submission_doc: dict[str, Any], delta: str, fixed: Fract
     pool = compose_pool_ppb(submission_doc, delta, fixed)
     return fixed < Fraction(error_cap_ppb(delta), _BILLION) and pool >= 1 \
         and pool + math.ceil(fixed * _BILLION) < error_cap_ppb(delta)
+
+
+# `intake_rust.CATALYTIC_CUTOFF_REFUSAL`, word for word.
+CATALYTIC_CUTOFF_REFUSAL = (
+    "catalytic_cutoff_keeps_no_leaf: a catalytic step keeps only the PhaseProduct leaves whose bit width lx + lz is at most its max_leaf_bits, "
+    "and at the board's sizes no catalytic step of this design keeps a leaf; raise max_leaf_bits on a step to at least the bit width "
+    "lx + lz of its narrowest leaf, or omit max_leaf_bits"
+)
+
+
+def _catalytic_site_widths(ledger: dict[str, Any], role: str, part: dict[str, Any]) -> tuple[int, int]:
+    """The product call `(x, z)` whose leaves a catalytic step rounds: the balanced square of an expanded grow kernel, the
+    balanced split the site evidence took, or the step's own rectangle (ForShor-Rust `site_geometry_from_ledger`)."""
+    ref = part["reference"]
+    x, z = int(ref["xw"]), int(ref["zw"])
+    if ref.get("kernel") == "grow" and ref.get("expansion"):
+        sub = ref["expansion"][0]
+        return int(sub["xw"]), int(sub["zw"])
+    if ref.get("kernel") == "grow":
+        slot = {"step1": "load", "step5": "unload", "step2": "subtract", "step4": "site4Low"}.get(role)
+        for site in (ledger.get("evidence") or {}).get("sites") or []:
+            if site.get("slot") == slot:
+                cand = site.get("balanced_candidate") or {}
+                if cand.get("split_taken") is True:
+                    side = int(cand["side"])
+                    return side, side
+                break
+    return x, z
+
+
+def catalytic_cutoff_keeps_no_leaf(
+    binary: Path,
+    cli_req: dict[str, Any],
+    catalog_path: Optional[Path] = None,
+    runner: Optional[CliRunner] = None,
+) -> bool:
+    """True when every catalytic step of a compose request has a `max_leaf_bits` below the bit width `lx + lz` of each of
+    its PhaseProduct leaves at the board's sizes, so the catalytic transform keeps no leaf (`CATALYTIC_CUTOFF_REFUSAL`).
+
+    The step geometry is read from the same request priced without its catalytic transform (no cutoff reaches the
+    binary); the leaves are the step module's own product call. A step without a cutoff, on an ancilla-free module, or on
+    a module whose leaves are not enumerated here keeps the request as it is (False)."""
+    transforms = cli_req.get("transforms")
+    catalytic = transforms.get("catalytic") if isinstance(transforms, dict) else None
+    if not isinstance(catalytic, dict) or not catalytic:
+        return False
+    if any(not isinstance(c, dict) or "max_leaf_bits" not in c for c in catalytic.values()):
+        return False
+    modules = cli_req.get("modules") or {}
+    use = cli_req.get("use") or {}
+    probe = json.loads(json.dumps(cli_req))
+    rest = {k: v for k, v in probe["transforms"].items() if k != "catalytic"}
+    if set(rest) - {"modulus", "base", "bases"}:
+        probe["transforms"] = rest
+    else:
+        probe.pop("transforms")
+    try:
+        _, res = (runner or run_forshor_clean)(binary, probe, catalog_path)
+        ledger = res["evaluations"][0]["instances"][0]["ledger"]
+        parts = {p.get("role"): p for p in ledger["parts"]}
+    except (RuntimeError, KeyError, IndexError, TypeError):
+        return False
+    for role, choice in catalytic.items():
+        module = modules.get(use.get(role, use.get("default")))
+        part = parts.get(role)
+        if part is None or module is None:
+            return False
+        x, z = _catalytic_site_widths(ledger, role, part)
+        if module == "leaf" or (isinstance(module, dict) and module.get("terminal") is True):
+            narrowest = x + z
+        elif isinstance(module, dict) and module.get("mode") == "PhaseProduct" and "bands" in module and module.get("overflow", "grow") == "grow":
+            shapes = CompiledPolicy(module, "catalytic step").trace_leaf_shapes_rect(x, z)
+            if not shapes:
+                return False
+            narrowest = min(lx + lz for lx, lz in shapes)
+        else:
+            return False
+        if int(choice["max_leaf_bits"]) >= narrowest:
+            return False
+    return True
 
 
 def compose_error_ceiling_ppb(res: dict[str, Any]) -> Optional[int]:
@@ -7779,6 +7879,9 @@ def export_publish_request(
         first_env: Optional[dict[str, Any]] = None
         live_ir_sha: Optional[str] = None
 
+        if catalytic_cutoff_keeps_no_leaf(binary, _build_compose_cli_request(submission_doc, "1e-2"), catalog_path, call_cli):
+            raise ValueError(CATALYTIC_CUTOFF_REFUSAL)
+
         for b in boards:
             cand_deltas = _deltas_for_rust_v1(submission_doc, b, raw_submitted)
             actual_deltas: list[str] = []
@@ -7987,8 +8090,13 @@ def export_publish_request(
             archive_obj["adder"] = "sliced"
         if is_scratch:
             archive_obj["negation"] = "scratch"
+        # An ancilla-free design names its point program by the same canonical digest as the PhaseProduct route: every
+        # module runs the default module's program (compose_module_program_differs), so the default module's is the design's.
+        shave_digest = shave_point_digest(compiled_opt.policy_json) if is_shave and compiled_opt is not None else None
         if is_shave:
             archive_obj["overflow"] = "shave"
+            if shave_digest is not None:
+                archive_obj["shaveCanonicalDigest"] = shave_digest
 
         submission_obj: dict[str, Any] = {
             "id": eff_head_sha,
@@ -8007,6 +8115,8 @@ def export_publish_request(
             submission_obj["negation"] = "scratch"
         if is_shave:
             submission_obj["overflow"] = "shave"
+            if shave_digest is not None:
+                submission_obj["shaveCanonicalDigest"] = shave_digest
 
         eval_key = sha256_canonical({
             "headSha": eff_head_sha,
