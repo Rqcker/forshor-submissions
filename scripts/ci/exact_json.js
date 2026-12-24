@@ -3,7 +3,10 @@
 // more) is read here, given a handle and a receipt, and written back for the Python publisher, which hashes it. JSON.parse turns an
 // integer above 2^53 into a double and JSON.stringify writes that double back as "1.725436586697641e+69", so the record no longer
 // matched its own digest and the publisher refused it. parseExact reads such an integer as a marker string holding its digits and
-// stringifyExact writes the digits back as a number; every other value is JSON's own.
+// stringifyExact writes the digits back as a number. The same holds for a number with a fraction or exponent that JSON.stringify would
+// spell differently: Python writes an integral float as "97740583.0", JavaScript writes it back as "97740583", and the Python publisher's
+// canonical JSON (and so a ForShor-Rust record's seal) differs. Such a number is read as a marker holding its exact text and written back
+// verbatim. Every other value is JSON's own.
 const MARK = '\u{1F522}exact-int:';          // a marker no record carries; never reaches the file
 const NUMBER = /-?\d+(\.\d+)?([eE][+-]?\d+)?/y;
 
@@ -19,7 +22,9 @@ function mark(text) {
       NUMBER.lastIndex = i;
       const m = NUMBER.exec(text);
       const token = m ? m[0] : c;
-      out += m && m[1] === undefined && m[2] === undefined && !Number.isSafeInteger(Number(token)) ? `"${MARK}${token}"` : token;
+      const integer = m && m[1] === undefined && m[2] === undefined;
+      const exact = integer ? Number.isSafeInteger(Number(token)) : !m || JSON.stringify(Number(token)) === token;
+      out += exact ? token : `"${MARK}${token}"`;
       i += token.length;
     } else { out += c; i += 1; }
   }
@@ -27,6 +32,6 @@ function mark(text) {
 }
 
 const parseExact = text => JSON.parse(mark(text));
-const stringifyExact = value => JSON.stringify(value).replace(new RegExp(`"${MARK}(-?\\d+)"`, 'gu'), '$1');
+const stringifyExact = value => JSON.stringify(value).replace(new RegExp(`"${MARK}(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)"`, 'gu'), '$1');
 
 module.exports = { parseExact, stringifyExact };

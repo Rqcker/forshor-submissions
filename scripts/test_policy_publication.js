@@ -503,10 +503,21 @@ test('a large integer in a verification record is written back exactly', () => f
 test('parseExact reads every other value as JSON.parse does', () => {
   const text = `{"a":[1,-2,3.5,1e3,true,null,"s",{"k":${BIG}}],"n":9007199254740991,"f":1628644042547.186}`;
   const plain = JSON.parse(text), exact = parseExact(text);
-  assert.equal(stringifyExact(exact), JSON.stringify(plain).replace(/1\.7254365866976\d+e\+69/, BIG), 'only the large integer differs');
+  assert.equal(stringifyExact(exact), text, 'the large integer and the exponent-form number are written back as read');
   assert.ok(stringifyExact(parseExact('["a \\" 123456789012345678901 b"]')).includes('a \\" 123456789012345678901 b'), 'a number inside a string is not touched');
-  assert.deepEqual(exact.a.slice(0, 7), plain.a.slice(0, 7));
+  assert.deepEqual([...exact.a.slice(0, 3), ...exact.a.slice(4, 7)], [...plain.a.slice(0, 3), ...plain.a.slice(4, 7)]);
   assert.equal(exact.n, plain.n); assert.equal(exact.f, plain.f);
+});
+
+// A ForShor-Rust record is sealed over Python's canonical JSON, where an integral float is "97740583.0" (PR 434's bills: a PTP band's
+// T). JSON.parse + JSON.stringify wrote it back as 97740583, Python then read an int, and the publisher refused the record ("verification
+// seal digest mismatch"). Every number JSON.stringify would spell differently is written back verbatim.
+test('an integral float or an exponent-form number in a verification record is written back verbatim', () => {
+  const text = '{"bills":[{"T":97740583.0,"Q":6362,"eps":1e-2,"x":-3.0E5,"y":0.5,"z":2.50}],"n":12345678901234567890123}';
+  assert.equal(stringifyExact(parseExact(text)), text);
+  assert.notEqual(JSON.stringify(JSON.parse(text)), text, 'control: the plain round trip changes it');
+  assert.equal(parseExact(text).bills[0].Q, 6362);
+  assert.equal(parseExact(text).bills[0].y, 0.5);
 });
 
 // A real verification record (scripts/tests/large_integer_tree_verification.json: its printed tree and digest, as the verifier wrote them).
