@@ -40,14 +40,16 @@ INPUTS = ["TableGeneration", "TableGeneration.lean", "scripts/verifier.py",
 CARRIED = {
     # ForShor-Rust intake rulings (Rejected verdicts, priced-only results, no A^2 Z, archive after the publisher
     # preflight, compose designs on the Order Finding board, compose names its PhaseProduct entry, ForShor-Rust
-    # v1.0.1 pin): stricter refusals only, no change to any published
-    # score. Keeps the launch carries (098ed0fa, 01d74b1e) and adds main's fingerprint at 9c41fb98 (84eb85de), so a
+    # v1.0.1 pin, adaptive_b3 refused as a leaf by name): stricter refusals only, no change to any published
+    # score. Keeps the launch carries (098ed0fa, 01d74b1e) and main's fingerprint at 9c41fb98 (84eb85de), so a
     # verification archived under it (one whose publication was refused before the epoch migration) is found again
-    # and published by the maintainer's recovery.
-    "d30e614131d55ef89175a062ed91663ba40f85016a919dbab20b1361be9389a3": (
+    # and published by the maintainer's recovery, and adds main's fingerprint at e41cfee (d30e6141, this change's
+    # merge base; no published row declares an adaptive_b3 leaf).
+    "dc6b7675e59407607c8e322816cb1a642ecdd7531121908b4bd01e74036f3ccb": (
         "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
         "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
         "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
+        "d30e614131d55ef89175a062ed91663ba40f85016a919dbab20b1361be9389a3",
     ),
 }
 

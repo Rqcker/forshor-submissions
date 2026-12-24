@@ -91,6 +91,14 @@ A2Z_REFUSAL = (
     "ptp_squarer_a2z_refused: ptp_squarer_a2z builds an A^2 Z squarer circuit, which is not the circuit any board scores "
     "(PhaseTripleProduct multiplies three registers A, B and Z); remove ptp_squarer_a2z"
 )
+# adaptive_b3 is a ForShor-Rust primitive selector, never a leaf: the pinned binary's leaf menus refuse it on every board
+# (`leaf_not_offered`; `leaf_selector` in board "compose") and neither product board prices the primitive. Refused by name
+# wherever a leaf is declared; the site contract and builder check (`ADAPTIVE_B3_LEAF_REFUSAL`) print the same sentence.
+ADAPTIVE_B3_LEAF_REFUSAL = (
+    'adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf; ForShor-Rust offers adaptive-b3 only as a primitive selector (backend "adaptive-b3"), '
+    "and the PhaseProduct and PhaseTripleProduct boards do not price it; remove the adaptive_b3 leaf and choose a leaf the board offers: "
+    "rotations or uniform on any board, signed_product or cma off the PhaseTripleProduct board, hwp or load_free_leaf_p in an order-finding design"
+)
 NOT_PRICED_CODE = "not_priced"
 # Result states that carry no complete price: never verified, archived or published.
 UNPRICED_STATES = frozenset({"needs_derivation", "archived_reference"})
@@ -1142,8 +1150,8 @@ def _validate_leaf_spec(
             raise StrictSubmissionError(f"{where}.method: unsupported synthesis method {lf.get('method')!r}")
     elif form == "uniform":
         _check_keys(lf, frozenset({"schema", "form"}), where)
-    elif form == "adaptive_b3" and allow_extended:
-        _check_keys(lf, frozenset({"schema", "form"}), where)
+    elif form == "adaptive_b3":
+        raise StrictSubmissionError(ADAPTIVE_B3_LEAF_REFUSAL)
     elif form == "signed_product":
         if board == "ptp":
             raise StrictSubmissionError(f"{where}: signed_product is not supported on board 'ptp'")
@@ -1987,20 +1995,9 @@ def _read_seal_key(key_file: Optional[Path]) -> Optional[bytes]:
 
 
 def _normalize_submitted_selectors(submitted: Dict[str, Any], mode: str) -> Dict[str, Any]:
-    """Normalize `uniform` -> `catalytic-b2` and `adaptive_b3` -> `adaptive-b3` primitive selectors."""
+    """Normalize the `uniform` leaf to the `catalytic-b2` primitive selector (`adaptive_b3` is no leaf: refused at validation)."""
     if not submitted:
         return {}
-    leaf = submitted.get("submitted_phase_leaf")
-    if isinstance(leaf, dict) and leaf.get("form") == "adaptive_b3":
-        if "submitted_primitive" in submitted:
-            raise StrictSubmissionError("exclusive_primitive_leaf: cannot combine submitted_primitive with submitted_phase_leaf")
-        out = {k: v for k, v in submitted.items() if k != "submitted_phase_leaf"}
-        out["submitted_primitive"] = {
-            "schema": "forshor.primitive-selection/v1",
-            "scope": "ptp" if mode == "PhaseTripleProduct" else "pp",
-            "backend": "adaptive-b3",
-        }
-        return out
     return export_site_v2.normalize_uniform_leaf(submitted, mode)
 
 
@@ -2051,7 +2048,7 @@ def needs_compose_route(canonical_sub: Dict[str, Any], submitted: Optional[Dict[
         * `catalytic` `step4` + `HRS-PP-hybrid`
         * `4^7` 7-slot HRS cuts (`leading_bit`/`classic` on `wide`/`carry`/`accum`/`low`)
         * `multiplier` (`quotient_stream` / `split_step_compare`)
-        * extended leaves (`hwp`, `load_free_leaf_p`, `adaptive_b3`) or `adaptive-b3` primitive
+        * extended leaves (`hwp`, `load_free_leaf_p`) or `adaptive-b3` primitive
         * `mlowgate`, `parity_iqft`/`iqft`, explicit `transforms`, `provider`, `preparations`, `sizes`,
           `pool_ppb`, `shares_ppb`, `limit_ppb`, or `power_order` with compose-only selectors
     """
@@ -2093,7 +2090,7 @@ def needs_compose_route(canonical_sub: Dict[str, Any], submitted: Optional[Dict[
 
     # Extended leaves & adaptive-b3 primitive on board: "full"
     leaf = sub.get("submitted_phase_leaf")
-    if isinstance(leaf, dict) and leaf.get("form") in ("hwp", "load_free_leaf_p", "adaptive_b3"):
+    if isinstance(leaf, dict) and leaf.get("form") in ("hwp", "load_free_leaf_p"):
         return True
     prim = sub.get("submitted_primitive")
     if isinstance(prim, dict) and prim.get("backend") in ("adaptive-b3", "adaptiveB3"):

@@ -2527,7 +2527,7 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
         ("split_step_compare", {**base_full, "multiplier": {"topology": "split_step_compare", "profile": "split-step4-kicks"}, "submitted": {"submitted_readout": "semiclassical"}}),
         ("leaf_hwp", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": False}}}),
         ("leaf_load_free", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}),
-        ("leaf_adaptive_b3", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}),
+        ("primitive_adaptive_b3", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_primitive": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "adaptive-b3"}}}),
         ("mlowgate", {**base_full, "mlowgate": _sample_mlowgate_doc(), "submitted": {"submitted_readout": "semiclassical"}}),
         ("parity_iqft", {**base_full, "power_order": "descending", "parity_iqft": {"cutoff": 2, "words": [{"d": 2, "negative": "t"}]}, "submitted": {}}),
     ]
@@ -2567,11 +2567,29 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
     with pytest.raises(starter.StarterError, match="^ptp_squarer_a2z_refused: "):
         starter.validate_native_submission(ptp_sq, allow_experiment=False)
 
-    for lf_form in ("uniform", "adaptive_b3"):
-        ptp_lf = _sample_ptp_submission()
-        ptp_lf["submitted"] = {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": lf_form}}
-        assert intake_rust.validate_submission_doc(ptp_lf, allow_experiment=False)["submitted"]["submitted_phase_leaf"]["form"] == lf_form
-        assert starter.validate_native_submission(ptp_lf, allow_experiment=False)["submitted"]["submitted_phase_leaf"]["form"] == lf_form
+    ptp_lf = _sample_ptp_submission()
+    ptp_lf["submitted"] = {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "uniform"}}
+    assert intake_rust.validate_submission_doc(ptp_lf, allow_experiment=False)["submitted"]["submitted_phase_leaf"]["form"] == "uniform"
+    assert starter.validate_native_submission(ptp_lf, allow_experiment=False)["submitted"]["submitted_phase_leaf"]["form"] == "uniform"
+
+    # adaptive_b3 is not a leaf (ForShor-Rust offers adaptive-b3 only as a primitive selector): the intake and the starter
+    # pack refuse it by name, with one sentence, on every board and as a compose leaf.
+    assert intake_rust.ADAPTIVE_B3_LEAF_REFUSAL == starter.ADAPTIVE_B3_LEAF_REFUSAL
+    b3_leaf = {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}
+    b3_docs = {
+        "pp": {**_sample_pp_submission(), "submitted": {"submitted_phase_leaf": b3_leaf}},
+        "ptp": {**_sample_ptp_submission(), "submitted": {"submitted_phase_leaf": b3_leaf}},
+        "full": {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": b3_leaf}},
+        "compose": {**json.loads((REPO_ROOT / "evaluation/starter/pack/templates/compose_extended_submission.json").read_text(encoding="utf-8")),
+                    "leaf": {"form": "adaptive_b3"}},
+    }
+    for board, doc in b3_docs.items():
+        with pytest.raises(intake_rust.StrictSubmissionError) as e_in:
+            intake_rust.validate_submission_doc(doc, allow_experiment=False)
+        assert str(e_in.value) == intake_rust.ADAPTIVE_B3_LEAF_REFUSAL, board
+        with pytest.raises(starter.StarterError) as e_st:
+            starter.validate_native_submission(doc, allow_experiment=False)
+        assert str(e_st.value) == starter.ADAPTIVE_B3_LEAF_REFUSAL, board
 
     # Verify full 4-delta fan-out on shave PP, HRS full, and direct board="compose" via verify_only + rust_verifier!
     compose_tpl_path = REPO_ROOT / "evaluation/starter/pack/templates/compose_extended_submission.json"
@@ -2731,7 +2749,7 @@ def test_extended_live_forshor_rust_binary_parity(tmp_path: Path):
         ("full_load_free_leaf", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}, 4),
         ("full_mlowgate", {"board": "full", "phaseProductEntry": ppe, "mlowgate": _sample_mlowgate_doc(), "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
         ("full_parity_iqft", {"board": "full", "phaseProductEntry": ppe, "power_order": "descending", "parity_iqft": {"cutoff": 2, "words": [{"d": 2, "negative": "t"}]}, "sizes": [{"n": 16, "work": 24, "rounds": 8}], "request": pp_tpl["request"], "submitted": {}}, 4),
-        ("full_adaptive_b3_small", {"board": "full", "phaseProductEntry": ppe, "sizes": [{"n": 16, "work": 24, "rounds": 8}], "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, 4),
+        ("full_adaptive_b3_primitive_small", {"board": "full", "phaseProductEntry": ppe, "sizes": [{"n": 16, "work": 24, "rounds": 8}], "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_primitive": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "adaptive-b3"}}}, 4),
     ]
 
     for label, doc, min_bills in live_docs:

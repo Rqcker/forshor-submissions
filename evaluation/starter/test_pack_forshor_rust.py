@@ -441,7 +441,6 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("pp_modmul", {**pp_base, "request": {**pp_base["request"], "pp_modmul_score": True}}),
         ("pp_scan", {**pp_base, "request": {**pp_base["request"], "exact_widths": False}}),
         ("ptp_uniform", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "uniform"}}}),
-        ("ptp_b3", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}),
     ):
         p = tmp_path / f"ok_{name}.json"
         p.write_text(json.dumps(ok_doc), encoding="utf-8")
@@ -459,6 +458,11 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("lf_seed_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("hrs_mult_bad", {**full_ppe, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
         ("q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient_stream", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_has_no_scratch"),
+        # adaptive_b3 is not a leaf (a ForShor-Rust primitive selector): refused by name on every board and in compose.
+        ("pp_b3", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),
+        ("ptp_b3", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),
+        ("full_b3", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),
+        ("compose_b3", {"board": "compose", "contract_version": 1, "leaf": {"form": "adaptive_b3"}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),
     ):
         p = tmp_path / f"bad_{name}.json"
         p.write_text(json.dumps(bad_doc), encoding="utf-8")

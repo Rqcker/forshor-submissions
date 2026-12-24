@@ -233,6 +233,15 @@ class StarterError(ValueError):
     pass
 
 
+# adaptive_b3 is a ForShor-Rust primitive selector, never a leaf: the binary's leaf menus refuse it on every board, and
+# neither product board prices the primitive. The intake (`intake_rust.ADAPTIVE_B3_LEAF_REFUSAL`) refuses it with this sentence.
+ADAPTIVE_B3_LEAF_REFUSAL = (
+    'adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf; ForShor-Rust offers adaptive-b3 only as a primitive selector (backend "adaptive-b3"), '
+    "and the PhaseProduct and PhaseTripleProduct boards do not price it; remove the adaptive_b3 leaf and choose a leaf the board offers: "
+    "rotations or uniform on any board, signed_product or cma off the PhaseTripleProduct board, hwp or load_free_leaf_p in an order-finding design"
+)
+
+
 # -------------------------------------------------------------------------------------- lazy legacy engine
 _LEGACY_LOADED = False
 _LEGACY: Dict[str, Any] = {}
@@ -982,8 +991,10 @@ def _validate_leaf_spec(lf: Any, *, where: str, require_schema: bool, board: str
         allowed_m = SYNTHESIS_METHODS if not require_schema else (SYNTHESIS_METHODS - {"ross_selinger"})
         if lf.get("method") not in allowed_m:
             raise StarterError(f"{where}.method: expected one of {sorted(allowed_m)}")
-    elif form in ("uniform", "adaptive_b3"):
+    elif form == "uniform":
         _check_keys(lf, frozenset({"schema", "form"}), where)
+    elif form == "adaptive_b3":
+        raise StarterError(ADAPTIVE_B3_LEAF_REFUSAL)
     elif form == "signed_product":
         if board == "ptp":
             raise StarterError(f"{where}: signed_product is not supported on board 'ptp'")
@@ -1921,12 +1932,12 @@ def _normalize_submitted_for_cli(submitted: Dict[str, Any], mode: str) -> Dict[s
     if not submitted:
         return {}
     leaf = submitted.get("submitted_phase_leaf")
-    if isinstance(leaf, dict) and leaf.get("form") in ("uniform", "adaptive_b3"):
+    if isinstance(leaf, dict) and leaf.get("form") == "uniform":
         out = {k: v for k, v in submitted.items() if k != "submitted_phase_leaf"}
         out["submitted_primitive"] = {
             "schema": "forshor.primitive-selection/v1",
             "scope": "ptp" if mode == "PhaseTripleProduct" else "pp",
-            "backend": "catalytic-b2" if leaf["form"] == "uniform" else "adaptive-b3",
+            "backend": "catalytic-b2",
         }
         return out
     return dict(submitted)
@@ -1951,7 +1962,7 @@ def needs_compose_route(payload: Dict[str, Any]) -> bool:
     if req.get("scratch_negation") is True:
         return True
     leaf = sub.get("submitted_phase_leaf")
-    if isinstance(leaf, dict) and leaf.get("form") in ("hwp", "load_free_leaf_p", "adaptive_b3"):
+    if isinstance(leaf, dict) and leaf.get("form") in ("hwp", "load_free_leaf_p"):
         return True
     prim = sub.get("submitted_primitive")
     if isinstance(prim, dict) and prim.get("backend") in ("adaptive-b3", "adaptiveB3"):

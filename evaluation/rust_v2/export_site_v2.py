@@ -6848,7 +6848,7 @@ def _needs_compose_route(submission_doc: dict[str, Any], submitted: Optional[dic
     if req.get("scratch_negation") is True:
         return True
     leaf = sub.get("submitted_phase_leaf")
-    if isinstance(leaf, dict) and leaf.get("form") in ("hwp", "load_free_leaf_p", "adaptive_b3"):
+    if isinstance(leaf, dict) and leaf.get("form") in ("hwp", "load_free_leaf_p"):
         return True
     prim = sub.get("submitted_primitive")
     if isinstance(prim, dict) and prim.get("backend") in ("adaptive-b3", "adaptiveB3"):
@@ -6919,14 +6919,9 @@ def _build_compose_cli_request(submission_doc: dict[str, Any], delta: str) -> di
 
     req = submission_doc["request"]
     raw_sub = submission_doc.get("submitted") or {}
+    # `adaptive_b3` is not a leaf (`intake_rust.ADAPTIVE_B3_LEAF_REFUSAL`): it is never rewritten into the adaptive-b3
+    # primitive here, so a stray one reaches the binary as the leaf it names and is refused there.
     sub = normalize_uniform_leaf(raw_sub, req["mode"])
-    if isinstance(sub.get("submitted_phase_leaf"), dict) and sub["submitted_phase_leaf"].get("form") == "adaptive_b3":
-        sub = {k: v for k, v in sub.items() if k != "submitted_phase_leaf"}
-        sub["submitted_primitive"] = {
-            "schema": "forshor.primitive-selection/v1",
-            "scope": "ptp" if req["mode"] == "PhaseTripleProduct" else "pp",
-            "backend": "adaptive-b3",
-        }
     readout = sub.get("submitted_readout", "coherent")
     power_order = submission_doc.get("power_order") or ("descending" if readout == "semiclassical" else "ascending")
     sizes = list(submission_doc.get("sizes") or [{"n": 2048, "work": 2347, "rounds": 4095}])
@@ -7130,8 +7125,6 @@ def _site_compose_leaf(leaf: Any) -> Optional[dict[str, Any]]:
         return {"form": "rotations", "method": str(leaf.get("method", "ross_selinger"))}
     if form in ("signed_product", "uniform"):
         return {"form": form}
-    if form == "adaptive_b3":
-        return {"form": "adaptive_b3"}
     if form == "cma":
         out: dict[str, Any] = {"form": "cma", "maxError": str(leaf["max_error"])}
         if leaf.get("max_leaf_bits") is not None:
