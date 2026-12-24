@@ -334,6 +334,24 @@ def verifier_release(pin: Optional[Dict[str, Any]] = None, *, pin_path: Optional
             "d1SourcesSha256": str(src.get("d1SourcesSha256") or "")}
 
 
+# ForShor-Rust releases that price the quotient_stream multiplier by its verified scratch-free lowering
+# (`Shor.AF.Quotient`: Census.step3UB(n+1) + Census.step4UB(n+1, w) Toffoli per round at 4 T each, clean peak
+# 2 + indexWidth(w), no Step-4 product pair), by edition. v1.0.1 priced Steps 3 and 4 at 4(n+w+2) T per round, about
+# 190,000 times too low at n = 2048 (owner ruling 2026-12-24): while CI runs any other release, quotient_stream stays
+# refused (`intake_rust.QUOTIENT_STREAM_REFUSAL`).
+QUOTIENT_STREAM_PRICED_EDITIONS = frozenset({
+    "38cd635fed632ee2b06bbac18c4614a8ef08c1d5afa417dfa8ad37f0fe4badb6",  # v1.0.2
+})
+
+
+def quotient_stream_priced(pin: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether the release CI runs prices quotient_stream by the verified lowering (fail-closed on any pin error)."""
+    try:
+        return verifier_release(pin)["edition"] in QUOTIENT_STREAM_PRICED_EDITIONS
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def verifier_view(pin: Dict[str, Any]) -> Dict[str, Any]:
     """The pin as the binary installer reads it: the verifier release's version, commit, edition and targets."""
     rel = verifier_release(pin)

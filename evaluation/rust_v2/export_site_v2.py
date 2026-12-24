@@ -7250,8 +7250,9 @@ def _deltas_for_rust_v1(submission_doc: dict[str, Any], board: str, submitted: O
 # The site's `composeSpecSchema` (strict): only these keys, in this shape, may be published.
 COMPOSE_SPEC_SCHEMA = "forshor-rust.compose-spec/v1"
 _SITE_MULTIPLIERS = ("reference", "quotient_stream", "split_step_compare")
-# `intake_rust.QUOTIENT_STREAM_REFUSAL`, word for word: the quotient_stream topology and its quotient-* profiles are not
-# offered, so the exporter neither routes one to the binary nor writes a composeSpec that names it.
+# `intake_rust.QUOTIENT_STREAM_REFUSAL`, word for word: while CI runs a release that does not price the quotient_stream
+# topology by its verified lowering (`epoch_rust.quotient_stream_priced`), the exporter neither routes one to the binary nor
+# writes a composeSpec that names it.
 QUOTIENT_STREAM_REFUSAL = (
     'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
@@ -7259,7 +7260,7 @@ QUOTIENT_STREAM_REFUSAL = (
 
 
 def _refuse_quotient_stream(multiplier: Any) -> None:
-    if _multiplier_topology(multiplier) == "quotient_stream":
+    if _multiplier_topology(multiplier) == "quotient_stream" and not epoch_rust.quotient_stream_priced():
         raise ValueError(QUOTIENT_STREAM_REFUSAL)
 
 

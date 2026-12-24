@@ -462,11 +462,8 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("hwp_meas_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}, "measure_under_control"),
         ("pp_lf_seed_bad", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("lf_seed_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
-        ("hrs_mult_bad", {**full_ppe, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "quotient_stream_unavailable: "),
-        ("q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient_stream", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_stream_unavailable: "),
-            # quotient_stream and its quotient-* profiles are not offered: refused by name, on full and in compose.
-            ("full_quotient", {**full_ppe, "multiplier": "quotient-exact", "submitted": {"submitted_readout": "semiclassical"}}, "quotient_stream_unavailable: the quotient_stream multiplier topology"),
-            ("compose_quotient", {"board": "compose", "contract_version": 1, "multiplier": {"topology": "quotient_stream"}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_stream_unavailable: the quotient_stream multiplier topology"),
+        ("hrs_mult_bad", {**full_ppe, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
+        ("q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient_stream", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_has_no_scratch"),
         # adaptive_b3 is not a leaf (a ForShor-Rust primitive selector): refused by name on every board and in compose.
         ("pp_b3", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),
         ("ptp_b3", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),

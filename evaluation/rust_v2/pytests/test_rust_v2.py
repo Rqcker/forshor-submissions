@@ -2526,6 +2526,7 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
                 "low": {"cut": "classic", "m": 40},
             },
         }}),
+        ("quotient_stream", {**base_full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical"}}),
         ("split_step_compare", {**base_full, "multiplier": {"topology": "split_step_compare", "profile": "split-step4-kicks"}, "submitted": {"submitted_readout": "semiclassical"}}),
         ("leaf_hwp", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": False}}}),
         ("leaf_load_free", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}),
@@ -2703,10 +2704,10 @@ def test_extended_principled_refusals_fail_closed():
         ("ptp_squarer_mixed_ov", {**ptp, "request": {**ptp["request"], "ptp_squarer_a2z": True, "overflow": ["grow", "shave"]}}, "ptp_squarer_a2z_refused"),
         ("hwp_measured_uncompute_full", {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}, "measure_under_control"),
         ("load_free_seed_not_fresh_full", {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
-        ("hrs_plus_quotient_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "quotient_stream_unavailable"),
+        ("hrs_plus_quotient_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
         ("hrs_plus_split_full", {**full, "multiplier": "split_step_compare", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
-        ("quotient_scratch_qft_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {"scratch": {"backend": "ross_selinger", "target": "exact"}}}}}}, "quotient_stream_unavailable"),
-        ("quotient_scratch_driver_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_aqft_driver": {"schema": "forshor.aqft-driver/v1", "scratch": {"choice": "classic", "m": 32}}}}, "quotient_stream_unavailable"),
+        ("quotient_scratch_qft_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {"scratch": {"backend": "ross_selinger", "target": "exact"}}}}}}, "quotient_has_no_scratch"),
+        ("quotient_scratch_driver_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_aqft_driver": {"schema": "forshor.aqft-driver/v1", "scratch": {"choice": "classic", "m": 32}}}}, "quotient_has_no_scratch"),
         ("noncausal_semi_asc", {**full, "power_order": "ascending", "submitted": {"submitted_readout": "semiclassical"}}, "noncausal_feedback_order"),
         ("semi_with_parity_iqft", {**full, "parity_iqft": {"cutoff": 2, "words": [{"d": 2, "negative": "t"}]}, "submitted": {"submitted_readout": "semiclassical"}}, "measured_has_no_iqft"),
         ("mlowgate_noncausal", {**full, "mlowgate": _sample_mlowgate_doc(noncausal=True), "submitted": {"submitted_readout": "semiclassical"}}, "mlowgate_noncausal_ffphase"),
@@ -2714,8 +2715,8 @@ def test_extended_principled_refusals_fail_closed():
         ("compose_missing_cv", {"board": "compose", "multiplier": "quotient_stream", "modules": {"m": "leaf"}, "use": {"default": "m"}}, "contract_version_required"),
         ("compose_hwp_meas_bad", {"board": "compose", "contract_version": 1, "leaf": {"form": "hwp", "r_cap": 8, "measured_uncompute": True}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "measure_under_control"),
         ("compose_lf_seed_bad", {"board": "compose", "contract_version": 1, "leaf": {"form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "seed_not_fresh"),
-        ("compose_hrs_mult_bad", {"board": "compose", "contract_version": 1, "comparator": {"kind": "hrs"}, "multiplier": "quotient_stream", "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_stream_unavailable"),
-        ("compose_q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient-exact", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_stream_unavailable"),
+        ("compose_hrs_mult_bad", {"board": "compose", "contract_version": 1, "comparator": {"kind": "hrs"}, "multiplier": "quotient_stream", "modules": {"m": "leaf"}, "use": {"default": "m"}}, "comparator_multiplier_conflict"),
+        ("compose_q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient-exact", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_has_no_scratch"),
         ("exclusive_prim_leaf", {**pp, "submitted": {"submitted_primitive": {"schema": "forshor.primitive-selection/v1", "backend": "catalytic-b2", "scope": "pp"}, "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "uniform"}}}, "exclusive_primitive_leaf"),
         ("cma_rest_no_cut", {**pp, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "cma", "max_error": "25e-5", "rest": "fallback"}}}, "cma_rest_without_cutoff"),
     ]
@@ -2752,6 +2753,7 @@ def test_extended_live_forshor_rust_binary_parity(tmp_path: Path):
         ("full_shave_cat_step2", {"board": "full", "phaseProductEntry": ppe, "request": {**pp_tpl["request"], "overflow": "shave"}, "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step2": {"backend": "catalytic", "max_error": "2e-7"}}}}}}, 4),
         ("full_hrs_cat_step4", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step4": {"backend": "catalytic", "max_error": "2e-7"}}}}}}, 4),
         ("full_hrs_7slots", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid", "submitted_hybrid_step3": "flag_carry", "submitted_scaled_catalytic_route": "B-ext", "submitted_hybrid_approx_ct": {"schema": "forshor.hybrid-approx-ct/v2", "t1": {"cut": "truncated", "t": 40}, "t2": {"cut": "leading_bit", "t": 40}, "t5": {"cut": "classic", "m": 40}, "wide": {"cut": "leading_bit", "t": 40}, "carry": {"cut": "classic", "m": 40}, "accum": {"cut": "truncated", "t": 40}, "low": {"cut": "classic", "m": 40}}}}, 4),
+        ("full_quotient_stream", {"board": "full", "phaseProductEntry": ppe, "multiplier": "quotient_stream", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
         ("full_split_step", {"board": "full", "phaseProductEntry": ppe, "multiplier": "split_step_compare", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
         ("full_load_free_leaf", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}, 4),
         ("full_mlowgate", {"board": "full", "phaseProductEntry": ppe, "mlowgate": _sample_mlowgate_doc(), "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
@@ -3012,12 +3014,13 @@ def test_live_emitters_and_compose_export_site_v2(tmp_path: Path):
     assert all(p["panel"]["shave"]["synthesis"] == "direct" for p in pub_sh["priced"])
 
     # 2. forshor-rust-v1 compose exports (composeSpec, scratch_negation on full, step1 kick, 4^7 HRS cuts,
-    #    split_step_compare, load_free_leaf_p, mlowgate, pp_modmul_score; ptp_squarer_a2z is refused everywhere)!
+    #    quotient_stream, split_step_compare, load_free_leaf_p, mlowgate, pp_modmul_score; ptp_squarer_a2z is refused everywhere)!
     compose_cases: list[tuple[str, Dict[str, Any], int, str]] = [
         ("compose_tpl", comp_tpl, 4, "composeSpec"),
         ("full_scratch", {"board": "full", "phaseProductEntry": ppe, "request": {**pp_tpl["request"], "scratch_negation": True}, "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("full_step1_kick", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step1": {"backend": "selective_kick", "max_gradient_bits": 16}}}}}}, 4, "composeSpec"),
         ("full_hrs_4pow7", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid", "submitted_hybrid_step3": "flag_carry", "submitted_scaled_catalytic_route": "B-ext", "submitted_hybrid_approx_ct": {"schema": "forshor.hybrid-approx-ct/v2", "t1": {"cut": "truncated", "t": 40}, "t2": {"cut": "leading_bit", "t": 40}, "t5": {"cut": "classic", "m": 40}, "wide": {"cut": "leading_bit", "t": 40}, "carry": {"cut": "classic", "m": 40}, "accum": {"cut": "truncated", "t": 40}, "low": {"cut": "classic", "m": 40}}}}, 4, "composeSpec"),
+        ("full_quotient", {"board": "full", "phaseProductEntry": ppe, "multiplier": "quotient_stream", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("full_split_step", {"board": "full", "phaseProductEntry": ppe, "multiplier": "split_step_compare", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("full_load_free", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}, 4, "composeSpec"),
         ("full_mlowgate", {"board": "full", "phaseProductEntry": ppe, "mlowgate": _sample_mlowgate_doc(), "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
@@ -3763,12 +3766,16 @@ def test_compose_without_phase_product_entry_is_rejected_before_any_record():
     assert intake_rust.validate_submission_doc({**bare, "experiment": True})["experiment"] is True
 
 
-def test_quotient_stream_multiplier_refused_by_name_everywhere(tmp_path: Path):
-    """The quotient_stream topology and every quotient-* profile or alias that routes to ForShor-Rust's quotient-stream
-    assembly is refused up front, with one sentence, by the intake (full and compose), the starter pack and the exporter;
-    the reference and split_step_compare multipliers stay offered, and the starter templates use the reference multiplier."""
+def test_quotient_stream_multiplier_refused_by_name_under_a_release_that_misprices_it(tmp_path: Path, monkeypatch):
+    """Under a ForShor-Rust release that does not price quotient_stream by the verified lowering, the quotient_stream topology
+    and every quotient-* profile or alias that routes to the quotient-stream assembly is refused up front, with one sentence,
+    by the intake (full and compose), the starter pack and the exporter; the reference and split_step_compare multipliers stay
+    offered, and the starter templates use the reference multiplier."""
     sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
     import starter
+
+    monkeypatch.setattr(epoch_rust, "quotient_stream_priced", lambda pin=None: False)
+    monkeypatch.setattr(starter, "_quotient_stream_priced", lambda: False)
 
     sentence = intake_rust.QUOTIENT_STREAM_REFUSAL
     assert sentence.startswith("quotient_stream_unavailable: ")
@@ -3811,14 +3818,6 @@ def test_quotient_stream_multiplier_refused_by_name_everywhere(tmp_path: Path):
         intake_rust.verify_only(source_path=src, binary=dummy_bin, login="alice", verification_out=tmp_path / "v.json",
                                 result_out=tmp_path / "r.json", runner=lambda *a, **k: calls.append(a))
     assert str(e_v.value) == sentence and not calls and not (tmp_path / "v.json").exists()
-    out = tmp_path / "out.json"
-    proc = subprocess.run([sys.executable, "-B", str(EVAL_DIR / "rust_v2" / "intake_rust.py"), "--verify-only", "--policy", str(src),
-                           "--login", "alice", "--verification-out", str(tmp_path / "v2.json"), "--out", str(out),
-                           "--binary", str(dummy_bin)], capture_output=True, text=True, timeout=120)
-    verdict = json.loads(out.read_text(encoding="utf-8"))
-    assert proc.returncode == 1, proc.stderr
-    assert verdict["refused"] is True and verdict["fault"] == "verdict" and verdict["reason"] == sentence
-    assert not (tmp_path / "v2.json").exists()
 
     # Still offered: reference (the templates) and split_step_compare.
     for name in ("compose_extended_submission.json", "compose_on_entry_submission.json"):
@@ -3829,6 +3828,32 @@ def test_quotient_stream_multiplier_refused_by_name_everywhere(tmp_path: Path):
     for sel in ("reference", "split_step_compare", {"topology": "split_step_compare", "profile": "split-step4-kicks"}):
         intake_rust.validate_submission_doc({**compose_tpl, "multiplier": sel}, allow_experiment=False)
         starter.validate_native_submission({**compose_tpl, "multiplier": sel}, allow_experiment=False)
+
+
+def test_quotient_stream_multiplier_offered_with_the_release_that_prices_its_verified_lowering():
+    """ForShor-Rust v1.0.2 prices quotient_stream by the verified W1 lowering (Census.step3UB + step4UB Toffoli per round, 4 T
+    each, clean peak 2 + indexWidth(w), no Step-4 product pair): with the pin's verifier on it, the intake, the exporter and the
+    starter pack offer the topology and its profiles again; the starter pack and the intake name the same releases."""
+    sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
+    import starter
+
+    pin = epoch_rust.load_pin()
+    assert epoch_rust.verifier_release(pin)["version"] == "1.0.2"
+    assert epoch_rust.quotient_stream_priced(pin) is True and starter._quotient_stream_priced() is True
+    assert starter.QUOTIENT_STREAM_PRICED_EDITIONS == epoch_rust.QUOTIENT_STREAM_PRICED_EDITIONS
+    # The epoch-defining release (v1.0.1) alone does not price it.
+    assert epoch_rust.quotient_stream_priced({k: v for k, v in pin.items() if k != "verifier"}) is False
+    quotient_tags = sorted(t for t, (topo, _) in intake_rust.MULTIPLIER_TAG_TO_TOPO.items() if topo == "quotient_stream")
+    compose_tpl = json.loads((REPO_ROOT / "evaluation/starter/pack/templates/compose_on_entry_submission.json").read_text(encoding="utf-8"))
+    full = {"board": "full", "phaseProductEntry": "a" * 40, "request": _sample_pp_submission()["request"],
+            "submitted": {"submitted_readout": "semiclassical"}}
+    for sel in [*quotient_tags, {"topology": "quotient_stream"}, {"topology": "quotientStream"}]:
+        for doc in ({**compose_tpl, "multiplier": sel}, {**full, "multiplier": sel}):
+            intake_rust.validate_submission_doc(doc, allow_experiment=False)
+            starter.validate_native_submission(doc, allow_experiment=False)
+        cli = export_site_v2._build_compose_cli_request({**full, "multiplier": sel}, "1e-2")
+        assert cli["multiplier"] == sel
+        assert export_site_v2._site_compose_spec({"multiplier": sel}, delta="1e-2", rotations=0)["multiplier"] == "quotient_stream"
 
 
 # ---------------------------------------------------------------- Compatible verifier release (no epoch migration)

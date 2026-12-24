@@ -241,8 +241,21 @@ ADAPTIVE_B3_LEAF_REFUSAL = (
     "rotations or uniform on any board, signed_product or cma off the PhaseTripleProduct board, hwp or load_free_leaf_p in an order-finding design"
 )
 
-# The quotient_stream multiplier topology and its quotient-* profiles are not offered on any board. The intake
-# (`intake_rust.QUOTIENT_STREAM_REFUSAL`) refuses them with this sentence.
+# The quotient_stream multiplier topology and its quotient-* profiles are offered only with a ForShor-Rust release that
+# prices them by the verified lowering (`epoch_rust.QUOTIENT_STREAM_PRICED_EDITIONS`, v1.0.2 on); with the pack's pin
+# naming any other release they are refused with the intake's sentence (`intake_rust.QUOTIENT_STREAM_REFUSAL`).
+QUOTIENT_STREAM_PRICED_EDITIONS = frozenset({
+    "38cd635fed632ee2b06bbac18c4614a8ef08c1d5afa417dfa8ad37f0fe4badb6",  # v1.0.2
+})
+
+
+def _quotient_stream_priced() -> bool:
+    try:
+        return _load_pin().get("edition") in QUOTIENT_STREAM_PRICED_EDITIONS
+    except StarterError:
+        return False
+
+
 QUOTIENT_STREAM_REFUSAL = (
     'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
@@ -825,7 +838,7 @@ def _validate_multiplier(val: Any, where: str) -> str:
     if isinstance(val, str):
         if val not in MULTIPLIER_TAG_TO_TOPO:
             raise StarterError(f"{where}: unsupported multiplier_selector {val!r}")
-        if MULTIPLIER_TAG_TO_TOPO[val] == "quotient_stream":
+        if MULTIPLIER_TAG_TO_TOPO[val] == "quotient_stream" and not _quotient_stream_priced():
             raise StarterError(QUOTIENT_STREAM_REFUSAL)
         return MULTIPLIER_TAG_TO_TOPO[val]
     obj = _check_keys(val, frozenset({"topology", "profile"}), where)
@@ -851,7 +864,7 @@ def _validate_multiplier(val: Any, where: str) -> str:
     if topo_opt is not None and prof_topo is not None and topo_opt != prof_topo:
         raise StarterError(f"{where}: topology {topo_opt!r} disagrees with profile topology {prof_topo!r}")
     topo = topo_opt or prof_topo or "reference"
-    if topo == "quotient_stream":
+    if topo == "quotient_stream" and not _quotient_stream_priced():
         raise StarterError(QUOTIENT_STREAM_REFUSAL)
     return topo
 
