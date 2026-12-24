@@ -148,15 +148,27 @@ BOARD_OPERAND_WIDTH = 2048
 WIDTHS_NOT_BOARD = "widths_not_board"
 # Merged controlled taps are not offered: the published ancilla-free construction has one controlled tap per site
 # (`tapMerging: false`). The starter pack and the builder check print the same sentence.
-# A design priced through the composed wire format carries no ancilla-free circuit census, so its products grow (RULE-282).
+# An ancilla-free design priced through the composed wire format publishes the ancilla-free census ForShor-Rust prices it
+# by (`composeSpec.ancillaFree`, one site per ledger part), for the options measured to price every product site by the
+# ancilla-free kernel (RULE-282); every other option beside overflow "shave" there is refused with this sentence.
 COMPOSE_ANCILLA_FREE_REFUSAL = (
-    "compose_ancilla_free_not_offered: an ancilla-free product (overflow \"shave\") is published on the PhaseProduct and "
-    "PhaseTripleProduct boards and in a board \"full\" design priced on the order-finding request route, where its ancilla-free "
-    "circuit census is priced; a design priced through the composed wire format (board \"compose\", or a board \"full\" design "
-    "with compose-only options such as scratch negation, selective kicks, catalytic steps or transforms, a non-rotation leaf, a "
-    "primitive, an alternate multiplier or an explicit pool, transforms or sizes) publishes no ancilla-free census, so it may not "
-    "set overflow \"shave\"; set overflow to \"grow\" (or omit it), or drop the compose-only options"
+    "compose_ancilla_free_not_offered: an ancilla-free design (overflow \"shave\") priced through the composed wire format "
+    "(board \"compose\", or a board \"full\" design with compose-only options) runs every module at overflow \"shave\" with the "
+    "reference multiplier, no leaf or a rotation-method leaf, and catalysis or selective kicks only on the Fourier drivers and "
+    "the uncontrolled steps step2 and step4; it may not use a per-node overflow list, another leaf or module leaf options "
+    "(leaf_method, max_error, max_leaf_bits, rest), a primitive, a per-step tree or other module product options, an alternate "
+    "multiplier, kicks or catalysis on step1 or step5, the HRS comparator, mlowgate, iqft, provider, disabled_providers or "
+    "preparations; drop the option, or set overflow to \"grow\""
 )
+# The composed wire keys an ancilla-free design may carry (`compose_ancilla_free_refused`); its module keys and transforms.
+_AF_COMPOSE_KEYS = frozenset({
+    "schema", "title", "legacyCompat", "delta", "phaseProductEntry", "experiment", "board", "contract_version", "modules",
+    "use", "readout", "power_order", "synthesis", "pool_ppb", "shares_ppb", "limit_ppb", "sizes", "plan_sha256", "fourier",
+    "transforms", "leaf", "multiplier",
+})
+_AF_MODULE_KEYS = frozenset({"mode", "bands", "exact_widths", "overflow", "scratch_negation", "sliced_add"})
+_AF_TRANSFORM_KEYS = frozenset({"modulus", "selective_kick", "catalytic"})
+_AF_UNCONTROLLED_STEPS = frozenset({"step2", "step4"})
 TAP_MERGE_REFUSAL = (
     "tap_merge_not_offered: merged controlled taps (tap_merge or u4_merge set to true) are not offered on any board; the published "
     "ancilla-free construction has one controlled tap per site (tapMerging false); remove tap_merge and u4_merge or set them to false"
@@ -1310,8 +1322,38 @@ def _require_one_compose_program(modules: Dict[str, Any]) -> None:
     programs = [compose_module_program(m) for m in modules.values()]
     if any(p != programs[0] for p in programs[1:]):
         raise StrictSubmissionError(COMPOSE_MODULE_PROGRAM_REFUSAL)
-    if any(_module_shaves(m) for m in modules.values()):
-        raise StrictSubmissionError(COMPOSE_ANCILLA_FREE_REFUSAL)
+
+
+def compose_ancilla_free_refused(cli: Dict[str, Any]) -> bool:
+    """True when a composed wire request (a direct `compose` design, or a board "full" design routed there) runs an
+    ancilla-free product beside an option not offered with it (`COMPOSE_ANCILLA_FREE_REFUSAL`). A design whose modules all
+    grow is never refused here."""
+    modules = cli.get("modules")
+    if not isinstance(modules, dict) or not any(_module_shaves(m) for m in modules.values()):
+        return False
+    for m in modules.values():
+        if not isinstance(m, dict) or isinstance(m.get("overflow"), list) or set(m) - _AF_MODULE_KEYS:
+            return True
+        if m.get("scratch_negation") is True or m.get("sliced_add") is True:
+            return True
+    if set(cli) - _AF_COMPOSE_KEYS:
+        return True
+    mult = cli.get("multiplier")
+    if mult is not None and mult != "reference" and not (isinstance(mult, dict) and mult.get("topology") == "reference"
+                                                         and set(mult) == {"topology"}):
+        return True
+    leaf = cli.get("leaf")
+    if leaf is not None and not (isinstance(leaf, dict) and leaf.get("form") == "rotations"):
+        return True
+    transforms = cli.get("transforms")
+    if transforms is not None:
+        if not isinstance(transforms, dict) or set(transforms) - _AF_TRANSFORM_KEYS:
+            return True
+        for key in ("selective_kick", "catalytic"):
+            steps = transforms.get(key)
+            if steps is not None and (not isinstance(steps, dict) or set(steps) - _AF_UNCONTROLLED_STEPS):
+                return True
+    return False
 
 
 def _validate_primitive_spec(p: Any, *, where: str, require_schema: bool, board: str) -> Dict[str, Any]:
@@ -1902,6 +1944,8 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
 
     if "phaseProductEntry" not in out and "experiment" not in out:
         raise StrictSubmissionError(PP_ENTRY_MISSING_REFUSAL)
+    if compose_ancilla_free_refused(out):
+        raise StrictSubmissionError(COMPOSE_ANCILLA_FREE_REFUSAL)
     return out
 
 
@@ -2050,7 +2094,10 @@ def validate_submission_doc(doc: Any, *, allow_experiment: bool = True) -> Dict[
         out["shares_ppb"] = {k: _require_strict_int(v, f"shares_ppb.{k}") for k, v in doc["shares_ppb"].items()}
 
     if out.get("request") is not None and _module_shaves(out["request"]) and needs_compose_route(out):
-        raise StrictSubmissionError(COMPOSE_ANCILLA_FREE_REFUSAL)
+        # Gated on the composed wire request the design is priced by, the same as a direct compose design.
+        if isinstance(out["request"].get("overflow"), list) or compose_ancilla_free_refused(
+                build_compose_cli_request(out, out.get("delta", "1e-2"))):
+            raise StrictSubmissionError(COMPOSE_ANCILLA_FREE_REFUSAL)
     return out
 
 
@@ -2861,6 +2908,13 @@ def verify_only(
                     if delta != canonical_sub.get("delta", "1e-2"):
                         continue
                     raise _compose_budget_refusal(delta, ceiling_ppb=ceiling)
+                if is_shave:
+                    # The ancilla-free census the publisher prints (`composeSpec.ancillaFree`): every product site on the
+                    # ancilla-free kernel with its Toffoli-class cost, the sites adding up to the price (RULE-284).
+                    try:
+                        export_site_v2.compose_af_census(res, None)
+                    except ValueError as exc:
+                        raise StrictSubmissionError(str(exc)) from None
             if first_env is None:
                 first_env = env
             if circuit_ir_doc is None and isinstance(res.get("circuit_ir"), dict):

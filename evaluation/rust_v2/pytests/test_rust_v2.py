@@ -2545,16 +2545,19 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
         if label == "parity_iqft":
             assert "iqft" in cli_in and "parity_iqft" not in cli_in
 
-    # An ancilla-free product the composed wire format would price (shave + a catalytic step) is refused up front: a composed
-    # run publishes no ancilla-free circuit census (compose_ancilla_free_not_offered).
-    shave_cat = {**base_full, "request": {**base_full["request"], "overflow": "shave"}, "submitted": {
-        "submitted_readout": "semiclassical",
-        "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {
-            "schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step2": {"backend": "catalytic", "max_error": "2e-7"}}}}}}
+    # An ancilla-free design the composed wire format prices with a catalytic uncontrolled step is offered (its census is
+    # printed); catalysis on a controlled step stays refused up front (compose_ancilla_free_not_offered).
+    def shave_cat(step: str) -> Dict[str, Any]:
+        return {**base_full, "request": {**base_full["request"], "overflow": "shave"}, "submitted": {
+            "submitted_readout": "semiclassical",
+            "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {
+                "schema": "forshor.design-local/v1", "qft": {}, "phase_product": {step: {"backend": "catalytic", "max_error": "2e-7"}}}}}}
+    intake_rust.validate_submission_doc(shave_cat("step2"), allow_experiment=False)
+    starter.validate_native_submission(shave_cat("step2"), allow_experiment=False)
     with pytest.raises(intake_rust.StrictSubmissionError, match="^compose_ancilla_free_not_offered: "):
-        intake_rust.validate_submission_doc(shave_cat, allow_experiment=False)
+        intake_rust.validate_submission_doc(shave_cat("step1"), allow_experiment=False)
     with pytest.raises(starter.StarterError, match="^compose_ancilla_free_not_offered: "):
-        starter.validate_native_submission(shave_cat, allow_experiment=False)
+        starter.validate_native_submission(shave_cat("step1"), allow_experiment=False)
 
     # Product extended axes: pp_modmul_score, ptp_squarer_a2z, exact_widths=False, uniform/adaptive_b3 on ptp
     pp_mm = _sample_pp_submission()
@@ -4085,12 +4088,30 @@ def test_upfront_refusals_batch2_name_their_rule_before_any_work():
                   {**module, "exact_widths": True, "overflow": "grow"}, {**module, "tree": [0]}):
         accepted({**compose, "modules": {mid: module, "o": other}, "use": {"default": mid, "step2": "o"}})
 
-    # 2b. compose modules grow: an ancilla-free product is published on pp / ptp or a board "full" request
-    for ov in ("shave", ["grow", "shave"]):
-        refused({**compose, "modules": {mid: {**module, "overflow": ov}}}, intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
+    # 2b. an ancilla-free compose design is offered with the options whose census was measured (RULE-282): every module at
+    # overflow "shave", the reference multiplier, a rotation-method leaf or none, catalysis and kicks on step2 / step4 and the
+    # Fourier drivers. Per-node lists, other leaves and module leaf options, trees, primitives, other multipliers and controlled
+    # kicks stay refused.
+    shave_mod = {k: v for k, v in module.items() if k not in ("scratch_negation", "sliced_add")}
+    shave_mod.update(overflow="shave", exact_widths=True)
+    af_compose = {**compose, "modules": {mid: shave_mod}}
+    accepted(af_compose)
+    accepted({**af_compose, "modules": {mid: shave_mod, "b": dict(shave_mod)}, "use": {"default": mid, "step1": "b", "step5": "b"}})
+    accepted({**af_compose, "transforms": {"modulus": "7", "selective_kick": {"step2": {"max_gradient_bits": 16}},
+                                            "catalytic": {"step4": {"max_error": "1e-4"}}}})
+    accepted({**af_compose, "multiplier": "reference"})
+    for bad in ({**af_compose, "modules": {mid: {**shave_mod, "overflow": ["grow", "shave"]}}},
+                {**af_compose, "modules": {mid: {**shave_mod, "leaf_method": "signed"}}},
+                {**af_compose, "modules": {mid: {**shave_mod, "tree": [0]}}},
+                {**af_compose, "leaf": {"schema": "forshor.phase-leaf/v1", "form": "signed_product"}},
+                {**af_compose, "primitive": {"schema": "forshor.primitive-selection/v1", "backend": "catalytic-b2", "scope": "full"}},
+                {**af_compose, "multiplier": "quotient_stream"},
+                {**af_compose, "transforms": {"modulus": "7", "base": "3", "selective_kick": {"step1": {"max_gradient_bits": 16}}}},
+                {**af_compose, "transforms": {"modulus": "7", "base": "3", "catalytic": {"step5": {"max_error": "1e-4"}}}}):
+        refused(bad, intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
     accepted({**compose, "modules": {mid: {**module, "overflow": "grow"}}})
     assert starter.COMPOSE_ANCILLA_FREE_REFUSAL == intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL
-    # ... and so does a board "full" ancilla-free design that the composed wire format prices (kicks, catalysis, leaves)
+    # ... and the same gate holds a board "full" ancilla-free design the composed wire format prices
     af_req = {**pp["request"], "overflow": "shave"}
     af_full = {"board": "full", "phaseProductEntry": "a" * 40, "request": af_req, "submitted": {"submitted_readout": "semiclassical"}}
     accepted(af_full)
@@ -4098,10 +4119,12 @@ def test_upfront_refusals_batch2_name_their_rule_before_any_work():
         return {**af_full, "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {
             "schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": steps}}}}
     for steps in ({"step2": {"backend": "selective_kick", "max_gradient_bits": 16}},
-                  {"step1": {"backend": "selective_kick", "max_gradient_bits": 16}},
                   {"step2": {"backend": "catalytic", "max_error": "2e-7"}}):
+        accepted(run_design(steps))
+    for steps in ({"step1": {"backend": "selective_kick", "max_gradient_bits": 16}},
+                  {"step5": {"backend": "catalytic", "max_error": "2e-7"}}):
         refused(run_design(steps), intake_rust.COMPOSE_ANCILLA_FREE_REFUSAL)
-    accepted({**run_design({"step2": {"backend": "selective_kick", "max_gradient_bits": 16}}), "request": pp["request"]})
+    accepted({**run_design({"step1": {"backend": "selective_kick", "max_gradient_bits": 16}}), "request": pp["request"]})
 
     # 3. operand widths are the board's
     for doc, n_ops in ((pp, 2), (ptp, 3)):
@@ -4163,8 +4186,8 @@ def test_shave_rotation_rate_names_the_tolerance_the_t_was_priced_at():
 
 
 def test_live_ancilla_free_compose_names_its_point_digest():
-    """An ancilla-free compose design (an experiment: intake refuses it as compose_ancilla_free_not_offered) names its point
-    program by the PhaseProduct route's canonical digest."""
+    """An ancilla-free compose design names its point program by the PhaseProduct route's canonical digest and prints the
+    ancilla-free census ForShor-Rust priced it by (composeSpec.ancillaFree)."""
     test_bin_env = os.environ.get("FORSHOR_RUST_TEST_BIN", "").strip()
     if not test_bin_env or not Path(test_bin_env).is_file():
         pytest.skip("FORSHOR_RUST_TEST_BIN not set")
@@ -4181,6 +4204,49 @@ def test_live_ancilla_free_compose_names_its_point_digest():
     want = export_site_v2.shave_point_digest(export_site_v2.CompiledPolicy(export_site_v2._compose_product_module(comp_shave), title="t").policy_json)
     assert pub_cs["archive"]["overflow"] == pub_cs["submission"]["overflow"] == "shave"
     assert pub_cs["archive"]["shaveCanonicalDigest"] == pub_cs["submission"]["shaveCanonicalDigest"] == want
+    for p in pub_cs["priced"]:
+        census = p["panel"]["composeSpec"]["ancillaFree"]
+        price = p["panel"]["composeSpec"]["price"]
+        assert "shave" not in p["panel"] and census["canonicalDigest"] == want and census["borrow"] == "internal"
+        assert sum(s_["baseT"] for s_ in census["sites"]) == price["baseT"]
+        assert sum(s_["rotations"] for s_ in census["sites"]) == price["rotations"]
+        assert all(s_["kernel"] == "internal_borrow" for s_ in census["sites"] if s_["xw"] is not None and s_["zw"])
+
+
+def test_compose_af_census_reads_the_ledger_and_refuses_what_is_not_a_circuit():
+    """`composeSpec.ancillaFree` is one site per ForShor-Rust ledger part; a run whose product site is not on the ancilla-free
+    kernel, has no Toffoli-class cost (the signed_product leaf beside shave measured base T 0 at the AF rotation count), or
+    whose sites do not add up to its charges is refused as ancilla_free_census_mismatch."""
+    def part(role, kernel, count, bt, rot, xw=None, zw=None, strip=None, pe=0):
+        ref = {"kernel": kernel, **({"xw": xw, "zw": zw} if xw is not None else {}), **({"unsigned_strip": strip} if strip else {})}
+        return {"role": role, "count": count, "base_T": str(count * bt), "rotations": str(count * rot), "phase_extra": pe,
+                "per_call": {"base_T": str(bt), "rotations": str(rot)}, "reference": ref}
+
+    def res(parts, base_t=None, rots=None):
+        bt = sum(int(p["base_T"]) for p in parts) if base_t is None else base_t
+        rt = sum(int(p["rotations"]) for p in parts) if rots is None else rots
+        return {"evaluations": [{"instances": [{"ledger": {"parts": parts}, "charges": {"base_T": str(bt), "rotations": str(rt)}}]}]}
+
+    good = [part("step1", "internal_borrow", 4095, 10562600, 5818325, 2049, 2348, [2048, 2347]),
+            part("data", "internal_borrow", 8190, 700352, 2562213, 2049, 0, None, 2),
+            part("feedback", "one_rotation", 4094, 0, 1)]
+    census = export_site_v2.compose_af_census(res(good), "d" * 64)
+    assert census["schema"] == export_site_v2.COMPOSE_AF_CENSUS_SCHEMA and census["canonicalDigest"] == "d" * 64
+    assert [s_["role"] for s_ in census["sites"]] == ["step1", "data", "feedback"]
+    assert census["sites"][0] == {"role": "step1", "kernel": "internal_borrow", "controlled": False, "xw": 2049, "zw": 2348,
+                                  "unsignedStrip": [2048, 2347], "count": 4095, "baseT": 4095 * 10562600,
+                                  "rotations": 4095 * 5818325, "perCallBaseT": 10562600, "perCallRotations": 5818325, "phaseExtra": 0}
+    assert "canonicalDigest" not in export_site_v2.compose_af_census(res(good), None)
+    for bad in ([part("step1", "grow", 4095, 10562600, 5818325, 2049, 2348)] + good[1:],
+                [part("step1", "internal_borrow", 4095, 0, 5818325, 2049, 2348, [2048, 2347])] + good[1:],
+                [part("step1", "internal_borrow", 4095, 10562600, 5818325, 2049, 2348)] + good[1:],
+                good[1:]):
+        with pytest.raises(ValueError, match="^ancilla_free_census_mismatch: "):
+            export_site_v2.compose_af_census(res(bad), None)
+    with pytest.raises(ValueError, match="^ancilla_free_census_mismatch: "):
+        export_site_v2.compose_af_census(res(good, base_t=1), None)
+    with pytest.raises(ValueError, match="^ancilla_free_census_mismatch: "):
+        export_site_v2.compose_af_census({"evaluations": []}, None)
 
 
 def test_derived_pool_fit_is_shared_by_verify_and_cold_reverify(monkeypatch):

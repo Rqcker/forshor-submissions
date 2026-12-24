@@ -7107,6 +7107,82 @@ def catalytic_cutoff_keeps_no_leaf(
     return True
 
 
+# The ancilla-free census of a composed order-finding run (`composeSpec.ancillaFree`, the site's composeAfCensusSchema): one
+# site per ForShor-Rust ledger part of the run it priced. The intake refuses, and the exporter never writes, a run whose sites
+# do not add up to its price or whose product sites are not priced by the ancilla-free kernel with their Toffoli-class cost.
+COMPOSE_AF_CENSUS_SCHEMA = "forshor-rust.compose-af-census/v1"
+ANCILLA_FREE_CENSUS_CODE = "ancilla_free_census_mismatch"
+COMPOSE_AF_MAX_SITES = 64
+
+
+def ancilla_free_census_sentence(why: str) -> str:
+    return (f"{ANCILLA_FREE_CENSUS_CODE}: the ForShor-Rust result of this ancilla-free order-finding design {why}; an "
+            "ancilla-free design is verified and published only when every product site is priced by the ancilla-free "
+            "kernel (internal_borrow) with its Toffoli-class cost and the sites add up to the run's price")
+
+
+def _census_int(val: Any) -> Optional[int]:
+    if type(val) is int and val >= 0:
+        return val
+    if isinstance(val, str) and val.isdigit():
+        return int(val)
+    return None
+
+
+def compose_af_census(res: dict[str, Any], canonical_digest: Optional[str]) -> dict[str, Any]:
+    """`composeSpec.ancillaFree` of an ancilla-free composed run, read off the ledger of the evaluation `res`.
+
+    Raises `ValueError(ancilla_free_census_sentence(...))` when the run's sites do not add up to its charges or a product
+    site (operand widths xw and zw > 0) is not priced by the ancilla-free kernel with a borrowed strip and a positive
+    Toffoli-class cost."""
+    try:
+        inst = res["evaluations"][0]["instances"][0]
+        parts = inst["ledger"]["parts"]
+        charges = inst["charges"]
+    except (KeyError, IndexError, TypeError):
+        raise ValueError(ancilla_free_census_sentence("carries no ledger of its sites")) from None
+    if not isinstance(parts, list) or not (1 <= len(parts) <= COMPOSE_AF_MAX_SITES):
+        raise ValueError(ancilla_free_census_sentence("carries no ledger of its sites"))
+    sites: list[dict[str, Any]] = []
+    for part in parts:
+        ref = part.get("reference") if isinstance(part, dict) else None
+        ref = ref if isinstance(ref, dict) else {}
+        per = part.get("per_call") if isinstance(part, dict) else None
+        per = per if isinstance(per, dict) else {}
+        vals = {k: _census_int(v) for k, v in (("count", part.get("count") if isinstance(part, dict) else None),
+                                                ("baseT", part.get("base_T") if isinstance(part, dict) else None),
+                                                ("rotations", part.get("rotations") if isinstance(part, dict) else None),
+                                                ("perCallBaseT", per.get("base_T")), ("perCallRotations", per.get("rotations")),
+                                                ("phaseExtra", part.get("phase_extra", 0) if isinstance(part, dict) else None))}
+        role, kernel = part.get("role") if isinstance(part, dict) else None, ref.get("kernel")
+        if any(v is None for v in vals.values()) or not isinstance(role, str) or not isinstance(kernel, str):
+            raise ValueError(ancilla_free_census_sentence("lists a site without its role, kernel, count or cost"))
+        if vals["baseT"] != vals["count"] * vals["perCallBaseT"] or vals["rotations"] != vals["count"] * vals["perCallRotations"]:
+            raise ValueError(ancilla_free_census_sentence(f"prices site {role} at other than its count times its per-call cost"))
+        xw, zw, strip = ref.get("xw"), ref.get("zw"), ref.get("unsigned_strip")
+        xw = xw if type(xw) is int and xw >= 0 else None
+        zw = zw if type(zw) is int and zw >= 0 else None
+        strip_ok = isinstance(strip, list) and len(strip) == 2 and all(type(x) is int and x >= 0 for x in strip)
+        if xw is not None and zw:
+            if kernel != "internal_borrow" or not strip_ok or vals["perCallBaseT"] <= 0:
+                raise ValueError(ancilla_free_census_sentence(
+                    f"prices product site {role} ({xw} x {zw}) by kernel {kernel} with {vals['perCallBaseT']} base T per call"))
+        sites.append({
+            "role": role[:40], "kernel": kernel[:40], "controlled": ref.get("controlled") is True,
+            "xw": xw, "zw": zw, "unsignedStrip": [int(strip[0]), int(strip[1])] if strip_ok else None,
+            **vals,
+        })
+    if not any(s_["xw"] is not None and s_["zw"] for s_ in sites):
+        raise ValueError(ancilla_free_census_sentence("lists no product site"))
+    base_t, rotations = _census_int(charges.get("base_T")), _census_int(charges.get("rotations"))
+    if base_t != sum(s_["baseT"] for s_ in sites) or rotations != sum(s_["rotations"] for s_ in sites):
+        raise ValueError(ancilla_free_census_sentence("lists sites that do not add up to the run's base T and rotations"))
+    out: dict[str, Any] = {"schema": COMPOSE_AF_CENSUS_SCHEMA, "borrow": "internal", "sites": sites}
+    if canonical_digest is not None:
+        out["canonicalDigest"] = canonical_digest
+    return out
+
+
 def compose_error_ceiling_ppb(res: dict[str, Any]) -> Optional[int]:
     """ForShor-Rust's combined error ceiling of a compose evaluation (rotation pool + reservations + preparation + IQFT)."""
     try:
@@ -8012,6 +8088,9 @@ def export_publish_request(
         priced: list[dict[str, Any]] = []
         product_cache: dict[str, dict[str, Any]] = {}
         one_qubit_cache: dict[str, int] = {}
+        # An ancilla-free design names its point program by the same canonical digest as the PhaseProduct route: every
+        # module runs the default module's program (compose_module_program_differs), so the default module's is the design's.
+        shave_digest = shave_point_digest(compiled_opt.policy_json) if is_shave and compiled_opt is not None else None
         for b, delta, cli_req, _env, res in compose_runs:
             detail_path = f"/results/v2/e/{epoch}/policies/{eff_head_sha}/{b}-{delta}.json"
             panel, row_t, row_q, row_t_kind = _build_compose_panel(
@@ -8072,6 +8151,10 @@ def export_publish_request(
                 core["composeSpec"] = panel["composeSpec"]
                 core["fullRun"] = None
                 panel = core
+            if is_shave:
+                # The ancilla-free census ForShor-Rust priced this run by (never `panel.shave`, whose Lean citations are the
+                # reference circuits'): the sites the run's price adds up from, each product site on the ancilla-free kernel.
+                panel["composeSpec"]["ancillaFree"] = compose_af_census(res, shave_digest)
             row: dict[str, Any] = {
                 "rowId": eff_head_sha,
                 "origin": "submission",
@@ -8107,9 +8190,6 @@ def export_publish_request(
             archive_obj["adder"] = "sliced"
         if is_scratch:
             archive_obj["negation"] = "scratch"
-        # An ancilla-free design names its point program by the same canonical digest as the PhaseProduct route: every
-        # module runs the default module's program (compose_module_program_differs), so the default module's is the design's.
-        shave_digest = shave_point_digest(compiled_opt.policy_json) if is_shave and compiled_opt is not None else None
         if is_shave:
             archive_obj["overflow"] = "shave"
             if shave_digest is not None:
