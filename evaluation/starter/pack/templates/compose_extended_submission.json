@@ -63,6 +63,7 @@
     }
   },
   "multiplier": "quotient_stream",
+  "phaseProductEntry": "8b148c44cfb775e85a647be93f7337ebad78d9cc",
   "power_order": "descending",
   "readout": "semiclassical",
   "sizes": [

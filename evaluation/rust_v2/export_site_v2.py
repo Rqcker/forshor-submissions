@@ -5446,7 +5446,7 @@ def _build_af_driver_block(
         "readoutTBase": int(base["TBase"]),
         "readoutRotations": int(base["rotations"]),
         "roles": roles_out,
-        "release": "ForShor-Rust v1.0.0",
+        "release": "ForShor-Rust v1.0.1",
         "budget": {
             "delta": delta,
             "pool": format_fraction(pool),
@@ -5471,7 +5471,7 @@ def _build_af_driver_block(
             for r in roles_out
         ],
         "allowanceUpper": allow_upper_str,
-        "release": "ForShor-Rust v1.0.0",
+        "release": "ForShor-Rust v1.0.1",
         "certificate": cert,
         "peakTheorem": peak_thm,
     }

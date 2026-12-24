@@ -98,6 +98,9 @@ FORSHOR_RUST_REPO = "https://github.com/zapatacomputing/ForShor-Rust"
 
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
+PP_ENTRY_MISSING_REFUSAL = (
+    'phase_product_entry_missing: a board "compose" submission is an order-finding design and must name the PhaseProduct board entry it builds on; add "phaseProductEntry": "<40 lowercase hex>", the submission id (pull request head commit) of an entry published on the PhaseProduct (pp) board, any participant\'s entry, your own included'
+)
 MAX_ERROR_RE = re.compile(r"^([1-9][0-9]*)e-([1-9][0-9]*)$")
 RATIONAL_RE = re.compile(r"^([1-9][0-9]*)/([1-9][0-9]*)$")
 MODULE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
@@ -1500,6 +1503,8 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
         if not isinstance(doc["plan_sha256"], str) or not HEX64_RE.fullmatch(doc["plan_sha256"]):
             raise StarterError("plan_sha256: expected 64 lowercase hex digits")
         out["plan_sha256"] = doc["plan_sha256"]
+    if "phaseProductEntry" not in out and "experiment" not in out:
+        raise StarterError(PP_ENTRY_MISSING_REFUSAL)
     return out
 
 

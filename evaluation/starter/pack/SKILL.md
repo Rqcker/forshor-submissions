@@ -13,7 +13,7 @@ ForShor is a **quantum circuit optimization** challenge for order finding in the
 
 | Board | Objective (`n = 2048`, `δ = 0.01`) | What you submit (`Submission/policy.json`) |
 |---|---|---|
-| Full order finding (`full` / `compose`) | Single-run **Q × T** of the 4,095-round order-finding circuit | `board: "full"` (published `phaseProductEntry` + `submitted` overlays) or `board: "compose"` (`contract_version: 1`, `modules`, `use`, extended selectors) |
+| Full order finding (`full`; `board: "compose"` designs are scored here) | Single-run **Q × T** of the 4,095-round order-finding circuit | `board: "full"` (published `phaseProductEntry` + `submitted` overlays) or `board: "compose"` (`contract_version: 1`, `modules`, `use`, extended selectors) |
 | PhaseProduct (`pp`) | **Q × T** of one 2,048-bit two-register phase product | `board: "pp"`, `mode: "PhaseProduct"`, `1..4,096` decreasing-threshold `bands` (`2 <= k <= 64`, optional `inv_cert`), optional `tree`, `exact_widths`, optional `pp_modmul_score` |
 | PhaseTripleProduct (`ptp`) | **Q × T** of one 2,048-bit three-register triple product | `board: "ptp"`, `mode: "PhaseTripleProduct"`, `1..4,096` decreasing-threshold `bands` (`2 <= k <= 64`, `3k - 2` points, optional `inv_cert`), `exact_widths` |
 

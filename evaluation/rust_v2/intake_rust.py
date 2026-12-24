@@ -83,6 +83,10 @@ _POS_DEC_RE = re.compile(r"^[1-9][0-9]{0,1233}$")
 DELTA_PRESETS = ("1e-2", "3e-4", "1e-4", "1e-6")
 
 # Participant-facing refusal sentences (stable codes first). A refusal is reported as `Rejected: <sentence>`.
+PP_ENTRY_MISSING_REFUSAL = (
+    'phase_product_entry_missing: a board "compose" submission is an order-finding design and must name the PhaseProduct board entry it builds on; add "phaseProductEntry": "<40 lowercase hex>", the submission id (pull request head commit) of an entry published on the PhaseProduct (pp) board, any participant\'s entry, your own included'
+)
+
 A2Z_REFUSAL = (
     "ptp_squarer_a2z_refused: ptp_squarer_a2z builds an A^2 Z squarer circuit, which is not the circuit any board scores "
     "(PhaseTripleProduct multiplies three registers A, B and Z); remove ptp_squarer_a2z"
@@ -1764,6 +1768,8 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
             raise StrictSubmissionError("plan_sha256 must be 64 lowercase hex chars")
         out["plan_sha256"] = ps
 
+    if "phaseProductEntry" not in out and "experiment" not in out:
+        raise StrictSubmissionError(PP_ENTRY_MISSING_REFUSAL)
     return out
 
 

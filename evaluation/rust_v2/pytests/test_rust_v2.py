@@ -296,7 +296,7 @@ def _write_mock_forshor_executable(
     bad_provenance: bool = False,
 ) -> Path:
     """Create a runnable mock `forshor` CLI executable implementing `--provenance` and `--clean --envelope-v2`."""
-    ver_str = "9.9.9" if bad_provenance else "1.0.0"
+    ver_str = "9.9.9" if bad_provenance else "1.0.1"
     verus_cnt = 15 if bad_provenance else 16
     prov_lines = [
         '        "repo": "https://github.com/zapatacomputing/ForShor-Rust",',
@@ -339,15 +339,15 @@ def test_pin_descriptor_contents_and_s5_modules():
     pin = epoch_rust.load_pin()
     assert pin["schema"] == "forshor-rust.pin/v1"
     assert pin["repo"] == "https://github.com/zapatacomputing/ForShor-Rust"
-    assert pin["version"] == "1.0.0"
+    assert pin["version"] == "1.0.1"
     assert pin["verus"] == "0.2026.12.13.c2ee748"
     assert pin["verusCrates"] == 16
     assert pin["lean"] == "leanprover/lean4:v4.36.0"
     assert pin["legacyEpoch"] == "ab1f8887b1b50e56"
     assert pin["releaseStatus"] == "dual-platform-verified-linux-x86_64-and-macos-arm64"
-    assert pin["commit"] == "00b50d852edf5a149d532b51f4f3c8e993349d9f"
-    assert pin["edition"] == "11ed7905f79bafd99eac815ad2032bd4d0bdba77fadc68e9fe0c31aa09f40d7f"
-    assert pin["d1SourcesSha256"] == "684f1cca8396ce8721fd644c2bb4e289ce28ef4b563b59a169d5859768e58352"
+    assert pin["commit"] == "12a507a103063997f080e00c4a586956327f2e08"
+    assert pin["edition"] == "e32af4eb4d66c5dc9081cac87b869becfed6818fb9fca5022f75a55a95dcca8c"
+    assert pin["d1SourcesSha256"] == "b1a77c3350ad28f547402bcc86b2430d9a23d72ec538bd1371a376b16d631080"
     assert not any("placeholder" in k.lower() for k in pin)
     assert set(pin["targets"].keys()) == {
         "x86_64-unknown-linux-gnu",
@@ -356,16 +356,16 @@ def test_pin_descriptor_contents_and_s5_modules():
     for triple, spec in pin["targets"].items():
         assert not any("placeholder" in k.lower() for k in spec)
         assert spec["url"] == (
-            f"https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.0/"
-            f"forshor-rust-v1.0.0-{triple}.tar.gz"
+            f"https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.1/"
+            f"forshor-rust-v1.0.1-{triple}.tar.gz"
         )
         if triple == "x86_64-unknown-linux-gnu":
-            assert spec["binarySha256"] == "3f8039dd996ca259ae4a7f8a6385e0360c08d1ba8511619d69a2ffde45494108"
-            assert spec["tarballSha256"] == "772a458b5f6c7da79e5245bbb0648c3e41a14070e7e4f50a2757c283cfb282d8"
+            assert spec["binarySha256"] == "803f318a03a8d175281583a4bf3335907d91ad9d41ff614f9b1b35688529966b"
+            assert spec["tarballSha256"] == "b251454a61f95e141f05b8b08c34fae47e0c53cc897ad807b629c9148bda17f9"
         else:
             assert triple == "aarch64-apple-darwin"
-            assert spec["binarySha256"] == "796bf071c3ad8ccdc0bccc1d9e4da50be87a796ab6d920b683a84a8f4d3fdd85"
-            assert spec["tarballSha256"] == "b923cd5f8f196d405abd893e824192deead2da5043fc5ab45e75a5b45714ee9e"
+            assert spec["binarySha256"] == "68a0ec93a7d41581693dfc100dbcf9a3220b91dcd65d2c4610d5ee8706955a01"
+            assert spec["tarballSha256"] == "c7951622eb06735b542a1405165ced4eeb0f57b05e667b56f431b47beb262a19"
 
     crates = {k["crate"]: k["sfCheckModule"] for k in pin["s5Kernels"]}
     assert crates == {
@@ -3653,6 +3653,8 @@ def test_compose_designs_publish_on_order_finding_board(tmp_path: Path, case: st
     with the compose price unchanged as the row's T and Q; `compose` never appears as a published board id."""
     cases = json.loads((COMPOSE_REPLAY_DIR / "compose_full_board_cases.json").read_text(encoding="utf-8"))
     doc = cases[case]
+    if doc["board"] == "compose":
+        doc = {**doc, "phaseProductEntry": "8b148c44cfb775e85a647be93f7337ebad78d9cc"}  # the PhaseProduct entry the design builds on
     runner, calls = _compose_replay_runner()
     src = tmp_path / "policy.json"
     src.write_text(json.dumps(doc), encoding="utf-8")
@@ -3715,3 +3717,22 @@ def test_compose_designs_publish_on_order_finding_board(tmp_path: Path, case: st
         # The panel describes the design's product policy, so its digest is that policy's (the PhaseProduct entry it varies).
         assert pub["submission"]["policyDigest"] == export_site_v2.policy_panel_digest(panel["policyJson"])
         assert len(panel["levels"]) == len(panel["ladder"])
+
+
+def test_compose_without_phase_product_entry_is_rejected_before_any_record():
+    """A hosted `board: "compose"` design names the PhaseProduct entry it builds on; without it, intake rejects at the schema."""
+    import re
+    sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
+    import starter
+
+    tpl = json.loads((REPO_ROOT / "evaluation/starter/pack/templates/compose_extended_submission.json").read_text(encoding="utf-8"))
+    assert re.fullmatch(r"[0-9a-f]{40}", tpl["phaseProductEntry"])
+    assert intake_rust.validate_submission_doc(tpl, allow_experiment=False)["phaseProductEntry"] == tpl["phaseProductEntry"]
+    bare = {k: v for k, v in tpl.items() if k != "phaseProductEntry"}
+    for validate in (intake_rust.validate_submission_doc, starter.validate_native_submission):
+        with pytest.raises(Exception) as err:
+            validate(bare)
+        assert str(err.value).startswith("phase_product_entry_missing: ")
+        assert "phaseProductEntry" in str(err.value) and "PhaseProduct (pp) board" in str(err.value)
+    # local exploration keeps working
+    assert intake_rust.validate_submission_doc({**bare, "experiment": True})["experiment"] is True

@@ -25,15 +25,15 @@ Both `python3 starter.py emit` and `ForShor-Rust` enforce these rules before any
 
 ### Top-Level Fields
 
-`ForShor-Rust` accepts `1,669,476,977,280+` (`1.669T+`) circuit-design combinations across four boards (`"pp"`, `"ptp"`, `"full"`, and `"compose"`).
+`ForShor-Rust` accepts `1,669,476,977,280+` (`1.669T+`) circuit-design combinations across three boards (`"pp"`, `"ptp"`, `"full"`); `board: "compose"` is the composable wire format for an order-finding design and is scored and published on the Order Finding (`full`) board.
 
 | Field | Boards | Rule |
 |---|---|---|
 | `schema` | all | Optional string: `"forshor-rust.submission/v1"`. Emitted by the browser builder and accepted by `starter.py` and hosted intake (any other value is refused). |
-| `board` | all | Required: `"pp"` (PhaseProduct), `"ptp"` (PhaseTripleProduct), `"full"` (full order finding), or `"compose"` (composable extended order finding). |
+| `board` | all | Required: `"pp"` (PhaseProduct), `"ptp"` (PhaseTripleProduct), `"full"` (full order finding), or `"compose"` (the composable wire format for an order-finding design, scored and published on the Order Finding `full` board). |
 | `request` | `pp`, `ptp`, `full` | Required (except on `board: "full"` when inheriting an unchanged `phaseProductEntry` policy): the product policy object (`mode`, `bands`, optional `tree`, `forest`, `trees`, `exact_widths`, `scratch_negation`, `sliced_add`, `overflow`, `slice_policy`, `widths`, `pp_modmul_score`, and ancilla-free node options). |
 | `submitted` | `pp`, `ptp`, `full` | Object of typed circuit-design overlays (`{}` for plain/default design). |
-| `phaseProductEntry` | `full`, `compose` | 40 lowercase hex digits naming a published PhaseProduct board submission ID. Required for hosted `board: "full"` design submissions (section 2). |
+| `phaseProductEntry` | `full`, `compose` | 40 lowercase hex digits naming a published PhaseProduct board submission ID. Required for hosted `board: "full"` design submissions and for every hosted `board: "compose"` submission (section 2). |
 | `experiment` | `full`, `compose` | Optional boolean `true` for **local exploration only** (cannot be combined with `phaseProductEntry`, refused by hosted intake and `starter.py verify --hosted`). |
 | `power_order` | `full`, `compose` | Optional: `"ascending"` (default for coherent) or `"descending"` (required for semiclassical; `"ascending"` with semiclassical refuses as `noncausal_feedback_order`). |
 | `delta` | all | Optional string: `"1e-2"` (ranked board default), `"3e-4"`, `"1e-4"`, `"1e-6"`, or exact rational `"p/q"`. Never a JSON float. |
@@ -43,9 +43,9 @@ Both `python3 starter.py emit` and `ForShor-Rust` enforce these rules before any
 | `transforms` | `full`, `compose` | Optional instance-bound step transforms `{"modulus": "<odd-int>", "base"?: "<unit>", "bases"?: ..., "selective_kick"?: {...}, "catalytic"?: {...}}` over `step1`, `step2`, `step4`, `step5`. |
 | `sizes`, `provider`, `preparations`, `pool_ppb`, `shares_ppb`, `limit_ppb` | `full`, `compose` | Optional composable batch sizes (`1..16`, defaulting to `[{"n": 2048, "work": 2347, "rounds": 4095}]`), subroutine provider (`"baseline_phase_arith"` \| `"ext_phase_arith"`), verified gradient preparations, and exact ppb pool allocations. |
 
-**Automatic `compose` routing for `board: "full"`:** Any `board: "full"` submission declaring composable axes (`scratch_negation: true`, `step1`/`step5` controlled kicks, `shave` paired with catalytic steps/kicks/leaves, `catalytic` `step4` with `HRS-PP-hybrid`, `leading_bit`/`classic` cuts on `wide`/`carry`/`accum`/`low`, `multiplier`, `hwp`/`load_free_leaf_p`/`adaptive_b3` leaves, `mlowgate`, or `parity_iqft`) routes cleanly to `ForShor-Rust`'s `board: "compose"` wire format.
+**Automatic `compose` routing for `board: "full"`:** Any `board: "full"` submission declaring composable axes (`scratch_negation: true`, `step1`/`step5` controlled kicks, `shave` paired with catalytic steps/kicks/leaves, `catalytic` `step4` with `HRS-PP-hybrid`, `leading_bit`/`classic` cuts on `wide`/`carry`/`accum`/`low`, `multiplier`, `hwp`/`load_free_leaf_p`/`adaptive_b3` leaves, `mlowgate`, or `parity_iqft`) routes cleanly to `ForShor-Rust`'s `board: "compose"` wire format and is scored and published on the Order Finding (`full`) board.
 
-**Direct `board: "compose"` schema:** A direct `board: "compose"` submission sets `"contract_version": 1`, `"modules"` (`1..8` named product requests, `"leaf"`, signed terminal, or `{"table_from", "request_sha256"}`), `"use"` (mapping active sites `step1`, `step5`, `step2`, `step4`, `data`, `work`, `scratch`, optional `exponent`, and/or `"default"` to module IDs), optional `"readout"`, `"power_order"`, `"iqft"`, `"comparator"` (`{"kind": "hrs", "step3"?, "scaled"?, "cuts"?}`), `"multiplier"`, `"fourier"`, `"synthesis"`, `"transforms"`, `"primitive"`, `"leaf"`, `"mlowgate"`, `"provider"`, `"preparations"`, `"pool_ppb"`, `"shares_ppb"`, `"limit_ppb"`, and `"sizes"`.
+**Direct `board: "compose"` schema:** A direct `board: "compose"` submission (scored and published on the Order Finding `full` board) sets `"contract_version": 1`, `"modules"` (`1..8` named product requests, `"leaf"`, signed terminal, or `{"table_from", "request_sha256"}`), `"use"` (mapping active sites `step1`, `step5`, `step2`, `step4`, `data`, `work`, `scratch`, optional `exponent`, and/or `"default"` to module IDs), `"phaseProductEntry"` (the 40-lowercase-hex submission ID of the published PhaseProduct entry the design builds on; a hosted `compose` submission without it is rejected, `phase_product_entry_missing`), optional `"readout"`, `"power_order"`, `"iqft"`, `"comparator"` (`{"kind": "hrs", "step3"?, "scaled"?, "cuts"?}`), `"multiplier"`, `"fourier"`, `"synthesis"`, `"transforms"`, `"primitive"`, `"leaf"`, `"mlowgate"`, `"provider"`, `"preparations"`, `"pool_ppb"`, `"shares_ppb"`, `"limit_ppb"`, and `"sizes"`.
 
 ### The `request` Object (Bands, Tables, Trees, Overflow, Adders)
 
@@ -74,11 +74,11 @@ All six canonical starter templates ship under `templates/` and pass `starter.py
 3. **Full Order-Finding Design (`templates/full_design_submission.json`):** `board: "full"`, `submitted_readout: "semiclassical"`, approximate `data` QFT at `max_error: "25e-5"` (uses `"experiment": true` locally; replace with `"phaseProductEntry"` before submitting).
 4. **Recursion Tree (`templates/tree_submission.json`):** `board: "pp"`, shipped Toom-3 + Karatsuba bands with preorder `tree: [2, 0, 5, 1, 2, 1, 3, 1, 0, 1, 1, 0, 2, 0, 5, 1, 1, 1, 1, 1]`.
 5. **Ancilla-Free PhaseProduct (`templates/ancilla_free_submission.json`):** `board: "pp"`, KMY (2024) `k = 3`, `overflow: "shave"`, exact live peak $Q = 4{,}096$.
-6. **Composable Extended Order Finding (`templates/compose_extended_submission.json`):** `board: "compose"`, `contract_version: 1`, KMY `k = 3` module with `scratch_negation: true`, `multiplier: "quotient_stream"`, semiclassical readout (`power_order: "descending"`), approximate `data` + catalytic `work` QFTs (`max_error: "2e-7"`, fitting all 4 $\delta$ presets), and coherent `hwp` leaf (`r_cap: 8`, `measured_uncompute: false`). Hosted-ready without `"experiment": true`.
+6. **Composable Extended Order Finding (`templates/compose_extended_submission.json`):** `board: "compose"`, `contract_version: 1`, KMY `k = 3` module with `scratch_negation: true`, `multiplier: "quotient_stream"`, semiclassical readout (`power_order: "descending"`), approximate `data` + catalytic `work` QFTs (`max_error: "2e-7"`, fitting all 4 $\delta$ presets), and coherent `hwp` leaf (`r_cap: 8`, `measured_uncompute: false`). Names the published PhaseProduct entry it builds on (`"phaseProductEntry": "8b148c44cfb775e85a647be93f7337ebad78d9cc"`, replace it with the entry your design builds on) and is hosted-ready without `"experiment": true`; scored and published on the Order Finding (`full`) board.
 
 ### The `submitted` Design Overlay Object
 
-Leaving `"submitted": {}` gives the default design: coherent readout, exact logical QFT, Ross–Selinger synthesis, and `oneQubit` negation. All circuit-design choices live inside `"submitted"` (or directly on `board: "compose"`) with strict typed schemas:
+Leaving `"submitted": {}` gives the default design: coherent readout, exact logical QFT, Ross–Selinger synthesis, and `oneQubit` negation. All circuit-design choices live inside `"submitted"` (or directly on `board: "compose"`, the order-finding wire format scored on the `full` board) with strict typed schemas:
 
 | Key in `submitted` | Boards | Accepted schema / values |
 |---|---|---|
@@ -108,6 +108,7 @@ All error allowances (`qft` approximate families, catalytic `phase_product` step
 ```
 
 - Local experimentation without a published parent uses `"experiment": true` (never both `experiment` and `phaseProductEntry`). Hosted intake refuses `"experiment": true`.
+- A `board: "compose"` submission is always an order-finding design: it names its PhaseProduct entry the same way, and a hosted `compose` submission without `phaseProductEntry` is rejected before anything is recorded.
 - A plain `board: "pp"` submission without order-finding design overlays omits `phaseProductEntry` and enters both the PhaseProduct board and its plain order-finding row.
 
 **Optional LaTeX summary (`Submission/summary.tex`).** A pull request may change `Submission/policy.json` and optionally `Submission/summary.tex`, and nothing else:
