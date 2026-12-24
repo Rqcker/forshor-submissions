@@ -84,7 +84,7 @@ A `compose` design takes a published PhaseProduct-board entry as its input and a
 - the entry is published (`R:pp-input-unknown`), not retired (`R:pp-input-retired`), on the PhaseProduct board (`R:pp-input-board`), and has its plain full-board row at `delta` `1e-2`;
 - its policy is the design's module policy: the same bands, points and operations (`R:pp-input-policy`);
 - it was priced with the same adder (`sliced_add`), the same leaf (no `leaf` when the entry has none) and the same primitive (`R:pp-input-kind`);
-- the design is new for that entry (`R:pp-input-repeat`), and a participant publishes one design of each readout per policy.
+- the design is new for that entry (`R:pp-input-repeat`), and it does not repeat one of your own published rows in every condition. Two of your rows of one policy, the same readout included, are both published when they differ in any condition: the entry they build on, the design, the leaf, the adder, the negation or the primitive.
 
 Copy the entry's bands from its published panel (`policyJson`) or its archived `Submission/policy.json` into the design's module.
 
