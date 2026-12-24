@@ -3053,6 +3053,13 @@ def publish_from(
     if not already:
         publish_v2.policy_name(pre_state, metadata["githubLogin"])
         publish_v2.check_model(pre_state, model)
+        if rust_release is not None:
+            # Decision 4 (2026-12-24): a row the compatible release priced enters the epoch only while its parity report
+            # covers every row the epoch's own release priced; checked before anything is archived.
+            try:
+                epoch_rust.require_parity_covers(pin, pre_state, pin_path=pin_path)
+            except ValueError as err:
+                raise StrictSubmissionError(str(err)) from err
         template = _price_once()
 
     # Append-only archive write (preserves all 207 historical entries untouched!). It comes after the publisher's

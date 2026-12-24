@@ -217,10 +217,90 @@ def rust_epoch_of(
 # (the results contract's `COMPATIBLE_RUST_RELEASES`).
 # ---------------------------------------------------------------------------------------------------------------------
 _VERIFIER_KEYS = {"compatibleWith", "version", "releaseTag", "commit", "edition", "d1SourcesSha256", "parity", "targets"}
-_PARITY_KEYS = {"rule", "requests", "rustRows", "differing", "reportSha256"}
+_PARITY_KEYS = {"rule", "report", "requests", "rustRows", "differing", "reportSha256"}
+PARITY_REPORT_SCHEMA = "forshor-rust.compatible-release-parity/v2"
+# Owner rule (2026-12-24, decision 4): a compatible-release entry requires a zero-difference parity report covering every
+# ForShor-Rust-priced row of the epoch. The report is committed beside the pin (`parity.report`, relative to the pin's
+# directory) and bound by `parity.reportSha256`; `_validate_parity_report` checks it whenever the pin is read, and
+# `require_parity_covers` checks it against the live epoch's rows before a row the compatible release priced is published.
+_NATIVE_ROW_FLAGS = ("verifiedInputReproduced", "publishedInputReproduced", "publishRequestIdentical")
 
 
-def _validate_verifier(pin: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _validate_parity_report(pin: Dict[str, Any], ver: Dict[str, Any], base: Path) -> Dict[str, Any]:
+    par = ver["parity"]
+    rel = str(par["report"])
+    path = (base / rel).resolve()
+    if Path(rel).is_absolute() or ".." in Path(rel).parts or not path.is_file():
+        raise ValueError(f"pin verifier parity report {rel!r} is missing (a compatible release needs its parity report)")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != par["reportSha256"]:
+        raise ValueError(f"pin verifier parity report {rel!r} does not match parity.reportSha256")
+    rep = json.loads(raw)
+    if rep.get("schema") != PARITY_REPORT_SCHEMA or rep.get("epoch") != ver["compatibleWith"]:
+        raise ValueError(f"pin verifier parity report must be {PARITY_REPORT_SCHEMA} for epoch {ver['compatibleWith']}")
+    if rep.get("release", {}).get("version") != ver["version"] or rep["release"].get("edition") != ver["edition"]:
+        raise ValueError("pin verifier parity report names another release")
+    targets = rep.get("targets") or {}
+    board_rows = None
+    for triple, tgt in ver["targets"].items():
+        t = targets.get(triple)
+        if not isinstance(t, dict):
+            raise ValueError(f"pin verifier parity report has no run for target {triple} (every pinned target is checked)")
+        old_t = (pin.get("targets") or {}).get(triple) or {}
+        if t["old"].get("binarySha256") != old_t.get("binarySha256") or t["old"].get("edition") != pin["edition"]:
+            raise ValueError(f"pin verifier parity report for {triple} did not run the epoch's own release")
+        if t["new"].get("binarySha256") != tgt["binarySha256"] or t["new"].get("edition") != ver["edition"]:
+            raise ValueError(f"pin verifier parity report for {triple} did not run the compatible release's binary")
+        rows = t.get("rows") or {}
+        want = t.get("board", {}).get("rustRows") or []
+        if t.get("uncovered") or not want or set(rows) != set(want):
+            raise ValueError(f"pin verifier parity report for {triple} does not cover every ForShor-Rust-priced row of the epoch")
+        if board_rows is not None and set(want) != board_rows:
+            raise ValueError("pin verifier parity reports of the targets cover different boards")
+        board_rows = set(want)
+        if t["existing"].get("differing") != 0 or t["existing"].get("requests") != par["requests"]:
+            raise ValueError(f"pin verifier parity report for {triple} must show every request repricing identically (differing == 0)")
+        for rid, r in rows.items():
+            if not r.get("requests") or r.get("differing") != 0 or (
+                    r.get("kind") == "native" and not all(r.get(f) is True for f in _NATIVE_ROW_FLAGS)):
+                raise ValueError(f"pin verifier parity report for {triple}: row {rid} is not reproduced identically")
+        if t.get("quotientStream", {}).get("rowRequests"):
+            raise ValueError(f"pin verifier parity report for {triple}: an epoch row uses a repriced multiplier")
+    if board_rows is None or len(board_rows) != par["rustRows"]:
+        raise ValueError("pin verifier parity.rustRows does not match its report")
+    return {"rows": sorted(board_rows), "boardSubmissionsSha256": {k: v["board"].get("submissionsSha256") for k, v in targets.items()}}
+
+
+def parity_covered_rows(pin: Optional[Dict[str, Any]] = None, *, pin_path: Optional[Path] = None) -> List[str]:
+    """The epoch rows the pin's compatible verifier was shown to reprice identically ([] without a verifier)."""
+    path = Path(pin_path) if pin_path is not None else DEFAULT_PIN_PATH
+    p = pin if pin is not None else load_pin(path)
+    ver = _validate_verifier(p, base=path.parent)
+    return [] if ver is None else _validate_parity_report(p, ver, path.parent)["rows"]
+
+
+def require_parity_covers(pin: Dict[str, Any], state: Dict[str, Any], *, pin_path: Optional[Path] = None) -> None:
+    """Refuse (ValueError) unless every row of the live epoch priced by the epoch's own release is covered by the compatible
+    verifier's parity report. `state` is the publisher's `GET /v2/state`, whose `rustReleaseOf` maps every row id to the
+    `<commit>:<edition>` that priced it. Rows the compatible release priced itself need no parity. Fail-closed: a row the
+    battery has not seen (published after it ran), or a publisher that does not report `rustReleaseOf`, stops the
+    compatible release until the battery is re-run over every row and its report re-pinned."""
+    covered = set(parity_covered_rows(pin, pin_path=pin_path))
+    rel_of = state.get("rustReleaseOf")
+    ids = state.get("submissionIds")
+    if not isinstance(rel_of, dict) or not isinstance(ids, list) or set(rel_of) != set(ids):
+        raise ValueError("Rejected: compatible_release_parity: the publisher state does not say which ForShor-Rust release "
+                         "priced each row, so the compatible release's parity cannot be checked")
+    own = f"{pin['commit']}:{pin['edition']}"
+    missing = sorted(str(i) for i in ids if rel_of.get(i) == own and i not in covered)
+    if missing:
+        raise ValueError(f"Rejected: compatible_release_parity: ForShor-Rust {pin.get('verifier', {}).get('version')} has no "
+                         f"zero-difference parity for {len(missing)} row(s) of epoch {rust_epoch_of(forshor_rust_model(pin))} "
+                         f"priced by its own release (first {missing[0]}); re-run the parity battery over every row and "
+                         "re-pin its report before this release prices a published row")
+
+
+def _validate_verifier(pin: Dict[str, Any], base: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     ver = pin.get("verifier")
     if ver is None:
         return None
@@ -240,6 +320,7 @@ def _validate_verifier(pin: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         isinstance(t, dict) and _HEX64_RE.fullmatch(str(t.get("binarySha256", ""))) for t in ver["targets"].values()
     ):
         raise ValueError("pin verifier targets must each pin a 64-hex binarySha256")
+    _validate_parity_report(pin, ver, base if base is not None else DEFAULT_PIN_PATH.parent)
     return ver
 
 
@@ -249,14 +330,15 @@ def verifier_release(pin: Optional[Dict[str, Any]] = None, *, pin_path: Optional
     ver = _validate_verifier(p)
     src = ver if ver is not None else p
     return {"repo": str(p["repo"]), "version": str(src["version"]), "releaseTag": str(src.get("releaseTag", "")),
-            "commit": str(src["commit"]), "edition": str(src["edition"]), "targets": dict(src["targets"])}
+            "commit": str(src["commit"]), "edition": str(src["edition"]), "targets": dict(src["targets"]),
+            "d1SourcesSha256": str(src.get("d1SourcesSha256") or "")}
 
 
 def verifier_view(pin: Dict[str, Any]) -> Dict[str, Any]:
     """The pin as the binary installer reads it: the verifier release's version, commit, edition and targets."""
     rel = verifier_release(pin)
     view = copy.deepcopy(pin)
-    view.update({k: rel[k] for k in ("version", "releaseTag", "commit", "edition", "targets")})
+    view.update({k: rel[k] for k in ("version", "releaseTag", "commit", "edition", "targets", "d1SourcesSha256") if rel[k]})
     if isinstance(view.get("provenanceCheck"), dict):
         view["provenanceCheck"]["expectedVersion"] = rel["version"]
     return view

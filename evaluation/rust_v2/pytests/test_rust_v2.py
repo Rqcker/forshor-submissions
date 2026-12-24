@@ -396,7 +396,8 @@ def test_canonical_and_starter_pin_files_in_sync():
     sys.path.insert(0, str(EVAL_DIR / "starter"))
     import build_starter_pack
 
-    canonical = epoch_rust.load_pin()
+    # The pack ships the release CI runs (the compatible verifier when the pin names one).
+    canonical = epoch_rust.verifier_view(epoch_rust.load_pin())
     starter_pin = json.loads((EVAL_DIR / "starter" / "pack" / "forshor-rust.pin.json").read_text(encoding="utf-8"))
     assert canonical["schema"] == "forshor-rust.pin/v1"
     assert starter_pin["schema"] == "forshor-rust.starter-pin/v1"
@@ -3841,7 +3842,11 @@ def test_compatible_verifier_release_keeps_the_epoch_and_names_the_release_that_
     assert ver["compatibleWith"] == "ea4e888f79dda488"
     parity = (RUST_V2_DIR / "data" / "compatible-release-1.0.2-parity.json").read_bytes()
     assert hashlib.sha256(parity).hexdigest() == ver["parity"]["reportSha256"]
-    assert json.loads(parity)["existing"]["differing"] == 0
+    report = json.loads(parity)
+    assert set(report["targets"]) == set(ver["targets"])
+    for t in report["targets"].values():
+        assert t["existing"]["differing"] == 0 and not t["uncovered"] and set(t["rows"]) == set(t["board"]["rustRows"])
+    assert len(epoch_rust.parity_covered_rows(raw)) == ver["parity"]["rustRows"]
 
     rel = epoch_rust.verifier_release(raw)
     assert (rel["commit"], rel["edition"], rel["version"]) == (ver["commit"], ver["edition"], ver["version"])
@@ -3872,3 +3877,60 @@ def test_compatible_verifier_release_keeps_the_epoch_and_names_the_release_that_
         f.write_text(json.dumps(bad_pin), encoding="utf-8")
         with pytest.raises(rust_environment.RustEnvironmentError, match=msg):
             rust_environment.load_pin(f)
+
+
+def test_compatible_release_needs_zero_difference_parity_over_every_rust_row(tmp_path: Path):
+    """Owner rule (2026-12-24, decision 4): a compatible-release entry without a zero-difference parity report covering every
+    ForShor-Rust-priced row of the epoch is refused, at pin load and again before a row it priced is archived."""
+    raw = json.loads((RUST_V2_DIR / "forshor-rust.pin.json").read_text(encoding="utf-8"))
+    report_path = RUST_V2_DIR / raw["verifier"]["parity"]["report"]
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    def with_report(mutate):
+        rep = copy.deepcopy(report)
+        mutate(rep)
+        d = tmp_path / "rv2"
+        (d / "data").mkdir(parents=True, exist_ok=True)
+        body = json.dumps(rep).encode("utf-8")
+        (d / raw["verifier"]["parity"]["report"]).write_bytes(body)
+        pin = copy.deepcopy(raw)
+        pin["verifier"]["parity"]["reportSha256"] = hashlib.sha256(body).hexdigest()
+        (d / "forshor-rust.pin.json").write_text(json.dumps(pin), encoding="utf-8")
+        return pin, d / "forshor-rust.pin.json"
+
+    one = next(iter(report["targets"]))
+    row = sorted(report["targets"][one]["rows"])[0]
+    cases = [
+        (lambda r: r["targets"][one]["existing"].update(differing=1), "repricing identically"),
+        (lambda r: r["targets"][one]["rows"].pop(row), "does not cover every"),
+        (lambda r: r["targets"][one]["rows"][row].update(differing=1), "not reproduced identically"),
+        (lambda r: r["targets"][one]["uncovered"].append({"rowId": row}), "does not cover every"),
+        (lambda r: r["targets"].pop(one), "has no run for target"),
+        (lambda r: r["targets"][one]["new"].update(binarySha256="0" * 64), "compatible release's binary"),
+        (lambda r: r["targets"][one]["old"].update(edition="0" * 64), "epoch's own release"),
+        (lambda r: r.update(epoch="0" * 16), "for epoch"),
+    ]
+    for mutate, msg in cases:
+        pin, pin_path = with_report(mutate)
+        with pytest.raises(ValueError, match=msg):
+            epoch_rust.parity_covered_rows(pin, pin_path=pin_path)
+    # A report whose bytes do not match the pinned sha256, or a missing report, is refused.
+    pin, pin_path = with_report(lambda r: None)
+    (pin_path.parent / raw["verifier"]["parity"]["report"]).write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="does not match parity.reportSha256"):
+        epoch_rust.parity_covered_rows(pin, pin_path=pin_path)
+    (pin_path.parent / raw["verifier"]["parity"]["report"]).unlink()
+    with pytest.raises(ValueError, match="is missing"):
+        epoch_rust.parity_covered_rows(pin, pin_path=pin_path)
+
+    # Publish-time coverage against the publisher's state (`rustReleaseOf`).
+    own = f"{raw['commit']}:{raw['edition']}"
+    compat = f"{raw['verifier']['commit']}:{raw['verifier']['edition']}"
+    covered = epoch_rust.parity_covered_rows(raw)
+    ok_state = {"submissionIds": covered + ["f" * 40], "rustReleaseOf": {**{i: own for i in covered}, "f" * 40: compat}}
+    epoch_rust.require_parity_covers(raw, ok_state)
+    late = {"submissionIds": covered + ["e" * 40], "rustReleaseOf": {**{i: own for i in covered}, "e" * 40: own}}
+    with pytest.raises(ValueError, match=r"compatible_release_parity: .* \(first eeee"):
+        epoch_rust.require_parity_covers(raw, late)
+    with pytest.raises(ValueError, match="does not say which ForShor-Rust release"):
+        epoch_rust.require_parity_covers(raw, {"submissionIds": covered})
