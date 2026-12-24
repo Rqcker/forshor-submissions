@@ -32,13 +32,13 @@
    "board": "pp"
   },
   {
-   "name": "Composable extended order-finding submission (quotient_stream + scratch_negation + HWP leaf + catalytic work QFT)",
+   "name": "Composable extended order-finding submission (reference multiplier + scratch_negation + HWP leaf + catalytic work QFT)",
    "file": "../templates/compose_extended_submission.json",
    "expected": "compose_extended_submission.json",
    "board": "compose"
   },
   {
-   "name": "Order-finding design on a published PhaseProduct entry (quotient_stream + catalytic work QFT, entry 902ecd43)",
+   "name": "Order-finding design on a published PhaseProduct entry (reference multiplier + catalytic work QFT, entry 902ecd43)",
    "file": "../templates/compose_on_entry_submission.json",
    "expected": "compose_on_entry_submission.json",
    "board": "compose"

@@ -7003,6 +7003,7 @@ def _build_compose_cli_request(submission_doc: dict[str, Any], delta: str) -> di
         cli["iqft"] = submission_doc["iqft"]
 
     if "multiplier" in submission_doc:
+        _refuse_quotient_stream(submission_doc["multiplier"])
         topo = _multiplier_topology(submission_doc["multiplier"])
         if topo is not None and topo != "reference":
             cli["multiplier"] = submission_doc["multiplier"]
@@ -7165,6 +7166,17 @@ def _deltas_for_rust_v1(submission_doc: dict[str, Any], board: str, submitted: O
 # The site's `composeSpecSchema` (strict): only these keys, in this shape, may be published.
 COMPOSE_SPEC_SCHEMA = "forshor-rust.compose-spec/v1"
 _SITE_MULTIPLIERS = ("reference", "quotient_stream", "split_step_compare")
+# `intake_rust.QUOTIENT_STREAM_REFUSAL`, word for word: the quotient_stream topology and its quotient-* profiles are not
+# offered, so the exporter neither routes one to the binary nor writes a composeSpec that names it.
+QUOTIENT_STREAM_REFUSAL = (
+    'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
+    'use the reference multiplier (omit "multiplier" or set it to "reference")'
+)
+
+
+def _refuse_quotient_stream(multiplier: Any) -> None:
+    if _multiplier_topology(multiplier) == "quotient_stream":
+        raise ValueError(QUOTIENT_STREAM_REFUSAL)
 
 
 def _compose_product_module(submission_doc: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -7234,6 +7246,7 @@ def _site_compose_spec(
     """The published `composeSpec` of a compose-priced order-finding panel, in the site's strict schema."""
     spec: dict[str, Any] = {"schema": COMPOSE_SPEC_SCHEMA}
     if "multiplier" in cli_req:
+        _refuse_quotient_stream(cli_req["multiplier"])
         topo = _multiplier_topology(cli_req["multiplier"])
         if topo in _SITE_MULTIPLIERS:
             spec["multiplier"] = topo

@@ -99,6 +99,13 @@ ADAPTIVE_B3_LEAF_REFUSAL = (
     "and the PhaseProduct and PhaseTripleProduct boards do not price it; remove the adaptive_b3 leaf and choose a leaf the board offers: "
     "rotations or uniform on any board, signed_product or cma off the PhaseTripleProduct board, hwp or load_free_leaf_p in an order-finding design"
 )
+# The quotient_stream multiplier topology (`"quotient_stream"`, `"quotientStream"`, a `{"topology": "quotient_stream"}` object
+# and every `quotient-*` profile, which all route to ForShor-Rust's quotient-stream assembly) is not offered on any board:
+# refused by name before any work. The starter pack, the site contract and the builder check print the same sentence.
+QUOTIENT_STREAM_REFUSAL = (
+    'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
+    'use the reference multiplier (omit "multiplier" or set it to "reference")'
+)
 NOT_PRICED_CODE = "not_priced"
 # Result states that carry no complete price: never verified, archived or published.
 UNPRICED_STATES = frozenset({"needs_derivation", "archived_reference"})
@@ -895,6 +902,8 @@ def _validate_multiplier(val: Any, where: str) -> Tuple[Any, str]:
         if val not in MULTIPLIER_TAG_TO_TOPO:
             raise StrictSubmissionError(f"{where}: unsupported multiplier_selector {val!r}")
         topo, _ = MULTIPLIER_TAG_TO_TOPO[val]
+        if topo == "quotient_stream":
+            raise StrictSubmissionError(QUOTIENT_STREAM_REFUSAL)
         return val, topo
     obj = _check_keys(val, frozenset({"topology", "profile"}), where)
     if not obj:
@@ -920,6 +929,8 @@ def _validate_multiplier(val: Any, where: str) -> Tuple[Any, str]:
         raise StrictSubmissionError(f"{where}: multiplier topology {topo_opt!r} disagrees with profile topology {prof_topo!r}")
     eff_topo = topo_opt or prof_topo
     assert eff_topo is not None
+    if eff_topo == "quotient_stream":
+        raise StrictSubmissionError(QUOTIENT_STREAM_REFUSAL)
     return dict(obj), eff_topo
 
 

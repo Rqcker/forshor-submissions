@@ -46,13 +46,16 @@ CARRIED = {
     # and published by the maintainer's recovery, and adds main's fingerprint at e41cfee (d30e6141, this change's
     # merge base; no published row declares an adaptive_b3 leaf), and main's fingerprint at d576705 (dc6b7675, this
     # change's merge base): order-finding designs priced at the board's sizes strictly below the delta / 2 budget, new
-    # results only (a published row is never re-verified, and a carried receipt is re-priced by the publish step).
-    "730afc7decedd4b2e4ec97b6b99a7f18aec7f2b73ff843a63e75adb1ad56f855": (
+    # results only (a published row is never re-verified, and a carried receipt is re-priced by the publish step), and
+    # main's fingerprint at def420a (730afc7d, this change's merge base): the quotient_stream multiplier and its
+    # quotient-* profiles refused up front as quotient_stream_unavailable (no published row selects one).
+    "cb4f400a50642fc2156a88ca8cd0d70e631e29e6c550d13a0879ffbc32592a95": (
         "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
         "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
         "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
         "d30e614131d55ef89175a062ed91663ba40f85016a919dbab20b1361be9389a3",
         "dc6b7675e59407607c8e322816cb1a642ecdd7531121908b4bd01e74036f3ccb",
+        "730afc7decedd4b2e4ec97b6b99a7f18aec7f2b73ff843a63e75adb1ad56f855",
     ),
 }
 

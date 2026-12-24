@@ -173,7 +173,7 @@
     "scratch_negation": true
    }
   },
-  "multiplier": "quotient_stream",
+  "multiplier": "reference",
   "power_order": "descending",
   "readout": "semiclassical",
   "sizes": [
@@ -189,7 +189,7 @@
  },
  "full_auto_routed": {
   "board": "full",
-  "multiplier": "quotient_stream",
+  "multiplier": "split_step_compare",
   "phaseProductEntry": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "request": {
    "bands": [

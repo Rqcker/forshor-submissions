@@ -251,7 +251,7 @@
       "overflow": "grow"
     }
   },
-  "multiplier": "quotient_stream",
+  "multiplier": "reference",
   "phaseProductEntry": "902ecd43ff76a15b03a91e4221bdb7dc244c3f08",
   "power_order": "descending",
   "readout": "semiclassical",

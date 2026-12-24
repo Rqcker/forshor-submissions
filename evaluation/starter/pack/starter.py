@@ -241,6 +241,13 @@ ADAPTIVE_B3_LEAF_REFUSAL = (
     "rotations or uniform on any board, signed_product or cma off the PhaseTripleProduct board, hwp or load_free_leaf_p in an order-finding design"
 )
 
+# The quotient_stream multiplier topology and its quotient-* profiles are not offered on any board. The intake
+# (`intake_rust.QUOTIENT_STREAM_REFUSAL`) refuses them with this sentence.
+QUOTIENT_STREAM_REFUSAL = (
+    'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
+    'use the reference multiplier (omit "multiplier" or set it to "reference")'
+)
+
 
 # -------------------------------------------------------------------------------------- lazy legacy engine
 _LEGACY_LOADED = False
@@ -818,6 +825,8 @@ def _validate_multiplier(val: Any, where: str) -> str:
     if isinstance(val, str):
         if val not in MULTIPLIER_TAG_TO_TOPO:
             raise StarterError(f"{where}: unsupported multiplier_selector {val!r}")
+        if MULTIPLIER_TAG_TO_TOPO[val] == "quotient_stream":
+            raise StarterError(QUOTIENT_STREAM_REFUSAL)
         return MULTIPLIER_TAG_TO_TOPO[val]
     obj = _check_keys(val, frozenset({"topology", "profile"}), where)
     if not obj:
@@ -841,7 +850,10 @@ def _validate_multiplier(val: Any, where: str) -> str:
         prof_topo = MULTIPLIER_TAG_TO_TOPO[pv]
     if topo_opt is not None and prof_topo is not None and topo_opt != prof_topo:
         raise StarterError(f"{where}: topology {topo_opt!r} disagrees with profile topology {prof_topo!r}")
-    return topo_opt or prof_topo or "reference"
+    topo = topo_opt or prof_topo or "reference"
+    if topo == "quotient_stream":
+        raise StarterError(QUOTIENT_STREAM_REFUSAL)
+    return topo
 
 
 def _validate_parity_iqft(spec: Any, where: str) -> Dict[str, Any]:
