@@ -4370,7 +4370,8 @@ def _build_leaf_block(
 
     if form in PP_ONLY_LEAF_FORMS:
         if board not in ("pp", "ptp"):
-            raise ValueError(f"R:pp-only-leaf: {form} is priced on the PhaseProduct boards; the full board takes it in a compose design")
+            # Unreachable from intake (`resolve_boards` routes these entries to pp alone): an exporter invariant, not a refusal.
+            raise RuntimeError(f"{form} leaf block asked for board {board}; it is priced on the PhaseProduct boards only")
         return _build_pp_overlay_leaf_block(leaf_decl, board, delta, leaf_bill, base_t=base_t, base_q=base_q)
 
     if form == "rotations":
