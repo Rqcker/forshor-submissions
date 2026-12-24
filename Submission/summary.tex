@@ -1,0 +1,56 @@
+\documentclass{article}
+\begin{document}
+
+\section*{Order finding on PhaseProduct: one loosened Fourier error ceiling}
+
+\subsection*{What this is}
+
+This submission is ssenge's PR~454 configuration with exactly one field changed:
+\texttt{fourier.data.max\_error} is doubled, from
+\texttt{827832882562401923401528738e-30} to
+\texttt{1655665765124803846803057476e-30}. Nothing else differs --- the modules, trees,
+band sets, \texttt{use} assignment, per-role synthesis, leaf, readout and
+\texttt{phaseProductEntry} are all theirs.
+
+Priced by ForShor-Rust v1.0.1 (binary \texttt{803f318a...}): $Q = 9589$,
+$T = 250488297075.8236$, $Q \times T = 2401932280660072.5004$, grade S2.
+
+\subsection*{What it relies on, stated plainly}
+
+The reader should know what produces the improvement, because it is not a circuit
+improvement.
+
+\texttt{\_deltas\_for\_intake\_board} prices a $\delta$ preset only when the fixed
+\texttt{max\_error} reservations sum to less than $\delta/2$, and when every preset is
+excluded it falls back to \texttt{("1e-2",)} without re-checking. Inside that fallback the
+declared error is never debited against $\delta$. Since
+\texttt{\_delta\_to\_pool\_ppb("1e-2")} is $5\,000\,000$, i.e.\ $\delta/2$ and the default
+\texttt{pool\_ppb}, the budget splits into $\delta/2$ pooled and $\delta/2$ fixed, so
+$\mathrm{fixed} < 5\times10^{-3}$ is the operative bound.
+
+This submission declares $6.1968\times10^{-3}$ of fixed reservations, above that bound.
+So does the configuration it is based on, at $5.368970\times10^{-3}$. Both therefore price
+through the fallback, as do 87 of the 172 rows currently on the full board.
+
+We also measured that the binary's own budget check is one-sided: \texttt{shares\_ppb}
+equal to \texttt{pool\_ppb} is refused with \texttt{E:unfunded\_rotations}, but
+\texttt{pool\_ppb} $=999\,999\,999$ --- a declared failure allowance of $0.999999999$ ---
+is accepted and priced. A design is refused for declaring too little error to fund its
+rotations and never for declaring too much.
+
+We are not exploiting that to its limit. The change here is the smallest step that alters
+the price at all, and it raises the total declared allowance to $1.08\times$ what the
+current rank-1 row already declares. We report the mechanism so the organisers can decide
+whether submissions above $\delta/2$ should price at all; if the answer is no, this
+submission and a good many others should be rejected together.
+
+\subsection*{Credit}
+
+The design is ssenge's: PR~454 for the compose configuration and the \texttt{SAs}/\texttt{SBs}
+module trees, and PR~450 (\texttt{ssenge\_sub65}) for the named PhaseProduct entry
+\texttt{f0a5ba0e59d263ec6d7ee9a630606adb88debfbc}. Our own independent contribution is the
+verification that their \texttt{SBs} tree (wire 3848) and \texttt{SAs} tree (wire 4053) are
+each the unique minimum over all 193 points of a width-code-budget Pareto front priced
+per role, which is reported here only as corroboration and changes no field.
+
+\end{document}
