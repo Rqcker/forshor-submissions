@@ -444,6 +444,29 @@ test('a new verification whose marker is under a carried fingerprint is not publ
   }
 });
 
+test('a maintainer recovery on main archives a verification under a carried fingerprint (a preflight refusal left no receipt)', async t => {
+  const f = freshArchive(t, CARRIED);
+  const recovery = { ...context, eventName: 'workflow_dispatch', ref: 'refs/heads/main' };
+  await publication.archive({ github: f.github, context: recovery, core: f.core, identitiesOf: carrying });
+  const receipt = JSON.parse(f.writes.get('artifacts/verification-receipt.json'));
+  assert.equal(receipt.fingerprint, CARRIED.fingerprint);
+  assert.ok(!f.writes.has('publication-stale.json'));
+});
+
+test('a carried-fingerprint verification is still refused as stale outside a maintainer recovery on main', async t => {
+  for (const ctx of [{ ...context, eventName: 'workflow_run' }, { ...context, eventName: 'workflow_dispatch', ref: 'refs/heads/other' }]) {
+    const f = freshArchive(t, CARRIED);
+    await assert.rejects(publication.archive({ github: f.github, context: ctx, core: f.core, identitiesOf: carrying }), /Verification configuration changed/);
+    t.mock.restoreAll();
+  }
+  for (const marker of [underFingerprint('e'.repeat(64)), { ...CARRIED, key: publication.verificationIdentity(HEAD).key }]) {
+    const f = freshArchive(t, marker);
+    const recovery = { ...context, eventName: 'workflow_dispatch', ref: 'refs/heads/main' };
+    await assert.rejects(publication.archive({ github: f.github, context: recovery, core: f.core, identitiesOf: carrying }), /Verification configuration changed/);
+    t.mock.restoreAll();
+  }
+});
+
 test('a new verification under main\'s own identity is published while main carries an earlier fingerprint', async t => {
   const f = freshArchive(t, publication.verificationIdentity(HEAD));
   await publication.archive({ github: f.github, context, core: f.core, identitiesOf: carrying });

@@ -242,7 +242,14 @@ async function archive({ github: client, context, core, identitiesOf = acceptedI
     // (verification_identity.py CARRIED) are read only above, to find a result that was already published: a verification
     // that ran on an earlier base is not published, and the participant re-submits from the current main.
     const own = identities[0];
-    identity = Object.entries(own).every(([key, value]) => marker[key] === value) ? own : undefined;
+    const matches = candidate => Object.entries(candidate).every(([key, value]) => marker[key] === value);
+    identity = matches(own) ? own : undefined;
+    // A maintainer's recovery on main (workflow_dispatch, `sourceEvent`) may archive a verification that ran under a
+    // fingerprint main carries: one the publisher preflight refused before archiving, so there is no receipt to find.
+    // Carried fingerprints differ from main's only by stricter refusals, and the publish step re-verifies the policy
+    // cold under main's own rules, so a policy main now refuses is still refused there.
+    if (!identity && context.eventName === 'workflow_dispatch' && context.ref === 'refs/heads/main')
+      identity = identities.slice(1).find(matches);
     if (!identity) {
       // The PR notice (pr_publication.js) reads this to say that a re-run of the verification reuses the old base and cannot clear it.
       fs.writeFileSync('publication-stale.json', JSON.stringify({ schema: 'forshor.publication-stale/v1' }));
