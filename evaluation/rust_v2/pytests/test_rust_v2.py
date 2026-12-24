@@ -401,7 +401,7 @@ def test_canonical_and_starter_pin_files_in_sync():
     starter_pin = json.loads((EVAL_DIR / "starter" / "pack" / "forshor-rust.pin.json").read_text(encoding="utf-8"))
     assert canonical["schema"] == "forshor-rust.pin/v1"
     assert starter_pin["schema"] == "forshor-rust.starter-pin/v1"
-    assert starter_pin == build_starter_pack.project_starter_pin(canonical)
+    assert starter_pin == build_starter_pack.project_starter_pin(epoch_rust.load_pin())
     assert starter_pin["repo"] == canonical["repo"]
     assert starter_pin["release"] == f"v{canonical['version']}"
     assert starter_pin["commit"] == canonical["commit"]
