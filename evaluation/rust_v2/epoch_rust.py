@@ -214,7 +214,7 @@ def rust_epoch_of(
 # string does not move. It must name the epoch it is compatible with and carry its parity evidence (every request of
 # every ForShor-Rust-priced row of that epoch, ΔQ = ΔToffoli+And = ΔRot = ΔT = 0). A row it prices names it in
 # `verification.forshorRust` (commit, edition); the site accepts such a row only under that epoch
-# (`COMPATIBLE_RUST_RELEASES` in forshor-site `results-v2.ts`).
+# (the results contract's `COMPATIBLE_RUST_RELEASES`).
 # ---------------------------------------------------------------------------------------------------------------------
 _VERIFIER_KEYS = {"compatibleWith", "version", "releaseTag", "commit", "edition", "d1SourcesSha256", "parity", "targets"}
 _PARITY_KEYS = {"rule", "requests", "rustRows", "differing", "reportSha256"}
