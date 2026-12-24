@@ -441,6 +441,11 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("pp_modmul", {**pp_base, "request": {**pp_base["request"], "pp_modmul_score": True}}),
         ("pp_scan", {**pp_base, "request": {**pp_base["request"], "exact_widths": False}}),
         ("ptp_uniform", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "uniform"}}}),
+        # hwp and load_free_leaf_p on the standalone (uncontrolled) products: measured uncompute and mixed rounding allowed.
+        ("pp_hwp_measured", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}),
+        ("ptp_hwp", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp"}}}),
+        ("pp_lf_mixed", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": True}}}),
+        ("ptp_lf", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": False, "fresh_rng": True}}}),
     ):
         p = tmp_path / f"ok_{name}.json"
         p.write_text(json.dumps(ok_doc), encoding="utf-8")
@@ -455,6 +460,7 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("ptp_squarer", {**ptp_base, "request": {**ptp_base["request"], "ptp_squarer_a2z": True}}, "ptp_squarer_a2z_refused"),
         ("ptp_unequal_ab", {**ptp_base, "request": {**ptp_base["request"], "ptp_squarer_a2z": True, "widths": [128, 64, 128]}}, "ptp_squarer_a2z_refused"),
         ("hwp_meas_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}, "measure_under_control"),
+        ("pp_lf_seed_bad", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("lf_seed_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("hrs_mult_bad", {**full_ppe, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "quotient_stream_unavailable: "),
         ("q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient_stream", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_stream_unavailable: "),

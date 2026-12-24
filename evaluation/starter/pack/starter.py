@@ -1024,8 +1024,7 @@ def _validate_leaf_spec(lf: Any, *, where: str, require_schema: bool, board: str
             if "max_leaf_bits" not in lf and lf["rest"] != "ross_selinger":
                 raise StarterError(f"{where}.rest: cma_rest_without_cutoff requires max_leaf_bits")
     elif form == "hwp":
-        if board in ("pp", "ptp"):
-            raise StarterError(f"{where}: hwp leaf requires board 'full' or 'compose'")
+        # PhaseProduct / PhaseTripleProduct: priced on the standalone (uncontrolled) product, measured_uncompute allowed.
         _check_keys(lf, frozenset({"schema", "form", "r_cap", "measured_uncompute"}), where)
         if "r_cap" in lf and (not _is_strict_int(lf["r_cap"]) or not (1 <= lf["r_cap"] <= 4096)):
             raise StarterError(f"{where}.r_cap: expected integer in [1, 4096]")
@@ -1035,8 +1034,6 @@ def _validate_leaf_spec(lf: Any, *, where: str, require_schema: bool, board: str
         if meas and has_controlled_steps:
             raise StarterError(f"{where}: measure_under_control: hwp(measured_uncompute=true) forbidden on controlled steps")
     elif form == "load_free_leaf_p":
-        if board in ("pp", "ptp"):
-            raise StarterError(f"{where}: load_free_leaf_p requires board 'full' or 'compose'")
         _check_keys(lf, frozenset({"schema", "form", "catalyst_bits", "mixed_rounding", "fresh_rng"}), where)
         cb = lf.get("catalyst_bits")
         if not _is_strict_int(cb) or not (4 <= cb <= 64):
