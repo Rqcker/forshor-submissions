@@ -227,6 +227,14 @@ jobs:
         with:
           source: verifier
 
+      # The pinned binary binds a design to the entry it names from its built-in catalogue, which holds no entry published
+      # after the binary was built. Give it the fetched entry's row (`--catalog`, through FORSHOR_RUST_CATALOG), only when
+      # it lacks the entry. Never fails the job: no row means the binary runs exactly as before.
+      - name: Give ForShor-Rust the named PhaseProduct entry
+        if: steps.format.outputs.kind == 'rust-policy'
+        working-directory: verifier
+        run: python3 -B scripts/ci/pp_entry.py catalog --entry "$RUNNER_TEMP/pp-entry" --binary "$FORSHOR_RUST_BIN" --out "$RUNNER_TEMP/pp-entry-catalog.json" || true
+
       - name: Install Lean
         timeout-minutes: 15
         if: steps.format.outputs.kind != 'rust-policy'

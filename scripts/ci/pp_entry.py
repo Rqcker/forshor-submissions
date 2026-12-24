@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -109,6 +110,87 @@ def fetch_entry(source: str, out: Path, fetch: Fetch, repository: str = REPOSITO
     return lookup
 
 
+# ---------------------------------------------------------------- the ForShor-Rust catalogue overlay
+#: A ForShor-Rust `board: "full"` design names its PhaseProduct entry (`phaseProductEntry`), and the pinned binary binds the
+#: design to that entry's request, adder, leaf and primitive (`bound_parent`). It looks the entry up in the catalogue it was
+#: built with, then in a `--catalog` overlay: an entry published after the binary was built is in neither, and the binary
+#: answers `unknown_head` for a design that names it. `catalog` writes the overlay row for the fetched entry, from its
+#: archived ForShor-Rust verification (the request and declarations it was verified with, and its PhaseProduct price), so
+#: the binary binds the design to it exactly as to a built-in entry: a design with a different request, adder, leaf or
+#: primitive is still refused (`pp_input_policy`), and the publisher still decides its input rules from the archive.
+#: An entry the binary already holds gets no row (an overlay that shadows a built-in entry is refused by the binary).
+CATALOG_QUALIFICATION = "submission-results archive (pp_entry catalog)"
+
+
+def catalog_row(policy_id: str, verification: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The overlay row for a PhaseProduct-board entry verified by ForShor-Rust, or None for any other record."""
+    if not (HEAD.fullmatch(policy_id) and isinstance(verification, dict) and verification.get("route") == "rust_v2"):
+        return None
+    sub = verification.get("canonicalSubmission")
+    bill = (verification.get("bills") or {}).get("pp/1e-2")
+    if not (isinstance(sub, dict) and sub.get("board") in ("pp", "full") and isinstance(sub.get("request"), dict)
+            and sub["request"].get("mode") == "PhaseProduct" and isinstance(bill, dict) and "pp" in (verification.get("boards") or [])):
+        return None
+    request = sub["request"]
+    submitted = {k: v for k, v in (sub.get("submitted") or {}).items() if k in ("submitted_phase_leaf", "submitted_primitive")}
+    return {"id": policy_id, "route": "tree" if "tree" in request else "band", "digest": str(verification.get("digest", "")),
+            "methods": {"adder": "sliced" if request.get("sliced_add") is True else "plain"}, "qualification": CATALOG_QUALIFICATION,
+            "request": request, "submitted": submitted, "prices": {"pp": {"Q": bill.get("Q"), "T": bill.get("T")}}}
+
+
+def _head_lookup(binary: Path, policy_id: str, catalog: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+    """The binary's answer to `{"board": "pp", "head": id}` (with `catalog` as its overlay), or None if it gave none."""
+    cmd = [str(binary), "--clean", "--envelope-v2", *(["--catalog", str(catalog)] if catalog else [])]
+    try:
+        proc = subprocess.run(cmd, input=json.dumps({"board": "pp", "head": policy_id}).encode(), capture_output=True, timeout=60)
+        answer = json.loads(proc.stdout.decode().splitlines()[0]) if proc.returncode == 0 and proc.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+    return answer if isinstance(answer, dict) else None
+
+
+def write_catalog(entry_dir: Path, binary: Path, out: Path) -> Optional[Path]:
+    """Write the overlay for the entry fetched into `entry_dir` (`fetch`) at `out`; return `out`, or None when the binary
+    needs none (no entry, an entry it already holds, or one this route did not verify) or would not take it."""
+    try:
+        lookup = json.loads((entry_dir / "lookup.json").read_text())
+        if not (isinstance(lookup, dict) and lookup.get("found") is True):
+            return None
+        verification = json.loads((entry_dir / "verification.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return write_catalog_for(str(lookup.get("id", "")), verification, binary, out)
+
+
+def write_catalog_for(policy_id: str, verification: Dict[str, Any], binary: Path, out: Path) -> Optional[Path]:
+    """`write_catalog` for an entry's id and archived verification record."""
+    row = catalog_row(policy_id, verification)
+    if row is None:
+        return None
+    bare = _head_lookup(binary, policy_id)
+    if not (isinstance(bare, dict) and (bare.get("refusal") or {}).get("reason") == "unknown_head"):
+        return None                     # built in (or the binary did not answer): the overlay is not needed
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps([row], sort_keys=True) + "\n")
+    held = _head_lookup(binary, policy_id, out)
+    if not (isinstance(held, dict) and held.get("ok") is True):
+        out.unlink(missing_ok=True)
+        return None
+    return out
+
+
+def archive_catalog(archive: Path, source: str, binary: Path, out: Path, *, is_json: bool = True) -> Optional[Path]:
+    """The overlay for the entry `source` names, read from a checkout of the `submission-results` branch (the publish job's)."""
+    declared = declared_entry_from_source(source, is_json=is_json)
+    if declared is None:
+        return None
+    try:
+        verification = json.loads((archive / ENTRY_DIR / declared / "verification.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return write_catalog_for(declared, verification, binary, out)
+
+
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -117,7 +199,18 @@ def main(argv: Optional[list] = None) -> int:
     fetch.add_argument("--out", type=Path, required=True)
     fetch.add_argument("--repository", default=REPOSITORY)
     fetch.add_argument("--ref", default=BRANCH)
+    catalog = sub.add_parser("catalog", help="write the ForShor-Rust --catalog overlay for the fetched entry, when the binary needs one")
+    catalog.add_argument("--entry", type=Path, required=True, help="the directory `fetch` wrote")
+    catalog.add_argument("--binary", type=Path, required=True, help="the pinned forshor binary")
+    catalog.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command == "catalog":
+        written = write_catalog(args.entry, args.binary, args.out)
+        print(f"pp_entry: catalog overlay {'written to ' + str(written) if written else 'not needed'}")
+        if written and os.environ.get("GITHUB_ENV"):
+            with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                env.write(f"FORSHOR_RUST_CATALOG={written}\n")
+        return 0
     try:
         source = args.source.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:

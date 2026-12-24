@@ -52,6 +52,11 @@ def main():
             "--out", "publication-result.json",
             "--sidecar-out", "publication-sidecar.json",
         ]
+        # The cold re-verify runs the binary again: a design that names a PhaseProduct entry published after the binary
+        # was built needs that entry's catalogue row here too, from the archive this job publishes to (as the verify job).
+        catalog = rust_entry_catalog(Path("artifacts/verification.json"), Path("archive"), Path("pp-entry-catalog.json"))
+        if catalog is not None:
+            command.extend(["--catalog", str(catalog)])
         code = subprocess.run(command, cwd=REPO).returncode
         surface_publisher_rejection(Path("publication-result.json"))
         return code
@@ -70,6 +75,21 @@ def main():
     code = subprocess.run(command, cwd=REPO).returncode
     surface_publisher_rejection(Path("publication-result.json"))
     return code
+
+
+def rust_entry_catalog(verification_path, archive, out):
+    """The `--catalog` overlay for the PhaseProduct entry a ForShor-Rust verification names (`pp_entry.archive_catalog`), or None."""
+    binary = os.environ.get("FORSHOR_RUST_BIN")
+    try:
+        record = json.loads(Path(verification_path).read_text())
+        source, is_json = record.get("sourceText"), record.get("sourceFormat") != "Policy.lean"
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not (binary and isinstance(source, str)):
+        return None
+    sys.path.insert(0, str(REPO / "scripts" / "ci"))
+    import pp_entry
+    return pp_entry.archive_catalog(Path(archive), source, Path(binary), Path(out), is_json=is_json)
 
 
 #: What `intake_v2.py` writes when the publisher rejects the request: its `failed` result carries the exception's class and message,

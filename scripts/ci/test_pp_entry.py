@@ -89,5 +89,105 @@ class PPEntry(unittest.TestCase):
         self.assertEqual(pp_entry.main(["fetch", "--source", str(Path(self.t.name) / "missing.lean"), "--out", str(self.out)]), 0)
 
 
+BUILTIN = "be" * 20
+FAKE_BINARY = f"""#!{sys.executable}
+import json, sys
+head = json.loads(sys.stdin.read())["head"]
+argv = sys.argv[1:]
+if "--catalog" in argv:
+    rows = json.load(open(argv[argv.index("--catalog") + 1]))
+    if any(r["id"] == "{BUILTIN}" for r in rows):
+        print("catalog_shadows_builtin_head", file=sys.stderr); sys.exit(2)
+    held = any(r["id"] == head and r["prices"].get("pp") for r in rows)
+else:
+    held = False
+ok = held or head == "{BUILTIN}"
+print(json.dumps({{"ok": ok, "refusal": None if ok else {{"code": "E:unknown_head", "reason": "unknown_head"}}}}))
+"""
+
+
+def rust_verification(request=None, submitted=None, route="rust_v2"):
+    return {"route": route, "digest": "d" * 64, "boards": ["pp", "full"],
+            "canonicalSubmission": {"board": "pp", "request": request or {"mode": "PhaseProduct", "bands": [], "tree": [0]},
+                                    "submitted": submitted or {}},
+            "bills": {"pp/1e-2": {"Q": 4501, "T": 8872698.5}}}
+
+
+class Catalog(unittest.TestCase):
+    """`catalog`: the ForShor-Rust overlay row for an entry published after the pinned binary was built."""
+
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.dir = Path(self.t.name)
+        self.binary = self.dir / "forshor"
+        self.binary.write_text(FAKE_BINARY)
+        self.binary.chmod(0o755)
+        self.out = self.dir / "catalog.json"
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def bundle(self, policy_id, verification, found=True):
+        entry = self.dir / "pp-entry"
+        entry.mkdir(exist_ok=True)
+        (entry / "verification.json").write_text(json.dumps(verification))
+        (entry / "lookup.json").write_text(json.dumps({"schema": pp_entry.LOOKUP_SCHEMA, "id": policy_id, "found": found}))
+        return entry
+
+    def test_the_row_carries_the_entry_request_declarations_and_price(self):
+        leaf = {"schema": "forshor.phase-leaf/v1", "form": "signed_product"}
+        row = pp_entry.catalog_row(ID, rust_verification({"mode": "PhaseProduct", "bands": [], "sliced_add": True},
+                                                         {"submitted_phase_leaf": leaf, "submitted_readout": "semiclassical"}))
+        self.assertEqual(row["id"], ID)
+        self.assertEqual(row["request"], {"mode": "PhaseProduct", "bands": [], "sliced_add": True})
+        self.assertEqual(row["methods"], {"adder": "sliced"})
+        self.assertEqual(row["submitted"], {"submitted_phase_leaf": leaf}, "only the product declarations the binary binds")
+        self.assertEqual(row["prices"], {"pp": {"Q": 4501, "T": 8872698.5}})
+        self.assertEqual(row["route"], "band")
+        self.assertIsNone(pp_entry.catalog_row(ID, rust_verification(route="lean")), "only a ForShor-Rust verification")
+        self.assertIsNone(pp_entry.catalog_row(ID, {**rust_verification(), "boards": ["full"]}), "only a PhaseProduct-board entry")
+        self.assertIsNone(pp_entry.catalog_row(ID.upper(), rust_verification()))
+
+    def test_an_entry_the_binary_lacks_gets_a_row_it_then_holds(self):
+        written = pp_entry.write_catalog(self.bundle(ID, rust_verification()), self.binary, self.out)
+        self.assertEqual(written, self.out)
+        self.assertEqual([r["id"] for r in json.loads(self.out.read_text())], [ID])
+
+    def test_a_built_in_entry_or_an_unusable_bundle_gets_none(self):
+        self.assertIsNone(pp_entry.write_catalog(self.bundle(BUILTIN, rust_verification()), self.binary, self.out))
+        self.assertFalse(self.out.exists())
+        self.assertIsNone(pp_entry.write_catalog(self.bundle(ID, rust_verification(), found=False), self.binary, self.out))
+        self.assertIsNone(pp_entry.write_catalog(self.dir / "nothing", self.binary, self.out))
+        self.assertIsNone(pp_entry.write_catalog(self.bundle(ID, rust_verification()), self.dir / "no-binary", self.out))
+        self.assertFalse(self.out.exists())
+
+    def test_the_publish_job_reads_the_entry_from_its_archive_checkout(self):
+        archive = self.dir / "archive"
+        (archive / pp_entry.ENTRY_DIR / ID).mkdir(parents=True)
+        (archive / pp_entry.ENTRY_DIR / ID / "verification.json").write_text(json.dumps(rust_verification()))
+        source = json.dumps({"board": "full", "phaseProductEntry": ID, "request": {}, "submitted": {}})
+        self.assertEqual(pp_entry.archive_catalog(archive, source, self.binary, self.out), self.out)
+        self.assertIsNone(pp_entry.archive_catalog(archive, json.dumps({"board": "full"}), self.binary, self.dir / "x.json"))
+        self.assertIsNone(pp_entry.archive_catalog(self.dir / "empty", source, self.binary, self.dir / "y.json"))
+
+    def test_the_cli_exports_the_overlay_and_never_fails_the_job(self):
+        env_file = self.dir / "github_env"
+        entry = self.bundle(ID, rust_verification())
+        import os
+        old = os.environ.get("GITHUB_ENV")
+        os.environ["GITHUB_ENV"] = str(env_file)
+        try:
+            self.assertEqual(pp_entry.main(["catalog", "--entry", str(entry), "--binary", str(self.binary), "--out", str(self.out)]), 0)
+            self.assertEqual(env_file.read_text(), f"FORSHOR_RUST_CATALOG={self.out}\n")
+            self.assertEqual(pp_entry.main(["catalog", "--entry", str(self.dir / "none"), "--binary", str(self.binary),
+                                            "--out", str(self.dir / "z.json")]), 0)
+            self.assertEqual(env_file.read_text(), f"FORSHOR_RUST_CATALOG={self.out}\n", "no row, no variable")
+        finally:
+            if old is None:
+                os.environ.pop("GITHUB_ENV", None)
+            else:
+                os.environ["GITHUB_ENV"] = old
+
+
 if __name__ == "__main__":
     unittest.main()
