@@ -30,25 +30,44 @@ class PublishLane(unittest.TestCase):
         for command in ("node scripts/test_report_trust.js", "node --test scripts/test_notify_submitters.js", "unittest discover -s scripts/ci"):
             self.assertIn(command, battery[0])
         plan = text.split("phase-plan:\n", 1)[1].split("\n    runs-on", 1)[0]
-        self.assertIn("if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')", plan)
+        self.assertIn("if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch) || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')", plan)
 
     def test_manual_recovery_is_main_only_validates_before_planning_and_accepts_only_run_and_attempt(self):
         text = code(WORKFLOWS["publish-results.yml"])
         dispatch = text.split("workflow_dispatch:\n", 1)[1].split("\n  workflow_run:\n", 1)[0]
         inputs = re.findall(r"(?m)^      ([a-z0-9_]+):\s*$", dispatch)
-        self.assertEqual(inputs, ["source_run_id", "source_run_attempt"])
+        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run"])
+        block = {name: re.search(rf"(?m)^      {name}:\n((?:        .*\n)+)", dispatch + "\n").group(1) for name in inputs}
+        self.assertIn("type: boolean", block["migrate_epoch"])
+        self.assertIn("default: false", block["migrate_epoch"])
+        self.assertIn("type: boolean", block["dry_run"])
+        self.assertIn("default: true", block["dry_run"])
         plan = text.split("phase-plan:\n", 1)[1].split("\n  phase-shard:\n", 1)[0]
-        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", plan)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch", plan)
         self.assertIn("validateRecoverySource", plan)
         self.assertLess(plan.index("actions/checkout@"), plan.index("validateRecoverySource"))
         self.assertLess(plan.index("validateRecoverySource"), plan.index("actions/download-artifact@"))
-        publish = text.split("\n  publish:\n", 1)[1]
-        self.assertIn("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')", publish)
+        publish = text.split("\n  publish:\n", 1)[1].split("\n  migrate-epoch:\n", 1)[0]
+        self.assertIn("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch)", publish)
         self.assertNotRegex(text, r"policy-lean-environment|\blake\b|\belan\b")
+
+    def test_the_epoch_migration_is_manual_main_only_queued_with_publications_and_dry_by_default(self):
+        text = code(WORKFLOWS["publish-results.yml"])
+        job = text.split("\n  migrate-epoch:\n", 1)[1]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch\n", job)
+        self.assertIn("group: forshor-publication", job)
+        self.assertEqual(re.findall(r"(\w[\w-]*):\s*write", job), ["id-token"])
+        first = steps(job)[0]
+        self.assertIn("actions/checkout@", first)
+        self.assertRegex(first, r"ref:\s*main\b")
+        self.assertNotIn("download-artifact@", job)
+        self.assertLess(job.index("test_migrate_epoch.py"), job.index("google-github-actions/auth@"))
+        # Only an explicit `false` makes it real; anything else is a dry run.
+        self.assertIn('if [ "$DRY_RUN" = false ]; then python3 -I scripts/ci/migrate_epoch.py --real; else python3 -I scripts/ci/migrate_epoch.py; fi', job)
 
     def test_the_publisher_still_checks_out_full_history_and_keeps_the_tests_before_any_credentialed_step(self):
         text = code(WORKFLOWS["publish-results.yml"])
-        publish = text.split("\n  publish:\n", 1)[1]
+        publish = text.split("\n  publish:\n", 1)[1].split("\n  migrate-epoch:\n", 1)[0]
         first = [s for s in steps(publish) if "actions/checkout@" in s][0]
         self.assertRegex(first, r"fetch-depth:\s*0")       # export_v2/epoch.py runs `git log -1 -- evaluation/engine` at publication
         self.assertLess(publish.index("Test archive and recovery trust boundaries"), publish.index("Obtain short-lived publisher identity"))
@@ -56,7 +75,7 @@ class PublishLane(unittest.TestCase):
         self.assertRegex(publish, r"(?m)^    if: \$\{\{ !cancelled\(\) && ")     # a skipped planner must not skip the publish job
 
     def test_windowed_runs_skip_oidc_and_all_gcs_publishers(self):
-        publish = code(WORKFLOWS["publish-results.yml"]).split("\n  publish:\n", 1)[1]
+        publish = code(WORKFLOWS["publish-results.yml"]).split("\n  publish:\n", 1)[1].split("\n  migrate-epoch:\n", 1)[0]
         for step_name in (
             "Obtain short-lived publisher identity",
             "Check whether this evaluation is already published",
@@ -75,7 +94,7 @@ class PublishSilence(unittest.TestCase):
     """A publisher run that fails, is cancelled or times out must leave the author a reason (pr_publication.js `report`)."""
 
     def publish_job(self):
-        return code(WORKFLOWS["publish-results.yml"]).split("\n  publish:\n", 1)[1]
+        return code(WORKFLOWS["publish-results.yml"]).split("\n  publish:\n", 1)[1].split("\n  migrate-epoch:\n", 1)[0]
 
     def test_the_last_step_runs_always_and_calls_report_with_the_outcome_of_the_early_steps(self):
         publish = self.publish_job()

@@ -112,3 +112,17 @@ python -m unittest discover -s evaluation -p 'test_*.py' # pinned Qualtran envir
 
 See [public participation and repository protections](PUBLIC_PARTICIPATION.md)
 for fork behavior, limits, and repository protections.
+
+### Migrate the live epoch to the pinned ForShor-Rust release
+
+Run **Publish Verified Results** from `main` with **migrate_epoch** checked (leave `source_run_id` empty). The publisher re-keys
+the board that is live at that moment to the model of `evaluation/rust_v2/forshor-rust.pin.json` on `main`, and checks every
+submission, row, qubit count, T count, rank and attribution against it before writing anything. With **dry_run** checked (the
+default) nothing is written and the job summary shows the parity report; uncheck it for the real migration, which moves the
+pointer once. A second real run is refused because the live epoch has changed. The run queues with publications, so it never
+overlaps one; the report is also kept as the `epoch-migration-*` artifact.
+
+```
+gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true -f dry_run=true
+gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true -f dry_run=false
+```
