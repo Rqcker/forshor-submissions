@@ -189,7 +189,6 @@
  },
  "full_auto_routed": {
   "board": "full",
-  "multiplier": "split_step_compare",
   "phaseProductEntry": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "request": {
    "bands": [
@@ -340,7 +339,7 @@
    "exact_widths": true,
    "mode": "PhaseProduct",
    "overflow": "grow",
-   "scratch_negation": false
+   "scratch_negation": true
   },
   "submitted": {
    "submitted_readout": "semiclassical"

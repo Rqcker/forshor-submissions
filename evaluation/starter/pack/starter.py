@@ -261,6 +261,15 @@ QUOTIENT_STREAM_REFUSAL = (
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
 )
 
+# The split_step_compare multiplier topology and its split-* profiles are priced outside ForShor-Rust's refinement check,
+# so they are not offered on any board (RULE-283). The intake (`intake_rust.SPLIT_STEP_COMPARE_REFUSAL`) refuses them
+# with this sentence.
+SPLIT_STEP_COMPARE_REFUSAL = (
+    "split_step_compare_not_offered: the split_step_compare multiplier topology and its split-* profiles are not offered on any board "
+    "until ForShor-Rust prices them through its refinement check; "
+    'use the reference multiplier (omit "multiplier" or set it to "reference")'
+)
+
 # The adaptive-b3 primitive is priced only inside an order-finding design; the product boards refuse it
 # (`intake_rust.ADAPTIVE_B3_PRIMITIVE_REFUSAL`).
 ADAPTIVE_B3_PRIMITIVE_REFUSAL = (
@@ -889,6 +898,8 @@ def _validate_multiplier(val: Any, where: str) -> str:
     if isinstance(val, str):
         if val not in MULTIPLIER_TAG_TO_TOPO:
             raise StarterError(f"{where}: unsupported multiplier_selector {val!r}")
+        if MULTIPLIER_TAG_TO_TOPO[val] == "split_step_compare":
+            raise StarterError(SPLIT_STEP_COMPARE_REFUSAL)
         if MULTIPLIER_TAG_TO_TOPO[val] == "quotient_stream" and not _quotient_stream_priced():
             raise StarterError(QUOTIENT_STREAM_REFUSAL)
         return MULTIPLIER_TAG_TO_TOPO[val]
@@ -912,6 +923,8 @@ def _validate_multiplier(val: Any, where: str) -> str:
         if not isinstance(pv, str) or pv not in MULTIPLIER_TAG_TO_TOPO:
             raise StarterError(f"{where}.profile: unsupported multiplier_selector {pv!r}")
         prof_topo = MULTIPLIER_TAG_TO_TOPO[pv]
+    if "split_step_compare" in (topo_opt, prof_topo):
+        raise StarterError(SPLIT_STEP_COMPARE_REFUSAL)
     if topo_opt is not None and prof_topo is not None and topo_opt != prof_topo:
         raise StarterError(f"{where}: topology {topo_opt!r} disagrees with profile topology {prof_topo!r}")
     topo = topo_opt or prof_topo or "reference"
@@ -1238,8 +1251,8 @@ def _validate_submitted(
         if s["submitted_comparator"] not in ("scratch", "HRS-PP-hybrid"):
             raise StarterError(f"submitted.submitted_comparator: unsupported {s['submitted_comparator']!r}")
         is_hrs = s["submitted_comparator"] == "HRS-PP-hybrid"
-    if is_hrs and multiplier_topo in ("quotient_stream", "split_step_compare"):
-        raise StarterError("comparator_multiplier_conflict: HRS-PP-hybrid cannot combine with quotient_stream or split_step_compare")
+    if is_hrs and multiplier_topo == "quotient_stream":
+        raise StarterError("comparator_multiplier_conflict: HRS-PP-hybrid cannot combine with quotient_stream")
     if "submitted_hybrid_step3" in s:
         if s["submitted_hybrid_step3"] != "flag_carry":
             raise StarterError("submitted.submitted_hybrid_step3: only 'flag_carry' may be explicitly set (omit default)")
@@ -1516,8 +1529,8 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
     if "multiplier" in doc:
         mult_topo = _validate_multiplier(doc["multiplier"], "multiplier")
         out["multiplier"] = doc["multiplier"]
-    if is_hrs and mult_topo in ("quotient_stream", "split_step_compare"):
-        raise StarterError("comparator_multiplier_conflict: HRS comparator cannot combine with quotient_stream or split_step_compare")
+    if is_hrs and mult_topo == "quotient_stream":
+        raise StarterError("comparator_multiplier_conflict: HRS comparator cannot combine with quotient_stream")
 
     if "mlowgate" in doc:
         out["mlowgate"] = _validate_mlowgate_overlay(doc["mlowgate"], "mlowgate")

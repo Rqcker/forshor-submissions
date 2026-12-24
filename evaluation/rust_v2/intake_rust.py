@@ -107,6 +107,15 @@ QUOTIENT_STREAM_REFUSAL = (
     'quotient_stream_unavailable: the quotient_stream multiplier topology and its quotient-* profiles are not offered on any board; '
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
 )
+# The split_step_compare multiplier topology (`"split_step_compare"`, `"splitCompare"`, a `{"topology": "split_step_compare"}`
+# object and its `split-*` profiles, camelCase forms included) is priced outside ForShor-Rust's `refinement::check`, so the
+# six refinement checks never cover its price: refused by name before any work until it is routed through that check
+# (RULE-283). The starter pack, the exporter, the site contract and the builder check print the same sentence.
+SPLIT_STEP_COMPARE_REFUSAL = (
+    "split_step_compare_not_offered: the split_step_compare multiplier topology and its split-* profiles are not offered on any board "
+    "until ForShor-Rust prices them through its refinement check; "
+    'use the reference multiplier (omit "multiplier" or set it to "reference")'
+)
 # The adaptive-b3 primitive is priced inside an order-finding design only: a PhaseProduct or PhaseTripleProduct board
 # submission that selects it has no complete price, so it is refused by name before any work.
 ADAPTIVE_B3_PRIMITIVE_REFUSAL = (
@@ -952,6 +961,8 @@ def _validate_multiplier(val: Any, where: str) -> Tuple[Any, str]:
         if val not in MULTIPLIER_TAG_TO_TOPO:
             raise StrictSubmissionError(f"{where}: unsupported multiplier_selector {val!r}")
         topo, _ = MULTIPLIER_TAG_TO_TOPO[val]
+        if topo == "split_step_compare":
+            raise StrictSubmissionError(SPLIT_STEP_COMPARE_REFUSAL)
         if topo == "quotient_stream" and not epoch_rust.quotient_stream_priced():
             raise StrictSubmissionError(QUOTIENT_STREAM_REFUSAL)
         return val, topo
@@ -975,6 +986,8 @@ def _validate_multiplier(val: Any, where: str) -> Tuple[Any, str]:
         if not isinstance(pv, str) or pv not in MULTIPLIER_TAG_TO_TOPO:
             raise StrictSubmissionError(f"{where}.profile: unsupported multiplier_selector {pv!r}")
         prof_topo, _ = MULTIPLIER_TAG_TO_TOPO[pv]
+    if "split_step_compare" in (topo_opt, prof_topo):
+        raise StrictSubmissionError(SPLIT_STEP_COMPARE_REFUSAL)
     if topo_opt is not None and prof_topo is not None and topo_opt != prof_topo:
         raise StrictSubmissionError(f"{where}: multiplier topology {topo_opt!r} disagrees with profile topology {prof_topo!r}")
     eff_topo = topo_opt or prof_topo
@@ -1518,9 +1531,9 @@ def _validate_submitted_object(
             raise StrictSubmissionError(f"submitted.submitted_comparator: unsupported {submitted['submitted_comparator']!r}")
         is_hrs = submitted["submitted_comparator"] == "HRS-PP-hybrid"
 
-    if is_hrs and multiplier_topo in ("quotient_stream", "split_step_compare"):
+    if is_hrs and multiplier_topo == "quotient_stream":
         raise StrictSubmissionError(
-            "comparator_multiplier_conflict: HRS-PP-hybrid comparator cannot be combined with quotient_stream or split_step_compare"
+            "comparator_multiplier_conflict: HRS-PP-hybrid comparator cannot be combined with quotient_stream"
         )
 
     if "submitted_hybrid_step3" in submitted:
@@ -1773,9 +1786,9 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
         norm_mult, mult_topo = _validate_multiplier(doc["multiplier"], "multiplier")
         out["multiplier"] = norm_mult
 
-    if is_hrs and mult_topo in ("quotient_stream", "split_step_compare"):
+    if is_hrs and mult_topo == "quotient_stream":
         raise StrictSubmissionError(
-            "comparator_multiplier_conflict: HRS comparator cannot be combined with quotient_stream or split_step_compare"
+            "comparator_multiplier_conflict: HRS comparator cannot be combined with quotient_stream"
         )
 
     if "mlowgate" in doc:
@@ -2160,7 +2173,7 @@ def needs_compose_route(canonical_sub: Dict[str, Any], submitted: Optional[Dict[
         * `shave` + catalytic steps, kicks with companion overlays, catalytic QFT, or non-rotations leaves/primitives
         * `catalytic` `step4` + `HRS-PP-hybrid`
         * `4^7` 7-slot HRS cuts (`leading_bit`/`classic` on `wide`/`carry`/`accum`/`low`)
-        * `multiplier` (`quotient_stream` / `split_step_compare`)
+        * `multiplier` (`quotient_stream`; `split_step_compare` is refused up front)
         * extended leaves (`hwp`, `load_free_leaf_p`) or `adaptive-b3` primitive
         * `mlowgate`, `parity_iqft`/`iqft`, explicit `transforms`, `provider`, `preparations`, `sizes`,
           `pool_ppb`, `shares_ppb`, `limit_ppb`, or `power_order` with compose-only selectors

@@ -2520,7 +2520,6 @@ def test_compose_auto_routing_and_4delta_fanout(tmp_path: Path):
             },
         }}),
         ("quotient_stream", {**base_full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical"}}),
-        ("split_step_compare", {**base_full, "multiplier": {"topology": "split_step_compare", "profile": "split-step4-kicks"}, "submitted": {"submitted_readout": "semiclassical"}}),
         ("leaf_hwp", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": False}}}),
         ("leaf_load_free", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}),
         ("primitive_adaptive_b3", {**base_full, "submitted": {"submitted_readout": "semiclassical", "submitted_primitive": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "adaptive-b3"}}}),
@@ -2709,7 +2708,8 @@ def test_extended_principled_refusals_fail_closed():
         ("hwp_measured_uncompute_full", {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "hwp", "r_cap": 8, "measured_uncompute": True}}}, "measure_under_control"),
         ("load_free_seed_not_fresh_full", {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("hrs_plus_quotient_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
-        ("hrs_plus_split_full", {**full, "multiplier": "split_step_compare", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
+        # split_step_compare is not offered (RULE-283): refused by name before it can meet the HRS comparator.
+        ("hrs_plus_split_full", {**full, "multiplier": "split_step_compare", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "split_step_compare_not_offered"),
         ("quotient_scratch_qft_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {"scratch": {"backend": "ross_selinger", "target": "exact"}}}}}}, "quotient_has_no_scratch"),
         ("quotient_scratch_driver_full", {**full, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_aqft_driver": {"schema": "forshor.aqft-driver/v1", "scratch": {"choice": "classic", "m": 32}}}}, "quotient_has_no_scratch"),
         ("noncausal_semi_asc", {**full, "power_order": "ascending", "submitted": {"submitted_readout": "semiclassical"}}, "noncausal_feedback_order"),
@@ -2758,7 +2758,6 @@ def test_extended_live_forshor_rust_binary_parity(tmp_path: Path):
         ("full_hrs_cat_step4", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step4": {"backend": "catalytic", "max_error": "2e-7"}}}}}}, 4),
         ("full_hrs_7slots", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid", "submitted_hybrid_step3": "flag_carry", "submitted_scaled_catalytic_route": "B-ext", "submitted_hybrid_approx_ct": {"schema": "forshor.hybrid-approx-ct/v2", "t1": {"cut": "truncated", "t": 40}, "t2": {"cut": "leading_bit", "t": 40}, "t5": {"cut": "classic", "m": 40}, "wide": {"cut": "leading_bit", "t": 40}, "carry": {"cut": "classic", "m": 40}, "accum": {"cut": "truncated", "t": 40}, "low": {"cut": "classic", "m": 40}}}}, 4),
         ("full_quotient_stream", {"board": "full", "phaseProductEntry": ppe, "multiplier": "quotient_stream", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
-        ("full_split_step", {"board": "full", "phaseProductEntry": ppe, "multiplier": "split_step_compare", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
         ("full_load_free_leaf", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}, 4),
         ("full_mlowgate", {"board": "full", "phaseProductEntry": ppe, "mlowgate": _sample_mlowgate_doc(), "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4),
         ("full_parity_iqft", {"board": "full", "phaseProductEntry": ppe, "power_order": "descending", "parity_iqft": {"cutoff": 2, "words": [{"d": 2, "negative": "t"}]}, "sizes": [{"n": 16, "work": 24, "rounds": 8}], "request": pp_tpl["request"], "submitted": {}}, 4),
@@ -3018,14 +3017,13 @@ def test_live_emitters_and_compose_export_site_v2(tmp_path: Path):
     assert all(p["panel"]["shave"]["synthesis"] == "direct" for p in pub_sh["priced"])
 
     # 2. forshor-rust-v1 compose exports (composeSpec, scratch_negation on full, step1 kick, 4^7 HRS cuts,
-    #    quotient_stream, split_step_compare, load_free_leaf_p, mlowgate, pp_modmul_score; ptp_squarer_a2z is refused everywhere)!
+    #    quotient_stream, load_free_leaf_p, mlowgate, pp_modmul_score; ptp_squarer_a2z and split_step_compare are refused everywhere)!
     compose_cases: list[tuple[str, Dict[str, Any], int, str]] = [
         ("compose_tpl", comp_tpl, 4, "composeSpec"),
         ("full_scratch", {"board": "full", "phaseProductEntry": ppe, "request": {**pp_tpl["request"], "scratch_negation": True}, "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("full_step1_kick", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_full_run": {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1", "qft": {}, "phase_product": {"step1": {"backend": "selective_kick", "max_gradient_bits": 16}}}}}}, 4, "composeSpec"),
         ("full_hrs_4pow7", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid", "submitted_hybrid_step3": "flag_carry", "submitted_scaled_catalytic_route": "B-ext", "submitted_hybrid_approx_ct": {"schema": "forshor.hybrid-approx-ct/v2", "t1": {"cut": "truncated", "t": 40}, "t2": {"cut": "leading_bit", "t": 40}, "t5": {"cut": "classic", "m": 40}, "wide": {"cut": "leading_bit", "t": 40}, "carry": {"cut": "classic", "m": 40}, "accum": {"cut": "truncated", "t": 40}, "low": {"cut": "classic", "m": 40}}}}, 4, "composeSpec"),
         ("full_quotient", {"board": "full", "phaseProductEntry": ppe, "multiplier": "quotient_stream", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
-        ("full_split_step", {"board": "full", "phaseProductEntry": ppe, "multiplier": "split_step_compare", "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("full_load_free", {"board": "full", "phaseProductEntry": ppe, "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 40, "mixed_rounding": True, "fresh_rng": True}}}, 4, "composeSpec"),
         ("full_mlowgate", {"board": "full", "phaseProductEntry": ppe, "mlowgate": _sample_mlowgate_doc(), "request": pp_tpl["request"], "submitted": {"submitted_readout": "semiclassical"}}, 4, "composeSpec"),
         ("pp_modmul", {**pp_tpl, "request": {**pp_tpl["request"], "pp_modmul_score": True}}, 4, "ppModmulScore"),
@@ -3773,8 +3771,8 @@ def test_compose_without_phase_product_entry_is_rejected_before_any_record():
 def test_quotient_stream_multiplier_refused_by_name_under_a_release_that_misprices_it(tmp_path: Path, monkeypatch):
     """Under a ForShor-Rust release that does not price quotient_stream by the verified lowering, the quotient_stream topology
     and every quotient-* profile or alias that routes to the quotient-stream assembly is refused up front, with one sentence,
-    by the intake (full and compose), the starter pack and the exporter; the reference and split_step_compare multipliers stay
-    offered, and the starter templates use the reference multiplier."""
+    by the intake (full and compose), the starter pack and the exporter; the reference multiplier stays offered, and the
+    starter templates use it."""
     sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
     import starter
 
@@ -3823,15 +3821,94 @@ def test_quotient_stream_multiplier_refused_by_name_under_a_release_that_mispric
                                 result_out=tmp_path / "r.json", runner=lambda *a, **k: calls.append(a))
     assert str(e_v.value) == sentence and not calls and not (tmp_path / "v.json").exists()
 
-    # Still offered: reference (the templates) and split_step_compare.
+    # Still offered: reference (the templates).
     for name in ("compose_extended_submission.json", "compose_on_entry_submission.json"):
         tpl = json.loads((tpl_dir / name).read_text(encoding="utf-8"))
         assert tpl["multiplier"] == "reference", name
         intake_rust.validate_submission_doc(tpl, allow_experiment=False)
         starter.validate_native_submission(tpl, allow_experiment=False)
-    for sel in ("reference", "split_step_compare", {"topology": "split_step_compare", "profile": "split-step4-kicks"}):
+    for sel in ("reference", {"topology": "reference"}):
         intake_rust.validate_submission_doc({**compose_tpl, "multiplier": sel}, allow_experiment=False)
         starter.validate_native_submission({**compose_tpl, "multiplier": sel}, allow_experiment=False)
+
+
+def test_split_step_compare_multiplier_refused_by_name_up_front(tmp_path: Path):
+    """RULE-283 (owner ruling 2026-12-24): ForShor-Rust prices the split_step_compare multiplier outside its refinement check,
+    so it is not offered until it is routed through that check. The topology, its alias and every split-* profile (camelCase
+    forms included), as a string or an object, are refused up front with one sentence by the intake (full and compose), the
+    starter pack and the exporter, before any work and on every ForShor-Rust release; reference and quotient_stream (under
+    the release that prices it) stay offered."""
+    from unittest.mock import patch
+
+    sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
+    import starter
+
+    sentence = intake_rust.SPLIT_STEP_COMPARE_REFUSAL
+    assert sentence.startswith("split_step_compare_not_offered: ")
+    assert starter.SPLIT_STEP_COMPARE_REFUSAL == export_site_v2.SPLIT_STEP_COMPARE_REFUSAL == sentence
+    split_tags = sorted(t for t, (topo, _) in intake_rust.MULTIPLIER_TAG_TO_TOPO.items() if topo == "split_step_compare")
+    assert split_tags == sorted(t for t, topo in starter.MULTIPLIER_TAG_TO_TOPO.items() if topo == "split_step_compare")
+    assert split_tags == sorted(["split_step_compare", "splitCompare", "split-step4-kicks", "splitStep4Kicks",
+                                 "split-step2-fallback-step4-kicks", "splitStep2FallbackStep4Kicks"])
+    selectors: list[Any] = [*split_tags, {"topology": "split_step_compare"}, {"topology": "splitCompare"},
+                            *({"profile": t} for t in split_tags),
+                            {"topology": "split_step_compare", "profile": "split-step4-kicks"},
+                            # named in either field, even beside a disagreeing topology: refused by name, not as a disagreement
+                            {"topology": "reference", "profile": "split-step2-fallback-step4-kicks"}]
+    tpl_dir = REPO_ROOT / "evaluation/starter/pack/templates"
+    compose_tpl = json.loads((tpl_dir / "compose_on_entry_submission.json").read_text(encoding="utf-8"))
+    full = {"board": "full", "phaseProductEntry": "a" * 40, "request": _sample_pp_submission()["request"],
+            "submitted": {"submitted_readout": "semiclassical"}}
+    hrs_full = {**full, "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}
+    hrs_compose = {**compose_tpl, "comparator": {"kind": "hrs"}}
+    for pin_prices_quotient in (True, False):
+        with patch.object(epoch_rust, "quotient_stream_priced", lambda pin=None, v=pin_prices_quotient: v), \
+                patch.object(starter, "_quotient_stream_priced", lambda v=pin_prices_quotient: v):
+            for sel in selectors:
+                for doc in ({**compose_tpl, "multiplier": sel}, {**full, "multiplier": sel},
+                            {**hrs_full, "multiplier": sel}, {**hrs_compose, "multiplier": sel}):
+                    with pytest.raises(intake_rust.StrictSubmissionError) as e_in:
+                        intake_rust.validate_submission_doc(doc, allow_experiment=False)
+                    assert str(e_in.value) == sentence, (sel, doc["board"])
+                    with pytest.raises(starter.StarterError) as e_st:
+                        starter.validate_native_submission(doc, allow_experiment=False)
+                    assert str(e_st.value) == sentence, (sel, doc["board"])
+                    with pytest.raises(intake_rust.StrictSubmissionError, match="^split_step_compare_not_offered: "):
+                        intake_rust.parse_strict_submission_json(json.dumps(doc).encode(), allow_experiment=False)
+                # The exporter neither routes one to the binary nor writes a composeSpec that names it.
+                with pytest.raises(ValueError) as e_ex:
+                    export_site_v2._build_compose_cli_request({**full, "multiplier": sel}, "1e-2")
+                assert str(e_ex.value) == sentence, sel
+                with pytest.raises(ValueError) as e_spec:
+                    export_site_v2._site_compose_spec({"multiplier": sel}, delta="1e-2", rotations=0)
+                assert str(e_spec.value) == sentence, sel
+
+    # verify_only refuses before any call to the binary; the CLI records it as a verdict carrying the sentence.
+    calls: list[Any] = []
+    src = tmp_path / "policy.json"
+    src.write_text(json.dumps({**full, "multiplier": "split_step_compare"}), encoding="utf-8")
+    dummy_bin = tmp_path / "forshor"
+    dummy_bin.write_bytes(b"never-run")
+    with pytest.raises(intake_rust.StrictSubmissionError) as e_v:
+        intake_rust.verify_only(source_path=src, binary=dummy_bin, login="alice", verification_out=tmp_path / "v.json",
+                                result_out=tmp_path / "r.json", runner=lambda *a, **k: calls.append(a))
+    assert str(e_v.value) == sentence and not calls and not (tmp_path / "v.json").exists()
+
+    # The HRS comparator conflict now names quotient_stream only (split_step_compare never reaches it).
+    with patch.object(epoch_rust, "quotient_stream_priced", lambda pin=None: True), patch.object(starter, "_quotient_stream_priced", lambda: True):
+        for doc in ({**hrs_full, "multiplier": "quotient_stream"}, {**hrs_compose, "multiplier": "quotient_stream"}):
+            with pytest.raises(intake_rust.StrictSubmissionError) as e_c:
+                intake_rust.validate_submission_doc(doc, allow_experiment=False)
+            assert str(e_c.value).startswith("comparator_multiplier_conflict: ") and "split_step_compare" not in str(e_c.value)
+            with pytest.raises(starter.StarterError) as e_cs:
+                starter.validate_native_submission(doc, allow_experiment=False)
+            assert str(e_cs.value).startswith("comparator_multiplier_conflict: ") and "split_step_compare" not in str(e_cs.value)
+
+    # Still offered: reference.
+    for sel in ("reference", {"topology": "reference"}):
+        for doc in ({**compose_tpl, "multiplier": sel}, {**full, "multiplier": sel}):
+            intake_rust.validate_submission_doc(doc, allow_experiment=False)
+            starter.validate_native_submission(doc, allow_experiment=False)
 
 
 def test_quotient_stream_multiplier_offered_with_the_release_that_prices_its_verified_lowering():

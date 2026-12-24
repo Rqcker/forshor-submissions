@@ -464,6 +464,11 @@ def test_extended_starter_emit_k64_bands_4096_compose_and_refusals(tmp_path: Pat
         ("lf_seed_bad", {**full_ppe, "submitted": {"submitted_readout": "semiclassical", "submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "load_free_leaf_p", "catalyst_bits": 32, "mixed_rounding": True, "fresh_rng": False}}}, "seed_not_fresh"),
         ("hrs_mult_bad", {**full_ppe, "multiplier": "quotient_stream", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "comparator_multiplier_conflict"),
         ("q_scratch_bad", {"board": "compose", "contract_version": 1, "multiplier": "quotient_stream", "fourier": {"scratch": {"choice": "exact"}}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "quotient_has_no_scratch"),
+        # split_step_compare is priced outside ForShor-Rust's refinement check: refused by name, on full and in compose (RULE-283).
+        ("full_split", {**full_ppe, "multiplier": "split_step_compare", "submitted": {"submitted_readout": "semiclassical"}}, "split_step_compare_not_offered: the split_step_compare multiplier topology"),
+        ("full_split_hrs", {**full_ppe, "multiplier": "splitCompare", "submitted": {"submitted_readout": "semiclassical", "submitted_comparator": "HRS-PP-hybrid"}}, "split_step_compare_not_offered: "),
+        ("compose_split_profile", {"board": "compose", "contract_version": 1, "multiplier": {"topology": "split_step_compare", "profile": "split-step4-kicks"}, "modules": {"m": "leaf"}, "use": {"default": "m"}}, "split_step_compare_not_offered: the split_step_compare multiplier topology"),
+        ("compose_split_camel", {"board": "compose", "contract_version": 1, "multiplier": "splitStep2FallbackStep4Kicks", "modules": {"m": "leaf"}, "use": {"default": "m"}}, "split_step_compare_not_offered: "),
         # adaptive_b3 is not a leaf (a ForShor-Rust primitive selector): refused by name on every board and in compose.
         ("pp_b3", {**pp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),
         ("ptp_b3", {**ptp_base, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}}, "adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf;"),

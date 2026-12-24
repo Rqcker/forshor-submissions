@@ -7359,7 +7359,24 @@ QUOTIENT_STREAM_REFUSAL = (
 )
 
 
+# `intake_rust.SPLIT_STEP_COMPARE_REFUSAL`, word for word: the split_step_compare topology and its split-* profiles are priced
+# outside ForShor-Rust's refinement check (RULE-283), so the exporter neither routes one to the binary nor writes a composeSpec
+# that names it.
+SPLIT_STEP_COMPARE_REFUSAL = (
+    "split_step_compare_not_offered: the split_step_compare multiplier topology and its split-* profiles are not offered on any board "
+    "until ForShor-Rust prices them through its refinement check; "
+    'use the reference multiplier (omit "multiplier" or set it to "reference")'
+)
+
+
 def _refuse_quotient_stream(multiplier: Any) -> None:
+    """Refuses a multiplier that is not offered: split_step_compare (any selector naming it), and quotient_stream under a
+    release that does not price it by the verified lowering."""
+    named = {_multiplier_topology(multiplier)}
+    if isinstance(multiplier, dict):
+        named |= {_multiplier_topology({"profile": multiplier.get("profile")}), _multiplier_topology({"topology": multiplier.get("topology")})}
+    if "split_step_compare" in named:
+        raise ValueError(SPLIT_STEP_COMPARE_REFUSAL)
     if _multiplier_topology(multiplier) == "quotient_stream" and not epoch_rust.quotient_stream_priced():
         raise ValueError(QUOTIENT_STREAM_REFUSAL)
 
