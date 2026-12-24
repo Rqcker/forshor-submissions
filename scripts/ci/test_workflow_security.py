@@ -30,31 +30,31 @@ class PublishLane(unittest.TestCase):
         for command in ("node scripts/test_report_trust.js", "node --test scripts/test_notify_submitters.js", "unittest discover -s scripts/ci"):
             self.assertIn(command, battery[0])
         plan = text.split("phase-plan:\n", 1)[1].split("\n    runs-on", 1)[0]
-        self.assertIn("if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch) || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')", plan)
+        self.assertIn("if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == '') || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')", plan)
 
     def test_manual_recovery_is_main_only_validates_before_planning_and_accepts_only_run_and_attempt(self):
         text = code(WORKFLOWS["publish-results.yml"])
         dispatch = text.split("workflow_dispatch:\n", 1)[1].split("\n  workflow_run:\n", 1)[0]
         inputs = re.findall(r"(?m)^      ([a-z0-9_]+):\s*$", dispatch)
-        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run"])
+        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run", "retire_submissions", "retire_reason"])
         block = {name: re.search(rf"(?m)^      {name}:\n((?:        .*\n)+)", dispatch + "\n").group(1) for name in inputs}
         self.assertIn("type: boolean", block["migrate_epoch"])
         self.assertIn("default: false", block["migrate_epoch"])
         self.assertIn("type: boolean", block["dry_run"])
         self.assertIn("default: true", block["dry_run"])
         plan = text.split("phase-plan:\n", 1)[1].split("\n  phase-shard:\n", 1)[0]
-        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch", plan)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == ''", plan)
         self.assertIn("validateRecoverySource", plan)
         self.assertLess(plan.index("actions/checkout@"), plan.index("validateRecoverySource"))
         self.assertLess(plan.index("validateRecoverySource"), plan.index("actions/download-artifact@"))
         publish = text.split("\n  publish:\n", 1)[1].split("\n  migrate-epoch:\n", 1)[0]
-        self.assertIn("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch)", publish)
+        self.assertIn("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == '')", publish)
         self.assertNotRegex(text, r"policy-lean-environment|\blake\b|\belan\b")
 
     def test_the_epoch_migration_is_manual_main_only_queued_with_publications_and_dry_by_default(self):
         text = code(WORKFLOWS["publish-results.yml"])
-        job = text.split("\n  migrate-epoch:\n", 1)[1]
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch\n", job)
+        job = text.split("\n  migrate-epoch:\n", 1)[1].split("\n  retire-submissions:\n", 1)[0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch && inputs.retire_submissions == ''\n", job)
         self.assertIn("group: forshor-publication", job)
         self.assertEqual(re.findall(r"(\w[\w-]*):\s*write", job), ["id-token"])
         first = steps(job)[0]
@@ -64,6 +64,31 @@ class PublishLane(unittest.TestCase):
         self.assertLess(job.index("test_migrate_epoch.py"), job.index("google-github-actions/auth@"))
         # Only an explicit `false` makes it real; anything else is a dry run.
         self.assertIn('if [ "$DRY_RUN" = false ]; then python3 -I scripts/ci/migrate_epoch.py --real; else python3 -I scripts/ci/migrate_epoch.py; fi', job)
+
+    def test_the_retirement_is_manual_main_only_queued_with_publications_dry_by_default_and_takes_its_inputs_as_data(self):
+        text = code(WORKFLOWS["publish-results.yml"])
+        dispatch = text.split("workflow_dispatch:\n", 1)[1].split("\n  workflow_run:\n", 1)[0]
+        block = {name: re.search(rf"(?m)^      {name}:\n((?:        .*\n)+)", dispatch + "\n").group(1) for name in ("retire_submissions", "retire_reason")}
+        for name in block:
+            self.assertIn("type: string", block[name])
+            self.assertIn("default: ''", block[name])
+        job = text.split("\n  retire-submissions:\n", 1)[1]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.retire_submissions != '' && !inputs.migrate_epoch\n", job)
+        self.assertIn("group: forshor-publication", job)
+        self.assertEqual(re.findall(r"(\w[\w-]*):\s*write", job), ["id-token"])
+        first = steps(job)[0]
+        self.assertIn("actions/checkout@", first)
+        self.assertRegex(first, r"ref:\s*main\b")
+        self.assertNotIn("download-artifact@", job)
+        self.assertLess(job.index("test_retire_submissions.py"), job.index("google-github-actions/auth@"))
+        self.assertIn('if [ "$DRY_RUN" = false ]; then python3 -I scripts/ci/retire_submissions.py --real; else python3 -I scripts/ci/retire_submissions.py; fi', job)
+        # The free-text inputs reach the script through the environment, never through the shell script text.
+        run = [s for s in steps(job) if "retire_submissions.py --real" in s][0]
+        script = run.split("run: |", 1)[1]
+        self.assertNotIn("${{", script)
+        self.assertIn("RETIRE_SUBMISSIONS: ${{ inputs.retire_submissions }}", run)
+        self.assertIn("RETIRE_REASON: ${{ inputs.retire_reason }}", run)
+        self.assertNotIn("inputs.retire", text.split("\n  retire-submissions:\n", 1)[0].replace("inputs.retire_submissions == ''", ""))
 
     def test_the_publisher_still_checks_out_full_history_and_keeps_the_tests_before_any_credentialed_step(self):
         text = code(WORKFLOWS["publish-results.yml"])
