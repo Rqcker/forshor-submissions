@@ -23,6 +23,7 @@ from fractions import Fraction
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import struct
@@ -871,15 +872,6 @@ def scaled_route_plan(n: int, route: str) -> tuple[int | None, int]:
     return ands, ws
 
 
-def scratch_negation_delta_t(w: int) -> int:
-    if w == 1:
-        return 0
-    if w == 2:
-        return 4
-    one_q = 12 * w - 28 if w % 2 == 0 else 10 * w - 18
-    return 4 * (max(0, 2 * w - 3) - one_q)
-
-
 def signed_product_leaf_costs(lx: int, lz: int) -> tuple[int, int]:
     """Exact `(shellT, boardT)` of one `lx x lz` signed-product leaf."""
     if lx < 1 or lz < 1:
@@ -1394,15 +1386,154 @@ def _tariff_leaf(w: int, triple: bool) -> tuple[int, int, int]:
     return (4 * w * w - 2 * w, 8 * w - 4, 2 * w)
 
 
-def _tariff_negation(w: int, scratch: bool) -> int:
-    if scratch:
-        return max(0, 2 * w - 3)
-    return max(0, 12 * w - 28) if w % 2 == 0 else max(0, 10 * w - 18)
+#: The adder circuits a product request may name in `request.adder` (ForShor-Rust >= v1.1.0, `AdderChoice`). Every Toom
+#: addition is priced as ONE circuit of the named kind; omitting the field means `cuccaro`.
+ADDER_CHOICES: tuple[str, ...] = ("cuccaro", "gidney")
+DEFAULT_ADDER = "cuccaro"
+ADDER_REFUSAL_CODE = "adder_not_offered"
 
 
-def _tariff_adder(w: int, shift: int, sliced: bool) -> int:
-    eff = max(0, w - shift) if sliced else w
-    return max(0, eff - 1)
+def adder_refusal(value: Any, where: str = "request.adder") -> str:
+    """The participant-facing sentence for an `adder` value that is not offered (intake, starter and exporter)."""
+    return (f"{ADDER_REFUSAL_CODE}: {where} must be \"cuccaro\" (the default: Cuccaro et al. 2004, 2e-3 Toffoli and 1 "
+            f"clean ancilla per e-bit addition) or \"gidney\" (Gidney 2018, e-1 ANDs and e-1 clean ancillas held during the "
+            f"addition); got {value!r}")
+
+
+def declared_adder(request: Any) -> str:
+    """The adder a product request declares (`cuccaro` when omitted). Any other value raises `ValueError`."""
+    if not isinstance(request, dict) or "adder" not in request:
+        return DEFAULT_ADDER
+    val = request["adder"]
+    if not isinstance(val, str) or val not in ADDER_CHOICES:
+        raise ValueError(adder_refusal(val))
+    return val
+
+
+def _onequbit_negation_units(w: int) -> int:
+    """ForShor-Rust v1.1.0 `tariffs::onequbit_units`: the generated gate list of complement + Gidney's 2015 increment."""
+    if w <= 2:
+        return 0
+    small = {3: 1, 4: 9, 5: 11, 6: 23}
+    if w in small:
+        return small[w]
+    return 12 * w - 28 if w % 2 == 0 else 10 * w - 18
+
+
+class GateLaw:
+    """The per-operation Toffoli/AND law of the ForShor-Rust binary that priced a product bill, for the exact gate trace.
+
+    `adder` is the adder the bill echoes (`cuccaro` | `gidney`, ForShor-Rust >= v1.1.0, `tariffs::add_circuit`), or None
+    for a bill without the field: a pre-v1.1.0 binary, whose single law priced every addition at Gidney's e-1 ANDs and
+    every one-qubit negation at 12w-28 (even) / 10w-18 (odd) clipped at zero. Both laws are traced exactly; neither is a
+    tolerance."""
+
+    __slots__ = ("adder",)
+
+    def __init__(self, adder: Optional[str]) -> None:
+        if adder is not None and adder not in ADDER_CHOICES:
+            raise ValueError(adder_refusal(adder, "bill.adder"))
+        self.adder = adder
+
+    @property
+    def legacy(self) -> bool:
+        return self.adder is None
+
+    @property
+    def gidney(self) -> bool:
+        return self.adder is None or self.adder == "gidney"
+
+    def __repr__(self) -> str:
+        return f"GateLaw({self.adder or 'v1.0'})"
+
+    def negation(self, w: int, scratch: bool) -> int:
+        """Toffoli of one width-w negation (`tariffs::negation`)."""
+        if scratch:
+            return max(0, 2 * w - 3)
+        if self.legacy:
+            return max(0, 12 * w - 28) if w % 2 == 0 else max(0, 10 * w - 18)
+        return _onequbit_negation_units(w)
+
+    def add_units(self, e: int) -> int:
+        """Toffoli/AND units of one e-bit addition (`tariffs::add_units`); the binary bills them on its `and` channel."""
+        if self.legacy:
+            return max(0, e - 1)
+        if e < 2:
+            return 0
+        return e - 1 if self.gidney else 2 * e - 3
+
+    def add(self, w: int, shift: int, sliced: bool) -> int:
+        """Units of one Toom addition dst += src << shift at width w (`tariffs::add_circuit` / `effective`)."""
+        return self.add_units(max(0, w - shift) if sliced else w)
+
+    def scratch_negation_delta_t(self, w: int) -> int:
+        """T of one width-w scratch negation minus the one-qubit negation it replaces."""
+        return 4 * (self.negation(w, True) - self.negation(w, False))
+
+
+#: The pre-v1.1.0 law (kept so archived v1.0.x replies still trace exactly).
+LEGACY_GATE_LAW = GateLaw(None)
+
+
+#: The first ForShor-Rust release whose additions follow the declared `request.adder` (`tariffs::add_circuit`) and whose
+#: one-qubit negation follows `tariffs::onequbit_units` at every width.
+ADDER_LAW_SINCE: tuple[int, int, int] = (1, 1, 0)
+_BINARY_VERSIONS: dict[tuple[str, int, int], tuple[int, int, int]] = {}
+
+
+def forshor_binary_version(binary: Path) -> Optional[tuple[int, int, int]]:
+    """The release version a ForShor-Rust binary states (`forshor --version`, cached per file), or None when `binary` is
+    not an executable file (an in-process runner stands in for it). A real binary that does not answer is a defect."""
+    try:
+        st = Path(binary).stat()
+    except OSError:
+        return None
+    if not Path(binary).is_file() or not os.access(binary, os.X_OK):
+        return None
+    key = (str(Path(binary).resolve()), st.st_size, st.st_mtime_ns)
+    if key not in _BINARY_VERSIONS:
+        proc = subprocess.run([str(binary), "--version"], capture_output=True, timeout=60)
+        try:
+            ver = json.loads(proc.stdout.decode("utf-8"))["version"]
+            parts = tuple(int(x) for x in str(ver).split("."))
+            if len(parts) != 3:
+                raise ValueError(ver)
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError) as exc:
+            raise RuntimeError(f"{binary} --version did not state a release version: {proc.stdout[:200]!r}") from exc
+        _BINARY_VERSIONS[key] = parts  # type: ignore[assignment]
+    return _BINARY_VERSIONS[key]
+
+
+def gate_law_of_bill(request: dict[str, Any], bill: Any, where: str,
+                     binary_version: Optional[tuple[int, int, int]]) -> GateLaw:
+    """The law that priced `bill`, cross-checked against the adder `request` declares.
+
+    - The bill names its adder (`bill.adder`, the plan engine of ForShor-Rust >= v1.1.0): it must be the declared one.
+    - Otherwise the binary's release decides: from v1.1.0 every engine prices additions by the declared adder, including
+      the routes whose bill does not repeat it (the sliced-add product engine, for one).
+    - A pre-v1.1.0 binary has one law (`LEGACY_GATE_LAW`) and no adder choice: a request that declares an adder cannot
+      have been priced by it.
+    - With no binary to ask (an in-process runner), the bill's own shape is all there is: an echoed adder, or the
+      pre-v1.1.0 law.
+    The law only selects what the trace re-derives; the trace itself is exact, so a wrong choice aborts the export."""
+    want = declared_adder(request)
+    got = bill.get("adder") if isinstance(bill, dict) else None
+    modern = binary_version is not None and binary_version >= ADDER_LAW_SINCE
+    if got is not None:
+        if got not in ADDER_CHOICES:
+            raise RuntimeError(f"{where}: the binary's bill names adder {got!r}, not one of {list(ADDER_CHOICES)}")
+        if got != want:
+            raise RuntimeError(f"{where}: the binary priced adder {got!r} but the request declares {want!r}")
+        if binary_version is not None and not modern:
+            raise RuntimeError(f"{where}: a ForShor-Rust {binary_version} bill names an adder, which only v1.1.0+ prices")
+        return GateLaw(got)
+    if modern:
+        return GateLaw(want)
+    if isinstance(request, dict) and "adder" in request:
+        raise RuntimeError(
+            f"{where}: the request declares adder={want!r} but the binary (release {binary_version or 'unknown'}) "
+            "predates ForShor-Rust v1.1.0 and cannot price an adder choice")
+    return LEGACY_GATE_LAW
 
 
 class CompiledPolicy:
@@ -1416,6 +1547,7 @@ class CompiledPolicy:
         self.shave: bool = request.get("overflow") == "shave"
         self.scratch: bool = bool(request.get("scratch_negation", False))
         self.sliced: bool = bool(request.get("sliced_add", False))
+        self.adder: str = declared_adder(request)
 
         self.band_records: list[dict[str, Any]] = []
         self.orig_to_sorted: dict[int, int] = {}
@@ -1623,9 +1755,10 @@ class CompiledPolicy:
         return None
 
     def trace_tree_grow(
-        self, start_width: int, panel_t: float, total_rotations: int, ts_per_rot: float
+        self, start_width: int, panel_t: float, total_rotations: int, ts_per_rot: float, law: GateLaw
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str, set[str], int, int, int]:
-        """Exact per-depth levels/ladder for tree grow policies summing identically to panel_t."""
+        """Exact per-depth levels/ladder for tree grow policies summing identically to panel_t, every operation priced
+        by `law` (the binary's law for this bill, `gate_law_of_bill`)."""
         assert self.tree_ast is not None
         used_digests: set[str] = set()
         # Per depth stats for recursing nodes & leaves
@@ -1655,8 +1788,8 @@ class CompiledPolicy:
             k = rec["k"]
             children = (3 * k - 2) if self.triple else (2 * k - 1)
             used_digests.add(rec["digest"])
-            t_node = sum(_tariff_negation(cw, self.scratch) for op in rec["wireOps"] if op[0] == 2)
-            a_node = sum(_tariff_adder(cw, op[4], self.sliced) for op in rec["wireOps"] if op[0] == 3)
+            t_node = sum(law.negation(cw, self.scratch) for op in rec["wireOps"] if op[0] == 2)
+            a_node = sum(law.add(cw, op[4], self.sliced) for op in rec["wireOps"] if op[0] == 3)
             lvl_tof = mult * self.sides * t_node
             lvl_and = mult * self.sides * a_node
             total_tof += lvl_tof
@@ -1690,8 +1823,8 @@ class CompiledPolicy:
                 cw, child_ws = self.band_widths(b_idx, w, w)
                 if cw < w and len(ast_node["children"]) == self._children_count(k):
                     used_digests.add(rec["digest"])
-                    t_node = sum(_tariff_negation(cw, self.scratch) for op in rec["wireOps"] if op[0] == 2)
-                    a_node = sum(_tariff_adder(cw, op[4], self.sliced) for op in rec["wireOps"] if op[0] == 3)
+                    t_node = sum(law.negation(cw, self.scratch) for op in rec["wireOps"] if op[0] == 2)
+                    a_node = sum(law.add(cw, op[4], self.sliced) for op in rec["wireOps"] if op[0] == 3)
                     lvl_tof = self.sides * t_node
                     lvl_and = self.sides * a_node
                     total_tof += lvl_tof
@@ -1844,8 +1977,9 @@ class CompiledPolicy:
         )
         return ladder, label, steps, tables_used
 
-    def trace_sliced_add_pp(self, start_width: int = 2048) -> tuple[list[dict[str, Any]], float]:
-        """Exact `(level, width, sh, neg)` per-level sliced-adder savings for one product (band or tree)."""
+    def trace_sliced_add_pp(self, law: GateLaw, start_width: int = 2048) -> tuple[list[dict[str, Any]], float]:
+        """Exact `(level, width, sh, neg)` per-level sliced-adder savings for one product (band or tree): an addition at
+        shift sh priced unsliced (width cw) minus sliced (width cw - sh), both by `law`."""
         groups: dict[tuple[int, int, int, bool], list[int]] = {}  # -> [nodes, count, saved_t]
 
         def add_ops(depth: int, cw: int, mult: int, wire_ops: list[list[int]]) -> None:
@@ -1856,8 +1990,8 @@ class CompiledPolicy:
                 sh = int(op[4])
                 if sh <= 0:
                     continue
-                unsliced = max(0, cw - 1)
-                sliced = max(0, max(0, cw - sh) - 1)
+                unsliced = law.add(cw, sh, False)
+                sliced = law.add(cw, sh, True)
                 save_one = 4 * (unsliced - sliced)
                 if save_one <= 0:
                     continue
@@ -1917,8 +2051,8 @@ class CompiledPolicy:
         total_saved = float(sum(x["savedT"] for x in per_level))
         return per_level, total_saved
 
-    def trace_tree_negates(self, start_width: int = 2048) -> tuple[list[dict[str, Any]], int]:
-        """Exact per-depth negation counts and total T delta for a tree policy with scratch_negation."""
+    def trace_tree_negates(self, law: GateLaw, start_width: int = 2048) -> tuple[list[dict[str, Any]], int]:
+        """Exact per-depth negation counts and total T delta (by `law`) for a tree policy with scratch_negation."""
         assert self.tree_ast is not None
         by_depth: dict[int, int] = {}
         delta_t = 0
@@ -1933,7 +2067,7 @@ class CompiledPolicy:
             if per > 0:
                 negs = mult * self.sides * per
                 by_depth[depth] = by_depth.get(depth, 0) + negs
-                delta_t += negs * scratch_negation_delta_t(cw)
+                delta_t += negs * law.scratch_negation_delta_t(cw)
             children = (3 * rec["k"] - 2) if self.triple else (2 * rec["k"] - 1)
             visit_bands(cw, depth + 1, mult * children)
 
@@ -1954,7 +2088,7 @@ class CompiledPolicy:
                     if per > 0:
                         negs = self.sides * per
                         by_depth[depth] = by_depth.get(depth, 0) + negs
-                        delta_t += negs * scratch_negation_delta_t(cw)
+                        delta_t += negs * law.scratch_negation_delta_t(cw)
                     for ch, ch_w in zip(ast_node["children"], child_ws):
                         visit_ast(ch, ch_w, depth + 1)
                     return
@@ -2135,9 +2269,10 @@ class CompiledPolicy:
         return ladder, label, steps
 
     def trace_levels_grow(
-        self, start_width: int, panel_t: float, total_rotations: int
+        self, start_width: int, panel_t: float, total_rotations: int, law: GateLaw
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str, set[str], int, int]:
-        """Exact per-level T/rotations/adders for grow policies summing identically to panel_t."""
+        """Exact per-level T/rotations/adders for grow policies summing identically to panel_t, every operation priced
+        by `law` (the binary's law for this bill, `gate_law_of_bill`)."""
         levels: list[dict[str, Any]] = []
         ladder: list[dict[str, Any]] = []
         used_digests: set[str] = set()
@@ -2184,9 +2319,9 @@ class CompiledPolicy:
             a_node = 0
             for op in rec["wireOps"]:
                 if op[0] == 2:
-                    t_node += _tariff_negation(cw, self.scratch)
+                    t_node += law.negation(cw, self.scratch)
                 elif op[0] == 3:
-                    a_node += _tariff_adder(cw, op[4], self.sliced)
+                    a_node += law.add(cw, op[4], self.sliced)
             lvl_tof = nodes * self.sides * t_node
             lvl_and = nodes * self.sides * a_node
             total_tof += lvl_tof
@@ -2299,7 +2434,7 @@ class ForShorRefusal(RuntimeError):
     VERDICT_CLASSES = ("REJECTION", "UNSUPPORTED")
 
     def __init__(self, message: str, *, code: str, refusal_class: str, reason: str, detail: Optional[str],
-                 board: Optional[str], delta: Optional[str]) -> None:
+                 board: Optional[str], delta: Optional[str], required_ppb: Optional[int] = None) -> None:
         super().__init__(message)
         self.code = code
         self.refusal_class = refusal_class
@@ -2307,6 +2442,9 @@ class ForShorRefusal(RuntimeError):
         self.detail = detail
         self.board = board
         self.delta = delta
+        # ForShor-Rust >= v1.1.0 refuses an over-budget composed ledger (`error_limit`) and states the ledger's total as
+        # `required_ppb` (`parse_required_ppb`); None on every other refusal.
+        self.required_ppb = required_ppb
 
     @property
     def is_verdict(self) -> bool:
@@ -2339,14 +2477,16 @@ class ForShorRefusal(RuntimeError):
         detail = ref.get("detail") if isinstance(ref.get("detail"), str) else doc.get("detail")
         board = payload.get("board") if isinstance(payload, dict) else None
         delta = payload.get("delta") if isinstance(payload, dict) else None
+        detail = detail if isinstance(detail, str) and detail else None
         return cls(
             prefix + json.dumps(doc, sort_keys=True),
             code=code,
             refusal_class=klass.upper(),
             reason=reason,
-            detail=detail if isinstance(detail, str) and detail else None,
+            detail=detail,
             board=board if isinstance(board, str) else None,
             delta=delta if isinstance(delta, str) else None,
+            required_ppb=parse_required_ppb(reason, detail, ref.get("required_ppb", doc.get("required_ppb"))),
         )
 
     @classmethod
@@ -2356,6 +2496,30 @@ class ForShorRefusal(RuntimeError):
     @classmethod
     def from_inner(cls, result: dict[str, Any], payload: dict[str, Any]) -> "ForShorRefusal":
         return cls._build("forshor inner result not ok: ", result, result.get("refusal"), payload)
+
+
+_REQUIRED_PPB_RE = re.compile(r"required_ppb=(\d+)")
+
+
+def parse_required_ppb(reason: Any, detail: Any, field: Any = None) -> Optional[int]:
+    """The ledger total an `error_limit` refusal states (ForShor-Rust >= v1.1.0), else None.
+
+    The binary writes it machine-readably as `required_ppb=<n>` in the refusal sentence (the envelope keeps only the
+    sentence) and, on the bare reply, as a `required_ppb` field. When both are present they must agree; a sentence that
+    states two different values, or a value that disagrees with the field, raises instead of guessing."""
+    if reason != "error_limit":
+        return None
+    found = sorted({int(m) for m in _REQUIRED_PPB_RE.findall(detail)}) if isinstance(detail, str) else []
+    if len(found) > 1:
+        raise RuntimeError(f"error_limit refusal states several required_ppb values {found}: {detail!r}")
+    from_field: Optional[int] = None
+    if field is not None:
+        if type(field) is not int or field < 0:
+            raise RuntimeError(f"error_limit refusal carries a malformed required_ppb {field!r}")
+        from_field = field
+    if found and from_field is not None and found[0] != from_field:
+        raise RuntimeError(f"error_limit refusal states required_ppb={found[0]} in its sentence but {from_field} in its field")
+    return from_field if from_field is not None else (found[0] if found else None)
 
 
 def run_forshor_clean(
@@ -2442,6 +2606,20 @@ def _sidecar_entry(
         for k in ("T_num", "T_den", "rate_num", "rate_den", "delta_num", "delta_den"):
             if k in bill:
                 entry[k] = bill[k]
+        if bill.get("adder") is not None:
+            # The adder circuit the binary priced every addition with (ForShor-Rust >= v1.1.0).
+            entry["adder"] = bill["adder"]
+    # The binary's own statements about the request (ForShor-Rust >= v1.1.0): whether it was the board's instance
+    # (`require_board_instance` enforces them) and the pool it derived when none was sent.
+    if "board_operands" in result:
+        entry["board_operands"] = result["board_operands"]
+    evals = result.get("evaluations")
+    if isinstance(evals, list) and evals:
+        flags = [ev.get("order_finding_board") for ev in evals if isinstance(ev, dict)]
+        if any(f is not None for f in flags):
+            entry["order_finding_board"] = flags
+    if result.get("derived_pool_ppb") is not None:
+        entry["derived_pool_ppb"] = result["derived_pool_ppb"]
     return entry
 
 
@@ -2488,9 +2666,9 @@ def _build_readout_block(
     }
 
 
-def _build_panel_sliced_add(compiled: CompiledPolicy, start_width: int = 2048) -> dict[str, Any]:
-    """Build exact `panel.slicedAdd` (`slicedAddSchema`) passing `checkSlicedBlock`."""
-    per_level, saved_t = compiled.trace_sliced_add_pp(start_width)
+def _build_panel_sliced_add(compiled: CompiledPolicy, law: GateLaw, start_width: int = 2048) -> dict[str, Any]:
+    """Build exact `panel.slicedAdd` (`slicedAddSchema`) passing `checkSlicedBlock`, priced by the bill's `law`."""
+    per_level, saved_t = compiled.trace_sliced_add_pp(law, start_width)
     return {
         "rule": "sliced-add-v1",
         "ruleSha256": sha256_canonical({"rule": "sliced-add-v1", "scope": "product"}),
@@ -2553,12 +2731,14 @@ def _build_scratch_negation_block(
     board: str,
     panel: dict[str, Any],
     one_qubit_q: int,
+    law: GateLaw,
 ) -> dict[str, Any]:
-    """Build exact `panel.scratchNegation` (`scratchNegationSchema`) passing `checkScratchNegation`."""
+    """Build exact `panel.scratchNegation` (`scratchNegationSchema`) passing `checkScratchNegation`; each negation's T
+    delta is priced by the bill's `law`."""
     sides = 3 if board == "ptp" else 2
     tables = {tb["digest"]: tb for tb in panel["tables"]}
     if compiled.has_tree:
-        per_level, delta_t_int = compiled.trace_tree_negates(2048)
+        per_level, delta_t_int = compiled.trace_tree_negates(law, 2048)
         delta_t = float(delta_t_int)
     else:
         per_level = []
@@ -2576,7 +2756,7 @@ def _build_scratch_negation_block(
             cw = int(lvl["childWidth"])
             nodes = int(lvl["nodes"])
             negs = nodes * sides * per
-            dt_lvl = negs * scratch_negation_delta_t(cw)
+            dt_lvl = negs * law.scratch_negation_delta_t(cw)
             delta_t_int += dt_lvl
             per_level.append({
                 "level": int(lvl["level"]),
@@ -6562,8 +6742,12 @@ def _build_product_panel_core(
     *,
     rust_cost_check: Optional[dict[str, Any]] = None,
     is_extended_product: bool = False,
+    gate_law: Optional[GateLaw] = None,
 ) -> tuple[dict[str, Any], float]:
-    """Build the core `PolicyPanel` fields from live `pp` or `ptp` `forshor --clean` output."""
+    """Build the core `PolicyPanel` fields from live `pp` or `ptp` `forshor --clean` output.
+
+    `gate_law` is the law of the binary that priced `pp_bill` (`gate_law_of_bill`); the grow route's exact gate trace
+    requires it."""
     req = compiled.request
     req_widths = req.get("widths") or req.get("operand_widths")
     n = int(max(req_widths)) if isinstance(req_widths, list) and req_widths else 2048
@@ -6667,18 +6851,24 @@ def _build_product_panel_core(
         raw_t = _extract_product_bill_t(pp_bill)
         if not math.isclose(panel_t, raw_t, rel_tol=1e-7):
             raise RuntimeError(f"{board}/{delta} T mismatch: derived={panel_t} vs forshor={raw_t}")
+        # The exact gate trace: every negation and every Toom addition priced by the law of the binary that priced this
+        # bill (the declared adder, cross-checked against the bill's echo and the binary's release; `gate_law_of_bill`).
+        # The trace has no tolerance: any difference from the binary's Toffoli/AND counts aborts the export.
+        if gate_law is None:
+            raise RuntimeError(f"{board}/{delta}: the exact gate trace needs the law of the binary that priced the bill")
+        law = gate_law
         if compiled.has_tree:
             levels, ladder, ladder_label, used_digests, t_traced, a_traced, leaf_calls_total = compiled.trace_tree_grow(
-                n, panel_t, rotations, ts_per_rot
+                n, panel_t, rotations, ts_per_rot, law
             )
         else:
             levels, ladder, ladder_label, used_digests, t_traced, a_traced = compiled.trace_levels_grow(
-                n, panel_t, rotations
+                n, panel_t, rotations, law
             )
             leaf_calls_total = int(levels[-1]["nodes"])
         if t_traced != toffoli or a_traced != and_cnt:
             raise RuntimeError(
-                f"{board}/{delta} gate mismatch: traced=({t_traced}, {a_traced}) vs forshor=({toffoli}, {and_cnt})"
+                f"{board}/{delta} gate mismatch ({law!r}): traced=({t_traced}, {a_traced}) vs forshor=({toffoli}, {and_cnt})"
             )
         clifford = 0
         cnot = 0
@@ -7247,6 +7437,71 @@ def sizes_are_board(sizes: Any) -> bool:
         isinstance(a, dict) and a == b for a, b in zip(sizes, BOARD_SIZES))
 
 
+#: The PhaseProduct and PhaseTripleProduct boards score operands of n = 2048 bits each (`intake_rust.BOARD_OPERAND_WIDTH`).
+PRODUCT_BOARD_OPERAND_WIDTH = 2048
+BOARD_INSTANCE_CODE = "not_board_instance"
+
+
+def product_operands_are_board(request: Any, board: str) -> bool:
+    """The harness's own reading of a pp/ptp request's operand widths: absent, or exactly the board's (2048 per operand)."""
+    if not isinstance(request, dict):
+        return False
+    widths = request.get("widths", request.get("operand_widths"))
+    if widths is None:
+        return True
+    want = 3 if board == "ptp" else 2
+    return isinstance(widths, list) and len(widths) == want and all(
+        type(w) is int and w == PRODUCT_BOARD_OPERAND_WIDTH for w in widths)
+
+
+def require_board_instance(payload: Any, result: Any) -> None:
+    """Every reply the exporter publishes from must be for the board's own instance.
+
+    ForShor-Rust >= v1.1.0 prices any size and says, in its own reply, whether the request was the board's instance:
+    `board_operands` on a pp/ptp product reply (2048-bit operands, A8) and `order_finding_board` on each compose
+    evaluation (n 2048, work 2347, 4095 rounds, A7). Those flags decide. The harness's own reading of the request
+    (`product_operands_are_board`, `sizes_are_board`) is kept as a cross-check: a disagreement aborts the export, and a
+    reply from a binary without the flags (pre-v1.1.0) is judged by that reading alone."""
+    if not isinstance(payload, dict) or not isinstance(result, dict):
+        return
+    board = payload.get("board")
+    if board in ("pp", "ptp"):
+        derived = product_operands_are_board(payload.get("request"), board)
+        flag = result.get("board_operands")
+        if flag is not None:
+            if type(flag) is not bool:
+                raise RuntimeError(f"{board} reply carries a malformed board_operands {flag!r}")
+            if flag != derived:
+                raise RuntimeError(f"{board} reply says board_operands={flag} but the request's widths read {derived}")
+        if not (derived if flag is None else flag):
+            raise ValueError(f"{BOARD_INSTANCE_CODE}: the {board} board scores {PRODUCT_BOARD_OPERAND_WIDTH}-bit operands only; "
+                             "the binary priced another operand width")
+    elif board == "compose":
+        evals = result.get("evaluations")
+        if not isinstance(evals, list) or not evals:
+            return
+        derived = sizes_are_board(payload.get("sizes"))
+        for i, ev in enumerate(evals):
+            flag = ev.get("order_finding_board") if isinstance(ev, dict) else None
+            if flag is not None:
+                if type(flag) is not bool:
+                    raise RuntimeError(f"compose evaluation {i} carries a malformed order_finding_board {flag!r}")
+                if flag != derived:
+                    raise RuntimeError(f"compose evaluation {i} says order_finding_board={flag} but the request's sizes read {derived}")
+            if not (derived if flag is None else flag):
+                raise ValueError(f"{BOARD_INSTANCE_CODE}: the Order Finding board scores the instance {list(BOARD_SIZES)} "
+                                 f"only; compose evaluation {i} is for another size")
+
+
+def board_instance_runner(call: "CliRunner") -> "CliRunner":
+    """`call` with `require_board_instance` applied to every successful reply."""
+    def _run(binary: Path, payload: dict[str, Any], catalog_path: Optional[Path] = None) -> tuple[dict[str, Any], dict[str, Any]]:
+        env, res = call(binary, payload, catalog_path)
+        require_board_instance(payload, res)
+        return env, res
+    return _run
+
+
 def error_cap_ppb(delta: str) -> int:
     """The error budget of an order-finding design at `delta`: delta / 2 in ppb, the same synthesis pool the full board
     uses on every route (every allowance, every reservation and the rotation share together stay strictly below it)."""
@@ -7449,17 +7704,20 @@ def compose_error_exact_units(res: dict[str, Any]) -> Optional[int]:
     return int(val) if isinstance(val, str) and val.isdigit() and len(val) <= 70 else None
 
 
-def compose_error_within_budget(res: dict[str, Any], delta: str) -> bool:
+def compose_error_within_budget(res: dict[str, Any], delta: str, *, limit_ppb: Any = None) -> bool:
     """Owner ruling (2026-12-26): the error budget is exact. The ledger's exact total (when the reply carries one) is
     strictly below delta / 2; it can never exceed the whole-ppb ceiling it refines, and at delta = 1e-2 the binary's own
     verified check (`exact_budget`, strictly below 0.005) must agree. A reply without an exact ledger is held to its
-    whole-ppb ceiling."""
+    whole-ppb ceiling. A declared `limit_ppb` (ForShor-Rust refuses a ledger above it) bounds the same total."""
     cap = error_cap_ppb(delta)
+    lim = limit_ppb if type(limit_ppb) is int and limit_ppb >= 0 else None
     ceiling = compose_error_ceiling_ppb(res)
     exact = compose_error_exact_units(res)
     if exact is None:
-        return ceiling is not None and ceiling < cap
+        return ceiling is not None and ceiling < cap and (lim is None or ceiling <= lim)
     if ceiling is None or exact > ceiling * UNITS60_PER_PPB:
+        return False
+    if lim is not None and exact > lim * UNITS60_PER_PPB:
         return False
     if delta == "1e-2":
         verified = res["evaluations"][0]["instances"][0]["error"]["exact"].get("strictly_below_5e-3")
@@ -7475,6 +7733,98 @@ def compose_error_total_text(res: dict[str, Any]) -> Any:
         return compose_error_ceiling_ppb(res)
     micro = -(-exact // (UNITS60_PER_PPB // 10 ** 6))
     return f"{micro // 10 ** 6}.{micro % 10 ** 6:06d}"
+
+
+def compose_pool_is_derived(submission_doc: dict[str, Any], delta: str) -> bool:
+    """True when the rotation pool sent for `delta` is the harness's own (`compose_pool_ppb`), not the participant's declared
+    `pool_ppb` (which is sent only at the design's declared delta)."""
+    return not ("pool_ppb" in submission_doc and delta == submission_doc.get("delta", "1e-2"))
+
+
+def compose_ledger_target_ppb(cli_req: dict[str, Any], delta: str) -> int:
+    """The largest additional-loss ledger total a composed run may have at `delta`: strictly below delta / 2, and no more
+    than the design's own `limit_ppb` when it declares one (ForShor-Rust refuses `ceiling > limit_ppb` too)."""
+    target = error_cap_ppb(delta) - 1
+    lim = cli_req.get("limit_ppb")
+    if type(lim) is int and lim >= 0:
+        target = min(target, lim)
+    return target
+
+
+def _require_sent_pool(cli_req: dict[str, Any], res: Any) -> None:
+    """The harness always sends `pool_ppb`; a reply that says the binary derived a pool of its own was not priced at it."""
+    derived = res.get("derived_pool_ppb") if isinstance(res, dict) else None
+    if derived is not None and "pool_ppb" in cli_req:
+        raise RuntimeError(f"compose reply derived pool_ppb={derived!r} although the request sent pool_ppb={cli_req['pool_ppb']!r}")
+
+
+def price_compose_fitting_pool(
+    submission_doc: dict[str, Any],
+    delta: str,
+    cli_req: dict[str, Any],
+    send: Callable[[dict[str, Any]], tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Optional[int], Optional[dict[str, Any]]]:
+    """Price a composed run at `delta`, re-fitting a harness-derived rotation pool at most once.
+
+    The pool the harness derives (`compose_pool_ppb`) cannot see what ForShor-Rust charges beyond the design's declared
+    max_error values. When the ledger does not fit (`compose_ledger_target_ppb`), the binary says by how much: ForShor-Rust
+    >= v1.1.0 refuses with `error_limit` and states the ledger's total as `required_ppb` (at 1e-2, its own fixed limit);
+    a reply that is priced but whose `combined_ceiling_ppb` is over the target (a tighter delta, or a pre-v1.1.0 binary)
+    states it there. The derived pool then gives up exactly the excess and the run is sent once more; whatever that
+    second reply is, it stands (a second refusal propagates). A pool the participant declared is never changed: its
+    refusal, or its over-budget ceiling, is returned to the caller as is.
+
+    The re-fit is sized on the whole-ppb ceiling (as the v1.0.3 harness sized it); the budget VERDICT on whatever reply
+    stands is the caller's, on the exact ledger (`compose_error_within_budget`, owner ruling 2026-12-26).
+
+    Returns `(cli_req, envelope, result, ceiling, refit)`: the request actually priced, its reply, its combined ceiling,
+    and the re-fit record (None when no re-fit was made) for the sidecar and the receipt."""
+    derived = compose_pool_is_derived(submission_doc, delta)
+    supplied = cli_req.get("pool_ppb")
+    target = compose_ledger_target_ppb(cli_req, delta)
+    first_refusal: Optional[ForShorRefusal] = None
+    env: dict[str, Any] = {}
+    res: dict[str, Any] = {}
+    ceiling: Optional[int] = None
+    try:
+        env, res = send(cli_req)
+    except ForShorRefusal as exc:
+        if not (derived and exc.reason == "error_limit" and exc.required_ppb is not None and type(supplied) is int):
+            raise
+        first_refusal = exc
+        required = exc.required_ppb
+        trigger = "error_limit_refusal"
+    else:
+        _require_sent_pool(cli_req, res)
+        ceiling = compose_error_ceiling_ppb(res)
+        if not derived or type(supplied) is not int or ceiling is None or ceiling <= target:
+            return cli_req, env, res, ceiling, None
+        required = ceiling
+        trigger = "combined_ceiling"
+    if required <= target:
+        # Refused although the stated total fits the target: not a budget a smaller pool can fix.
+        assert first_refusal is not None
+        raise first_refusal
+    refitted = supplied - (required - target)
+    if refitted < 1:
+        # The fixed reservations alone do not fit: no pool can fund the design at this delta.
+        if first_refusal is not None:
+            raise first_refusal
+        return cli_req, env, res, ceiling, None
+    fitted_req = dict(cli_req, pool_ppb=refitted)
+    env, res = send(fitted_req)
+    _require_sent_pool(fitted_req, res)
+    ceiling = compose_error_ceiling_ppb(res)
+    refit = {
+        "delta": delta,
+        "trigger": trigger,
+        "suppliedPoolPpb": supplied,
+        "requiredPpb": required,
+        "targetPpb": target,
+        "refittedPoolPpb": refitted,
+        "ceilingPpb": ceiling,
+    }
+    return fitted_req, env, res, ceiling, refit
 
 
 def compose_budget_sentence(total_ppb: Any, delta: str) -> str:
@@ -7494,6 +7844,8 @@ def _module_request_for_compose(req: dict[str, Any]) -> dict[str, Any]:
     }
     if req.get("sliced_add"):
         out["sliced_add"] = True
+    if declared_adder(req) != DEFAULT_ADDER:
+        out["adder"] = req["adder"]
     if "tree" in req:
         out["tree"] = req["tree"]
     return out
@@ -8201,7 +8553,9 @@ def export_publish_request(
     if raw_board not in ("pp", "ptp", "full", "compose"):
         raise ValueError(f"unsupported board: {raw_board!r} (expected 'pp' | 'ptp' | 'full' | 'compose')")
 
-    call_cli: CliRunner = runner or run_forshor_clean
+    call_cli: CliRunner = board_instance_runner(runner or run_forshor_clean)
+    # The release the binary states: selects the per-operation law the exact gate trace re-derives (`gate_law_of_bill`).
+    binary_version = forshor_binary_version(binary)
     bin_sha = sha256_file(binary) if binary.is_file() else sha256_bytes(str(binary).encode("utf-8"))
     pr_url = f"https://github.com/zapatacomputing/forshor-submissions/pull/{pr_number}"
     row_name = f"{github_login}_sub{submission_number}"
@@ -8267,6 +8621,7 @@ def export_publish_request(
                 raise ValueError(f"primitive_from must not self-reference head_sha ({eff_head_sha})")
 
         sidecar_entries: list[dict[str, Any]] = []
+        pool_refits: list[dict[str, Any]] = []
         compose_runs: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = []
         deltas_by_board: dict[str, list[str]] = {}
         first_env: Optional[dict[str, Any]] = None
@@ -8281,22 +8636,21 @@ def export_publish_request(
                 cand_deltas = tuple(d for d in cand_deltas if d in set(sealed_deltas.get(b, ())))
 
             def _price_compose(delta: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-                cli_req = _build_compose_cli_request(submission_doc, delta)
-                env, res = call_cli(binary, cli_req, catalog_path)
-                # The error budget (owner ruling 2026-12-24): ForShor-Rust's combined ceiling stays strictly below delta / 2. A
-                # fanned-out delta it does not fit is not published; the declared delta is refused.
-                ceiling = compose_error_ceiling_ppb(res)
-                cap = error_cap_ppb(delta)
-                derived = not ("pool_ppb" in submission_doc and delta == submission_doc.get("delta", "1e-2"))
-                if derived and ceiling is not None and ceiling >= cap and cli_req["pool_ppb"] - (ceiling - cap + 1) >= 1:
-                    # The pool gives up what ForShor-Rust charges beyond the declared max_error values (intake does the same).
-                    cli_req = dict(cli_req, pool_ppb=cli_req["pool_ppb"] - (ceiling - cap + 1))
-                    env, res = call_cli(binary, cli_req, catalog_path)
-                    ceiling = compose_error_ceiling_ppb(res)
-                if not compose_error_within_budget(res, delta):
+                # The error budget (owner ruling 2026-12-24): ForShor-Rust's combined ceiling stays strictly below delta / 2.
+                # A pool the harness derived is re-fitted once from what the binary says the ledger needs (intake does the
+                # same, `price_compose_fitting_pool`); a fanned-out delta that still does not fit is not published; the
+                # declared delta is refused.
+                cli_req, env, res, ceiling, refit = price_compose_fitting_pool(
+                    submission_doc, delta, _build_compose_cli_request(submission_doc, delta),
+                    lambda req: call_cli(binary, req, catalog_path))
+                # Owner ruling (2026-12-26): the verdict is exact, the ledger's exact total strictly below delta / 2 (and
+                # within a declared limit_ppb); a reply without an exact ledger is held to its whole-ppb ceiling.
+                if not compose_error_within_budget(res, delta, limit_ppb=cli_req.get("limit_ppb")):
                     if delta != submission_doc.get("delta", "1e-2"):
                         raise DeltaUnfunded(delta)
                     raise ValueError(compose_budget_sentence(compose_error_total_text(res), delta))
+                if refit is not None:
+                    pool_refits.append({"board": b, **refit})
                 return cli_req, env, res
 
             # The board's delta rule (`fan_out_deltas`, shared with the intake): all four presets, or 1e-2 alone.
@@ -8308,7 +8662,12 @@ def export_publish_request(
                     cir = res.get("circuit_ir") or env.get("circuit_ir") or {}
                     if isinstance(cir, dict) and isinstance(cir.get("circuit_ir_sha256"), str) and SHA256_RE.fullmatch(cir["circuit_ir_sha256"]):
                         live_ir_sha = cir["circuit_ir_sha256"]
-                sidecar_entries.append(_sidecar_entry(b, delta, "compose_evaluation", env, res))
+                entry = _sidecar_entry(b, delta, "compose_evaluation", env, res)
+                entry["poolPpb"] = cli_req.get("pool_ppb")
+                refit_here = [r for r in pool_refits if r["board"] == b and r["delta"] == delta]
+                if refit_here:
+                    entry["poolRefit"] = refit_here[-1]
+                sidecar_entries.append(entry)
                 compose_runs.append((b, delta, cli_req, env, res))
                 actual_deltas.append(delta)
             deltas_by_board[b] = actual_deltas
@@ -8422,6 +8781,8 @@ def export_publish_request(
                     p_env, p_res = call_cli(binary, p_cli, catalog_path)
                     sidecar_entries.append(_sidecar_entry(b, delta, "product_baseline", p_env, p_res))
                     product_cache[delta] = p_res
+                prod_law = gate_law_of_bill(prod_req, product_cache[delta]["bill"], f"{prod_board}/{delta} product bill",
+                                            binary_version)
                 core, _ = _build_product_panel_core(
                     compiled_opt,
                     product_cache[delta]["bill"],
@@ -8432,12 +8793,13 @@ def export_publish_request(
                     verification,
                     rust_cost_check=rust_cost_check,
                     is_extended_product=_is_extended_product_request(prod_req),
+                    gate_law=prod_law,
                 )
                 core["title"] = title
                 if compiled_opt.has_tree and not is_shave:
                     core["tree"] = compiled_opt.build_policy_tree(2048)
                 if is_sliced and not is_shave:
-                    core["slicedAdd"] = _build_panel_sliced_add(compiled_opt, 2048)
+                    core["slicedAdd"] = _build_panel_sliced_add(compiled_opt, prod_law, 2048)
                 if is_scratch:
                     if prod_board not in one_qubit_cache:
                         _, r1 = call_cli(
@@ -8448,7 +8810,7 @@ def export_publish_request(
                         one_qubit_cache[prod_board] = int(r1["bill"]["Q"])
                     core["qubitsRule"] = "Under the scratch negation, each width-w negate holds w + 1 clean qubits."
                     core["scratchNegation"] = _build_scratch_negation_block(
-                        compiled_opt, prod_board, core, one_qubit_cache[prod_board]
+                        compiled_opt, prod_board, core, one_qubit_cache[prod_board], prod_law
                     )
                 core["composeSpec"] = panel["composeSpec"]
                 core["fullRun"] = None
@@ -8561,6 +8923,11 @@ def export_publish_request(
             "deltas_by_board": deltas_by_board,
             "entries": sidecar_entries,
         }
+        published_refits = [r for r in pool_refits if r["delta"] in deltas_by_board.get(r["board"], ())]
+        if published_refits:
+            # Each published (board, delta) whose harness-derived rotation pool was re-fitted from what the binary said the
+            # ledger needs (`price_compose_fitting_pool`): the pool supplied, the binary's required_ppb and the pool priced.
+            sidecar_body["pool_refits"] = published_refits
         sidecar = {**sidecar_body, "sidecar_sha256": sha256_canonical(sidecar_body)}
         return publish_request, sidecar
 
@@ -8728,7 +9095,6 @@ def export_publish_request(
     archive_primitive: dict[str, Any] | None = None
     archive_aqft: dict[str, Any] | None = None
     deltas_by_board = {}
-    panel_sliced_blk = _build_panel_sliced_add(compiled, 2048) if (is_sliced and not is_shave) else None
     b2_prim_selector = {
         "schema": "forshor.primitive-selection/v1",
         "scope": "ptp" if req_mode == "PhaseTripleProduct" else "pp",
@@ -8778,6 +9144,9 @@ def export_publish_request(
                 full_design_fixed = _full_design_fixed_fraction(submitted)
             prod_board = "ptp" if b == "ptp" else "pp"
             _, pp_res = get_plain_product(prod_board, delta)
+            # The binary's law for this bill (`gate_law_of_bill`): the exact gate trace, and the sliced-add and
+            # scratch-negation annotations, are priced by it.
+            bill_law = gate_law_of_bill(request, pp_res["bill"], f"{prod_board}/{delta} product bill", binary_version)
             panel, panel_eps = _build_product_panel_core(
                 compiled,
                 pp_res["bill"],
@@ -8788,11 +9157,12 @@ def export_publish_request(
                 verification,
                 rust_cost_check=rust_cost_check,
                 is_extended_product=is_extended_prod,
+                gate_law=bill_law,
             )
             if compiled.has_tree and not is_shave:
                 panel["tree"] = compiled.build_policy_tree(2048)
-            if panel_sliced_blk is not None:
-                panel["slicedAdd"] = dict(panel_sliced_blk)
+            if is_sliced and not is_shave:
+                panel["slicedAdd"] = _build_panel_sliced_add(compiled, bill_law, 2048)
 
             detail_path = f"/results/v2/e/{epoch}/policies/{eff_head_sha}/{b}-{delta}.json"
 
@@ -8808,7 +9178,7 @@ def export_publish_request(
                     panel["qubitsLabel"] = "ForShor-Rust live-qubit peak (scratch negation)"
                     panel["qubitsRule"] = "Under the scratch negation, each width-w negate holds w + 1 clean qubits."
                     panel["scratchNegation"] = _build_scratch_negation_block(
-                        compiled, b, panel, get_one_qubit_q(b)
+                        compiled, b, panel, get_one_qubit_q(b), bill_law
                     )
 
                 if has_primitive and not is_shave:
@@ -8967,8 +9337,8 @@ def export_publish_request(
             if is_sliced and not is_shave:
                 if isinstance(coh_res["bill"].get("slicedAdd"), dict):
                     full_run["slicedAdd"] = _normalize_full_sliced_add(coh_res["bill"]["slicedAdd"], compiled)
-                elif panel_sliced_blk is not None:
-                    full_run["slicedAdd"] = dict(panel_sliced_blk)
+                elif "slicedAdd" in panel:
+                    full_run["slicedAdd"] = dict(panel["slicedAdd"])
             row_t = float(full_run["T"])
             row_q = int(full_run["qubits"])
             row_t_kind = None

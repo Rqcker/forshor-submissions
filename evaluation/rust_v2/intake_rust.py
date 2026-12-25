@@ -133,16 +133,28 @@ CATALYTIC_CUTOFF_REFUSAL = (
 )
 # A compose design names one PhaseProduct-board entry, and the publisher checks its default module against that entry.
 # Every module it uses therefore runs the default module's PhaseProduct tables; a module may differ only in its per-step
-# recursion tree, kernel and leaf options (tree, sliced_add, scratch_negation, leaf_method, max_error, max_leaf_bits, rest),
-# which are part of the design. The starter pack prints the same sentence.
+# recursion tree, kernel and leaf options (tree, sliced_add, scratch_negation, adder, leaf_method, max_error, max_leaf_bits,
+# rest), which are part of the design. The starter pack prints the same sentence.
 COMPOSE_MODULE_PROGRAM_REFUSAL = (
     "compose_module_program_differs: every module of a compose design runs the PhaseProduct program of its default module, "
     "the PhaseProduct-board entry it names (the same mode, bands, overflow, exact_widths and other product options); a module "
-    "may differ only in its tree, sliced_add, scratch_negation and its leaf options (leaf_method, max_error, max_leaf_bits, rest); "
+    "may differ only in its tree, sliced_add, scratch_negation, adder and its leaf options (leaf_method, max_error, max_leaf_bits, "
+    "rest); "
     "give every module the default module's program"
 )
 # The keys of a compose module that are its per-step kernel and leaf options; every other key is its PhaseProduct program.
-COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "leaf_method", "max_error", "max_leaf_bits", "rest"})
+# `adder` is a pricing choice of the evaluation (ForShor-Rust binds a module to its PhaseProduct entry without it).
+COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "adder", "leaf_method", "max_error", "max_leaf_bits",
+                                 "rest"})
+# Every Toom addition is ONE adder circuit, named per request: "cuccaro" (the default) or "gidney"
+# (`export_site_v2.ADDER_CHOICES`, ForShor-Rust >= v1.1.0). The ancilla-free kernel (overflow "shave") adds with its own
+# Toffoli-level Cuccaro halves and a borrowed carry: Gidney's adder holds e-1 clean ancillas, which that construction does
+# not have, so it is refused there instead of being silently priced as Cuccaro. The starter pack prints the same sentence.
+SHAVE_ADDER_REFUSAL = (
+    "shave_options: cannot combine shave and adder \"gidney\": the ancilla-free product (overflow \"shave\") adds with its own "
+    "Toffoli-level Cuccaro halves and a borrowed carry, and Gidney's adder holds e-1 clean ancillas that an ancilla-free "
+    "construction does not have; remove adder or set it to \"cuccaro\", or set overflow to \"grow\""
+)
 # The PhaseProduct and PhaseTripleProduct boards score operands of n = 2048 bits each: `widths` / `operand_widths` are
 # accepted only at exactly the board's value (`widths_refusal`). The starter pack and the site contract print the same sentence.
 BOARD_OPERAND_WIDTH = 2048
@@ -263,6 +275,7 @@ ALLOWED_REQUEST_KEYS = frozenset({
     "exact_widths",
     "scratch_negation",
     "sliced_add",
+    "adder",
     "overflow",
     "slice_policy",
     "phase_product",
@@ -822,6 +835,9 @@ def _validate_request_object(
     exact_widths = _require_strict_bool(req.get("exact_widths", True), f"{where}.exact_widths")
     scratch_negation = _require_strict_bool(req.get("scratch_negation", False), f"{where}.scratch_negation")
     sliced_add = _require_strict_bool(req.get("sliced_add", False), f"{where}.sliced_add")
+    adder = req.get("adder", export_site_v2.DEFAULT_ADDER)
+    if not isinstance(adder, str) or adder not in export_site_v2.ADDER_CHOICES:
+        raise StrictSubmissionError(export_site_v2.adder_refusal(adder, f"{where}.adder"))
     overflow = req.get("overflow", "grow")
     if isinstance(overflow, str):
         if overflow not in ("grow", "shave"):
@@ -846,6 +862,8 @@ def _validate_request_object(
         raise StrictSubmissionError("shave_options: cannot combine shave and scratch_negation")
     if any_shave and not exact_widths:
         raise StrictSubmissionError("shave_options: shave requires exact_widths = true")
+    if any_shave and adder != export_site_v2.DEFAULT_ADDER:
+        raise StrictSubmissionError(SHAVE_ADDER_REFUSAL)
 
     pp_modmul_score = _require_strict_bool(req.get("pp_modmul_score", False), f"{where}.pp_modmul_score")
     if pp_modmul_score and triple:
@@ -864,6 +882,9 @@ def _validate_request_object(
     }
     if sliced_add:
         norm_req["sliced_add"] = True
+    if adder != export_site_v2.DEFAULT_ADDER:
+        # Like every option at its default, an explicit "cuccaro" is the omitted field: one design, one canonical form.
+        norm_req["adder"] = adder
     if pp_modmul_score:
         norm_req["pp_modmul_score"] = True
 
@@ -2321,6 +2342,8 @@ def _module_request_for_compose(req: Dict[str, Any]) -> Dict[str, Any]:
     }
     if req.get("sliced_add"):
         out["sliced_add"] = True
+    if req.get("adder", export_site_v2.DEFAULT_ADDER) != export_site_v2.DEFAULT_ADDER:
+        out["adder"] = req["adder"]
     if "tree" in req:
         out["tree"] = req["tree"]
     return out
@@ -2686,19 +2709,19 @@ def _build_cli_request(
     return cli_req
 
 
-def _fit_derived_pool(canonical_sub: Dict[str, Any], delta: str, cli_req: Dict[str, Any], env: Dict[str, Any],
-                      res: Dict[str, Any], binary: Path, catalog_path: Optional[Path], call_cli: Any):
-    """A composed run's pool the participant did not declare gives up what ForShor-Rust charges beyond delta / 2 (one
-    re-run). The verification and its cold re-verify both price through here, so they send the binary the same pool."""
-    ceiling = export_site_v2.compose_error_ceiling_ppb(res)
-    cap = _delta_to_pool_ppb(delta)
-    derived = not ("pool_ppb" in canonical_sub and delta == canonical_sub.get("delta", "1e-2"))
-    if derived and ceiling is not None and ceiling >= cap and cli_req["pool_ppb"] - (ceiling - cap + 1) >= 1:
-        cli_req = dict(cli_req, pool_ppb=cli_req["pool_ppb"] - (ceiling - cap + 1))
-        env, res = call_cli(binary, cli_req, catalog_path)
+def _price_compose_fitting_pool(canonical_sub: Dict[str, Any], delta: str, cli_req: Dict[str, Any], binary: Path,
+                                catalog_path: Optional[Path], call_cli: Any):
+    """Price a composed run at `delta`. A pool the participant did not declare is re-fitted once from what ForShor-Rust
+    says the ledger needs (its `error_limit` refusal's `required_ppb`, or the priced reply's combined ceiling): the
+    exporter's own rule, `export_site_v2.price_compose_fitting_pool`. A declared pool is never changed. The verification
+    and its cold re-verify both price through here, so they send the binary the same pool.
+
+    Returns `(cli_req, envelope, result, ceiling, refit)`; `refit` is the re-fit record or None."""
+    def _send(req: Dict[str, Any]):
+        env, res = call_cli(binary, req, catalog_path)
         _refuse_a2z_result(res)
-        ceiling = export_site_v2.compose_error_ceiling_ppb(res)
-    return cli_req, env, res, ceiling
+        return env, res
+    return export_site_v2.price_compose_fitting_pool(canonical_sub, delta, cli_req, _send)
 
 
 def _not_priced(where: str, why: str) -> StrictSubmissionError:
@@ -2894,7 +2917,8 @@ def verify_only(
 
     pin = epoch_rust.load_pin(pin_path)
     rel = epoch_rust.verifier_release(pin)
-    call_cli = runner or export_site_v2.run_forshor_clean
+    # Every reply must be for the board's instance: the binary's own flags decide, the harness's reading cross-checks.
+    call_cli = export_site_v2.board_instance_runner(runner or export_site_v2.run_forshor_clean)
     boards, _ = _resolve_intake_boards(canonical_sub, submitted)
 
     bills: Dict[str, Any] = {}
@@ -2911,16 +2935,16 @@ def verify_only(
     for b in boards:
         def _price(delta: str, b: str = b) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
             cli_req = _build_cli_request(canonical_sub, b, delta, is_shave=is_shave)
-            env, res = call_cli(binary, cli_req, catalog_path)
-            _refuse_a2z_result(res)
+            refit: Optional[Dict[str, Any]] = None
             if _is_compose_route(canonical_sub, b):
                 # ForShor-Rust's combined ceiling (pool + reservations + driver omission + preparation + IQFT) must stay
-                # strictly below delta / 2. A pool the participant did not declare gives up what the binary charges beyond the declared
-                # max_error values (one re-run); a fanned-out delta that still does not fit is not priced, the declared
-                # delta is refused.
-                cli_req, env, res, ceiling = _fit_derived_pool(canonical_sub, delta, cli_req, env, res, binary, catalog_path, call_cli)
-                # Owner ruling (2026-12-26): the budget is exact, the ledger's exact total strictly below delta / 2.
-                if not export_site_v2.compose_error_within_budget(res, delta):
+                # strictly below delta / 2 (and within a declared limit_ppb). A pool the participant did not declare is
+                # re-fitted once from what the binary says the ledger needs; a fanned-out delta that still does not fit is
+                # not priced, the declared delta is refused.
+                cli_req, env, res, ceiling, refit = _price_compose_fitting_pool(
+                    canonical_sub, delta, cli_req, binary, catalog_path, call_cli)
+                # Owner ruling (2026-12-26): the verdict is exact, the ledger's exact total strictly below delta / 2.
+                if not export_site_v2.compose_error_within_budget(res, delta, limit_ppb=cli_req.get("limit_ppb")):
                     if delta != canonical_sub.get("delta", "1e-2"):
                         raise export_site_v2.DeltaUnfunded(delta)
                     raise _compose_budget_refusal(delta, ceiling_ppb=export_site_v2.compose_error_total_text(res))
@@ -2931,6 +2955,9 @@ def verify_only(
                         export_site_v2.compose_af_census(res, None)
                     except ValueError as exc:
                         raise StrictSubmissionError(str(exc)) from None
+            else:
+                env, res = call_cli(binary, cli_req, catalog_path)
+                _refuse_a2z_result(res)
             metrics = _extract_bill_metrics(res)
             bill_rec: Dict[str, Any] = {
                 "Q": metrics["Q"],
@@ -2945,6 +2972,9 @@ def verify_only(
             }
             if metrics["Q_disjoint"] is not None:
                 bill_rec["Q_disjoint"] = metrics["Q_disjoint"]
+            if refit is not None:
+                # The sealed receipt shows that the harness-derived pool was re-fitted, from what to what, and why.
+                bill_rec["pool_refit"] = refit
             _require_priced_bill(bill_rec, f"for board {cli_req['board']} at delta {delta}")
             return cli_req, env, res, bill_rec
 
@@ -3098,9 +3128,10 @@ def cold_reprice_mismatch(sub: Dict[str, Any], bills: Dict[str, Any], *, binary:
     for bd_key, recorded_bill in bills.items():
         b_name, delta = bd_key.split("/", 1)
         cli_req = _build_cli_request(sub, b_name, delta, is_shave=is_shave)
-        cold_env, cold_res = call_cli(binary, cli_req, catalog_path)
         if _is_compose_route(sub, b_name):
-            _, _, cold_res, _ = _fit_derived_pool(sub, delta, cli_req, cold_env, cold_res, binary, catalog_path, call_cli)
+            _, _, cold_res, _, _ = _price_compose_fitting_pool(sub, delta, cli_req, binary, catalog_path, call_cli)
+        else:
+            _, cold_res = call_cli(binary, cli_req, catalog_path)
         cold_bill = _extract_bill_metrics(cold_res)
         for k in ("Q", "T"):
             if cold_bill.get(k) != recorded_bill.get(k):

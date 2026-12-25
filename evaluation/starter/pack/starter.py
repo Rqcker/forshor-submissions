@@ -156,7 +156,7 @@ COMPOSE_CONTRACT_REQUIRED_KEYS = frozenset({
 })
 REQUEST_KEYS = frozenset({
     "mode", "bands", "tree", "forest", "trees",
-    "exact_widths", "scratch_negation", "sliced_add", "overflow",
+    "exact_widths", "scratch_negation", "sliced_add", "adder", "overflow",
     "slice_policy", "phase_product", "child",
     "controlled", "control", "masked", "widths", "operand_widths",
     "tap_merge", "u4_merge", "cnot_taps", "cnot_mode", "external_borrow", "kick_form",
@@ -291,10 +291,30 @@ CATALYTIC_CUTOFF_REFUSAL = (
 COMPOSE_MODULE_PROGRAM_REFUSAL = (
     'compose_module_program_differs: every module of a compose design runs the PhaseProduct program of its default '
     'module, the PhaseProduct-board entry it names (the same mode, bands, overflow, exact_widths and other product '
-    'options); a module may differ only in its tree, sliced_add, scratch_negation and its leaf options '
+    'options); a module may differ only in its tree, sliced_add, scratch_negation, adder and its leaf options '
     "(leaf_method, max_error, max_leaf_bits, rest); give every module the default module's program"
 )
-COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "leaf_method", "max_error", "max_leaf_bits", "rest"})
+COMPOSE_KERNEL_KEYS = frozenset({"tree", "sliced_add", "scratch_negation", "adder", "leaf_method", "max_error", "max_leaf_bits",
+                                 "rest"})
+# The adder circuit of every Toom addition (`export_site_v2.ADDER_CHOICES`): "cuccaro" (the default) or "gidney".
+ADDER_CHOICES = ("cuccaro", "gidney")
+DEFAULT_ADDER = "cuccaro"
+ADDER_REFUSAL_CODE = "adder_not_offered"
+
+
+def adder_refusal(value: Any, where: str = "request.adder") -> str:
+    """`export_site_v2.adder_refusal`, word for word."""
+    return (f"{ADDER_REFUSAL_CODE}: {where} must be \"cuccaro\" (the default: Cuccaro et al. 2004, 2e-3 Toffoli and 1 "
+            f"clean ancilla per e-bit addition) or \"gidney\" (Gidney 2018, e-1 ANDs and e-1 clean ancillas held during the "
+            f"addition); got {value!r}")
+
+
+# `intake_rust.SHAVE_ADDER_REFUSAL`, word for word.
+SHAVE_ADDER_REFUSAL = (
+    "shave_options: cannot combine shave and adder \"gidney\": the ancilla-free product (overflow \"shave\") adds with its own "
+    "Toffoli-level Cuccaro halves and a borrowed carry, and Gidney's adder holds e-1 clean ancillas that an ancilla-free "
+    "construction does not have; remove adder or set it to \"cuccaro\", or set overflow to \"grow\""
+)
 # Merged controlled taps are not offered (`intake_rust.TAP_MERGE_REFUSAL`).
 # An ancilla-free design priced through the composed wire format publishes the ancilla-free census ForShor-Rust prices it
 # by (`composeSpec.ancillaFree`, one site per ledger part), for the options measured to price every product site by the
@@ -793,6 +813,9 @@ def _validate_request(req: Any, board: Optional[str], *, allow_high_k: bool = Tr
     exact_widths = r.get("exact_widths", True)
     scratch_neg = r.get("scratch_negation", False)
     sliced_add = r.get("sliced_add", False)
+    adder = r.get("adder", DEFAULT_ADDER)
+    if not isinstance(adder, str) or adder not in ADDER_CHOICES:
+        raise StarterError(adder_refusal(adder, f"{where}.adder"))
     pp_modmul = r.get("pp_modmul_score", False)
     ptp_squarer = r.get("ptp_squarer_a2z", False)
 
@@ -819,6 +842,8 @@ def _validate_request(req: Any, board: Optional[str], *, allow_high_k: bool = Tr
         raise StarterError("shave_options: cannot combine shave and scratch_negation")
     if any_shave and not exact_widths:
         raise StarterError("shave_options: shave requires exact_widths = true")
+    if any_shave and adder != DEFAULT_ADDER:
+        raise StarterError(SHAVE_ADDER_REFUSAL)
     if pp_modmul and triple:
         raise StarterError("pp_modmul_requires_pp: pp_modmul_score is only allowed on PhaseProduct")
     if ptp_squarer:
@@ -1536,6 +1561,8 @@ def _validate_compose_submission(doc: Dict[str, Any], *, allow_experiment: bool)
             nr.setdefault("overflow", "grow")
             if nr.get("sliced_add") is False:
                 nr.pop("sliced_add")
+            if nr.get("adder") == DEFAULT_ADDER:
+                nr.pop("adder")  # the intake's canonical form: an explicit default is the omitted field
             norm_mods[mid] = nr
     out["modules"] = norm_mods
 
@@ -1771,6 +1798,8 @@ def validate_native_submission(doc: Any, *, allow_high_k: bool = True, allow_exp
         for bkey in ("sliced_add", "pp_modmul_score", "ptp_squarer_a2z", "controlled", "masked"):
             if norm_req.get(bkey) is False:
                 norm_req.pop(bkey)
+        if norm_req.get("adder") == DEFAULT_ADDER:
+            norm_req.pop("adder")  # the intake's canonical form: an explicit default is the omitted field
         out["request"] = norm_req
 
     mult_topo: Optional[str] = None
@@ -2263,6 +2292,8 @@ def build_cli_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
         if req.get("sliced_add"):
             mod_req["sliced_add"] = True
+        if req.get("adder", DEFAULT_ADDER) != DEFAULT_ADDER:
+            mod_req["adder"] = req["adder"]
         if "tree" in req:
             mod_req["tree"] = req["tree"]
         cli = {
@@ -2430,8 +2461,7 @@ def _answers_unknown_head(proc) -> bool:
     return isinstance(reply, dict) and (reply.get("reason") == "unknown_head" or (reply.get("refusal") or {}).get("reason") == "unknown_head")
 
 
-def invoke_forshor_eval(binary: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
-    cli_payload = build_cli_payload(payload)
+def _forshor_reply(binary: Path, cli_payload: Dict[str, Any]) -> Dict[str, Any]:
     raw = (json.dumps(cli_payload, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
     proc = _run_forshor(binary, raw, _CATALOG)
     entry = cli_payload.get("phaseProductEntry") if isinstance(cli_payload, dict) else None
@@ -2450,15 +2480,56 @@ def invoke_forshor_eval(binary: Path, payload: Dict[str, Any]) -> Dict[str, Any]
     if not lines:
         raise StarterError("ForShor-Rust produced no output")
     try:
-        reply = json.loads(lines[-1])
+        return json.loads(lines[-1])
     except json.JSONDecodeError as e:
         raise StarterError(f"ForShor-Rust returned invalid JSON: {e}") from None
+
+
+_REQUIRED_PPB_RE = re.compile(r"required_ppb=(\d+)")
+
+
+def _ledger_need_ppb(reply: Any) -> Optional[int]:
+    """What a compose reply says the error ledger totals: an `error_limit` refusal's `required_ppb` (ForShor-Rust >=
+    v1.1.0; the field, else the `required_ppb=<n>` in its sentence), or a priced reply's combined ceiling."""
+    if not isinstance(reply, dict):
+        return None
+    ref = reply.get("refusal") if isinstance(reply.get("refusal"), dict) else {}
+    if (reply.get("reason") or ref.get("reason")) == "error_limit":
+        field = reply.get("required_ppb", ref.get("required_ppb"))
+        if type(field) is int and field >= 0:
+            return field
+        found = _REQUIRED_PPB_RE.findall(str(reply.get("detail") or ref.get("detail") or ""))
+        return int(found[0]) if len(set(found)) == 1 else None
+    try:
+        ceiling = reply["evaluations"][0]["instances"][0]["error"]["combined_ceiling_ppb"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    return ceiling if type(ceiling) is int else None
+
+
+def invoke_forshor_eval(binary: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
+    cli_payload = build_cli_payload(payload)
+    reply = _forshor_reply(binary, cli_payload)
+    # The hosted intake's pool rule (`export_site_v2.price_compose_fitting_pool`): a pool the design did not declare is
+    # re-fitted ONCE from what ForShor-Rust says the ledger needs, so this check prices what the board would publish.
+    need = _ledger_need_ppb(reply) if isinstance(cli_payload, dict) and cli_payload.get("board") == "compose" else None
+    if need is not None and "pool_ppb" not in payload and type(cli_payload.get("pool_ppb")) is int:
+        target = _delta_to_pool_ppb(payload.get("delta", DEFAULT_DELTA_STR)) - 1
+        if type(cli_payload.get("limit_ppb")) is int and cli_payload["limit_ppb"] >= 0:
+            target = min(target, cli_payload["limit_ppb"])
+        refitted = cli_payload["pool_ppb"] - (need - target)
+        if need > target and refitted >= 1:
+            print(f"note: ForShor-Rust says the error ledger needs {need} ppb ({need - target} ppb beyond the budget); hosted "
+                  f"intake re-fits this design's derived pool_ppb from {cli_payload['pool_ppb']} to {refitted}, and so does "
+                  "this check", file=sys.stderr)
+            cli_payload = dict(cli_payload, pool_ppb=refitted)
+            reply = _forshor_reply(binary, cli_payload)
     _check_error_ceiling(payload, cli_payload, reply)
     return reply
 
 
 def _check_error_ceiling(payload: Dict[str, Any], cli_payload: Dict[str, Any], reply: Any) -> None:
-    """ForShor-Rust's combined error ceiling of a compose run must be strictly below delta / 2 (the hosted intake's rule)."""
+    """ForShor-Rust's error ledger of a compose run must total strictly below delta / 2 (the hosted intake's exact rule)."""
     try:
         ceiling = reply["evaluations"][0]["instances"][0]["error"]["combined_ceiling_ppb"]
     except (KeyError, IndexError, TypeError):
@@ -2467,22 +2538,22 @@ def _check_error_ceiling(payload: Dict[str, Any], cli_payload: Dict[str, Any], r
     if type(ceiling) is not int:
         return
     # Exact (owner ruling 2026-12-26): the ledger's exact total (units of 10^-60, the triangle inequality over its items) is
-    # strictly below delta / 2; a release without an exact ledger is held to its whole-ppb ceiling.
+    # strictly below delta / 2 (and within a declared limit_ppb), never above the whole-ppb ceiling it refines; a release
+    # without an exact ledger is held to its whole-ppb ceiling. A derived pool was already re-fitted once (above).
+    lim = cli_payload.get("limit_ppb") if isinstance(cli_payload, dict) else None
+    lim = lim if type(lim) is int and lim >= 0 else None
     exact = reply["evaluations"][0]["instances"][0]["error"].get("exact")
     units = exact.get("total_units") if isinstance(exact, dict) else None
     if isinstance(units, str) and units.isdigit():
-        if int(units) < cap * 10 ** 51 and int(units) <= ceiling * 10 ** 51:
+        if int(units) < cap * 10 ** 51 and int(units) <= ceiling * 10 ** 51 and (lim is None or int(units) <= lim * 10 ** 51):
             return
         shown = f"{int(units) / 10 ** 51:.6f}"
-    elif ceiling < cap:
+    elif ceiling < cap and (lim is None or ceiling <= lim):
         return
     else:
         shown = str(ceiling)
-    if "pool_ppb" in payload:
-        raise StarterError(f"error_budget_exceeded: ForShor-Rust's error ledger totals {shown} ppb, not strictly below delta / 2 = "
-                           f"{cap} ppb; lower the max_error values, the driver cuts or pool_ppb")
-    print(f"note: ForShor-Rust charges {ceiling - cap + 1} ppb beyond the declared max_error values; hosted intake prices this "
-          f"design with pool_ppb {cli_payload['pool_ppb'] - (ceiling - cap + 1)} (set it to see the same price here)", file=sys.stderr)
+    raise StarterError(f"error_budget_exceeded: ForShor-Rust's error ledger totals {shown} ppb, not strictly below delta / 2 = "
+                       f"{cap} ppb; lower the max_error values, the driver cuts or pool_ppb")
 
 
 def invoke_forshor_seal(binary: Path, payload_bytes: bytes) -> bytes:

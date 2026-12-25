@@ -143,6 +143,7 @@ def _mock_forshor_runner(
     *,
     include_circuit_ir: bool = True,
     edition: str = "e" * 64,
+    echo_adder: bool = True,
 ) -> export_site_v2.CliRunner:
     """Deterministic in-process mock of `forshor --clean --envelope-v2` matching exact panel math."""
     sample_ir = _sample_circuit_ir() if include_circuit_ir else None
@@ -180,7 +181,10 @@ def _mock_forshor_runner(
                     },
                 }
             else:
-                # Trace exact grow counts so export_site_v2.trace_levels_grow agrees identically.
+                # Trace exact grow counts so export_site_v2.trace_levels_grow agrees identically: by the v1.1.0 law of the
+                # declared adder when the mock echoes it (as ForShor-Rust >= v1.1.0 does), else by the pre-v1.1.0 law.
+                law = (export_site_v2.GateLaw(export_site_v2.declared_adder(req)) if echo_adder
+                       else export_site_v2.LEGACY_GATE_LAW)
                 w = 2048
                 nodes = 1
                 total_tof = 0
@@ -200,9 +204,9 @@ def _mock_forshor_runner(
                     a_node = 0
                     for op in rec["wireOps"]:
                         if op[0] == 2:
-                            t_node += export_site_v2._tariff_negation(cw, compiled.scratch)
+                            t_node += law.negation(cw, compiled.scratch)
                         elif op[0] == 3:
-                            a_node += export_site_v2._tariff_adder(cw, op[4], compiled.sliced)
+                            a_node += law.add(cw, op[4], compiled.sliced)
                     total_tof += nodes * compiled.sides * t_node
                     total_and += nodes * compiled.sides * a_node
                     nodes *= children
@@ -222,6 +226,8 @@ def _mock_forshor_runner(
                     "and": total_and,
                     "rotations": rots,
                 }
+                if echo_adder:
+                    bill["adder"] = law.adder
         else:
             # Full order finding mock matching coherent baseline + semiclassical readout math
             widths = {"xW": 4095, "yW": 2048, "workW": 2347, "scratchW": 4398}
@@ -4382,8 +4388,9 @@ def test_compose_af_census_reads_the_ledger_and_refuses_what_is_not_a_circuit():
 
 def test_derived_pool_fit_is_shared_by_verify_and_cold_reverify(monkeypatch):
     """A composed run whose undeclared pool leaves ForShor-Rust's ceiling at delta / 2 is re-priced once with the excess given
-    up; the verification and the publish step's cold re-verify both price through `_fit_derived_pool`, so the cold bill is the
-    recorded one (it was 5.11849655851e13 cold vs 5.11849659029e13 recorded before)."""
+    up; the verification and the publish step's cold re-verify both price through `_price_compose_fitting_pool` (the
+    exporter's `price_compose_fitting_pool`), so the cold bill is the recorded one (it was 5.11849655851e13 cold vs
+    5.11849659029e13 recorded before)."""
     import inspect
     calls: list[int] = []
     monkeypatch.setattr(export_site_v2, "compose_error_ceiling_ppb", lambda res: res["ceiling"])
@@ -4394,17 +4401,121 @@ def test_derived_pool_fit_is_shared_by_verify_and_cold_reverify(monkeypatch):
 
     sub = {"board": "compose"}
     req = {"board": "compose", "pool_ppb": 4_999_999}
-    env, res = runner(None, req)
-    out_req, _, out_res, ceiling = intake_rust._fit_derived_pool(sub, "1e-2", req, env, res, Path("forshor"), None, runner)
+    out_req, _, out_res, ceiling, refit = intake_rust._price_compose_fitting_pool(sub, "1e-2", req, Path("forshor"), None, runner)
     assert out_req["pool_ppb"] == 4_999_998 and ceiling == 4_999_999 and calls == [4_999_999, 4_999_998]
+    assert refit == {"delta": "1e-2", "trigger": "combined_ceiling", "suppliedPoolPpb": 4_999_999, "requiredPpb": 5_000_000,
+                     "targetPpb": 4_999_999, "refittedPoolPpb": 4_999_998, "ceilingPpb": 4_999_999}
     # A declared pool at the declared delta is the participant's: never re-priced.
     calls.clear()
     declared = {"board": "compose", "pool_ppb": 4_999_999}
-    env, res = runner(None, req)
-    out_req, *_ = intake_rust._fit_derived_pool(declared, "1e-2", req, env, res, Path("forshor"), None, runner)
-    assert out_req is req and calls == [4_999_999]
+    out_req, _, _, ceiling, refit = intake_rust._price_compose_fitting_pool(declared, "1e-2", req, Path("forshor"), None, runner)
+    assert out_req is req and calls == [4_999_999] and ceiling == 5_000_000 and refit is None
     src = inspect.getsource(intake_rust)
-    assert src.count("_fit_derived_pool(") == 3  # definition, verification, cold re-verify
+    assert src.count("_price_compose_fitting_pool(") == 3  # definition, verification, cold re-verify
+    assert "_fit_derived_pool" not in src
+
+
+def _error_limit_refusal(required: int, payload: dict) -> "export_site_v2.ForShorRefusal":
+    """The envelope ForShor-Rust v1.1.0 returns for an over-budget composed ledger (its `required_ppb` only in the sentence)."""
+    env = {"ok": False, "status": "refused", "refusal": {
+        "class": "REJECTION", "code": "E:error_limit", "reason": "error_limit",
+        "detail": ("The design's additional-loss ledger (rotation pool, Fourier and catalytic reservations, preparations and "
+                   f"IQFT) totals {required} ppb, not strictly below delta/2; lower pool_ppb or a max_error so the ledger "
+                   f"fits (required_ppb={required})."),
+    }}
+    return export_site_v2.ForShorRefusal.from_envelope(env, payload)
+
+
+def test_required_ppb_is_read_from_the_refusal():
+    exc = _error_limit_refusal(5_000_226, {"board": "compose"})
+    assert exc.reason == "error_limit" and exc.required_ppb == 5_000_226
+    # The bare reply's field agrees with the sentence; a disagreement or two values is a defect, never a guess.
+    assert export_site_v2.parse_required_ppb("error_limit", "x (required_ppb=7)", 7) == 7
+    with pytest.raises(RuntimeError, match="sentence but"):
+        export_site_v2.parse_required_ppb("error_limit", "x (required_ppb=7)", 8)
+    with pytest.raises(RuntimeError, match="several required_ppb"):
+        export_site_v2.parse_required_ppb("error_limit", "required_ppb=7 required_ppb=9")
+    with pytest.raises(RuntimeError, match="malformed"):
+        export_site_v2.parse_required_ppb("error_limit", None, "7")
+    # Only an error_limit refusal carries one.
+    assert export_site_v2.parse_required_ppb("schema", "required_ppb=7") is None
+    assert export_site_v2.parse_required_ppb("error_limit", "no number here") is None
+
+
+def test_error_limit_refusal_refits_a_derived_pool_once():
+    """ForShor-Rust v1.1.0 refuses an over-budget ledger at 1e-2 and states required_ppb: a harness-derived pool gives up
+    exactly the excess and the run is sent once more; the re-fit is recorded."""
+    calls: list[int] = []
+
+    def send(req):
+        calls.append(req["pool_ppb"])
+        total = req["pool_ppb"] + 277  # the fixed reservations the binary charges beyond the declared max_error values
+        if total >= 5_000_000:
+            raise _error_limit_refusal(total, req)
+        return {}, {"evaluations": [{"instances": [{"error": {"combined_ceiling_ppb": total}}]}], "derived_pool_ppb": None}
+
+    sub = {"board": "compose"}
+    req = {"board": "compose", "pool_ppb": 4_999_949}
+    out_req, _, res, ceiling, refit = export_site_v2.price_compose_fitting_pool(sub, "1e-2", req, send)
+    assert calls == [4_999_949, 4_999_722] and out_req["pool_ppb"] == 4_999_722 and ceiling == 4_999_999
+    assert refit == {"delta": "1e-2", "trigger": "error_limit_refusal", "suppliedPoolPpb": 4_999_949, "requiredPpb": 5_000_226,
+                     "targetPpb": 4_999_999, "refittedPoolPpb": 4_999_722, "ceilingPpb": 4_999_999}
+    assert req["pool_ppb"] == 4_999_949  # the caller's request is not mutated
+
+    # A declared pool (at the declared delta) is the participant's number: its refusal stands, no re-fit.
+    calls.clear()
+    with pytest.raises(export_site_v2.ForShorRefusal) as ei:
+        export_site_v2.price_compose_fitting_pool({"board": "compose", "pool_ppb": 4_999_949}, "1e-2", req, send)
+    assert ei.value.reason == "error_limit" and calls == [4_999_949]
+
+    # ... but at a delta the participant did not declare the pool is the harness's again.
+    calls.clear()
+    out_req, *_ = export_site_v2.price_compose_fitting_pool(
+        {"board": "compose", "pool_ppb": 4_999_949, "delta": "3e-4"}, "1e-2", req, send)
+    assert calls == [4_999_949, 4_999_722]
+
+    # Bounded: a second refusal after the one re-fit propagates (it is never re-fitted again).
+    calls.clear()
+
+    def always_over(req):
+        calls.append(req["pool_ppb"])
+        raise _error_limit_refusal(req["pool_ppb"] + 600, req)  # refused whatever pool it is sent
+
+    with pytest.raises(export_site_v2.ForShorRefusal):
+        export_site_v2.price_compose_fitting_pool(sub, "1e-2", req, always_over)
+    assert calls == [4_999_949, 4_999_399]
+
+    # A refusal for another reason is never re-fitted.
+    def schema(req):
+        raise export_site_v2.ForShorRefusal.from_envelope(
+            {"ok": False, "refusal": {"class": "REJECTION", "code": "E:schema", "reason": "schema"}}, req)
+
+    with pytest.raises(export_site_v2.ForShorRefusal, match="schema"):
+        export_site_v2.price_compose_fitting_pool(sub, "1e-2", req, schema)
+
+    # Fixed reservations that alone exceed the budget: no pool can fund it, the refusal stands.
+    def hopeless(req):
+        raise _error_limit_refusal(req["pool_ppb"] + 6_000_000, req)
+
+    calls.clear()
+    with pytest.raises(export_site_v2.ForShorRefusal):
+        export_site_v2.price_compose_fitting_pool(sub, "1e-2", req, hopeless)
+
+
+def test_refit_respects_a_declared_limit_and_a_binary_derived_pool_is_refused():
+    def send(req):
+        total = req["pool_ppb"] + 1_000
+        return {}, {"evaluations": [{"instances": [{"error": {"combined_ceiling_ppb": total}}]}]}
+
+    req = {"board": "compose", "pool_ppb": 4_000_000, "limit_ppb": 3_000_000}
+    out_req, _, _, ceiling, refit = export_site_v2.price_compose_fitting_pool({"board": "compose"}, "1e-2", req, send)
+    assert out_req["pool_ppb"] == 2_999_000 and ceiling == 3_000_000 and refit["targetPpb"] == 3_000_000
+
+    def derived_reply(req):
+        return {}, {"evaluations": [], "derived_pool_ppb": 123}
+
+    with pytest.raises(RuntimeError, match="derived pool_ppb=123"):
+        export_site_v2.price_compose_fitting_pool({"board": "compose"}, "1e-2", {"board": "compose", "pool_ppb": 5}, derived_reply)
 
 
 def test_refusal_sentences_say_what_the_pinned_release_offers():
