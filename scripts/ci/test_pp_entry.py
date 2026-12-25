@@ -171,6 +171,23 @@ class Catalog(unittest.TestCase):
         self.assertIsNone(pp_entry.archive_catalog(archive, json.dumps({"board": "full"}), self.binary, self.dir / "x.json"))
         self.assertIsNone(pp_entry.archive_catalog(self.dir / "empty", source, self.binary, self.dir / "y.json"))
 
+    def test_a_malformed_archived_record_raises_instead_of_reading_as_no_entry(self):
+        """L8: a record that parses but is not an object (or a bills block that is a list) is a defect. It used to be read
+        as "no entry" (AttributeError caught with the I/O errors), so the design was priced without its PhaseProduct entry."""
+        archive = self.dir / "archive"
+        (archive / pp_entry.ENTRY_DIR / ID).mkdir(parents=True)
+        source = json.dumps({"board": "full", "phaseProductEntry": ID, "request": {}, "submitted": {}})
+        (archive / pp_entry.ENTRY_DIR / ID / "verification.json").write_text(json.dumps([rust_verification()]))
+        with self.assertRaises(TypeError):
+            pp_entry.archive_catalog(archive, source, self.binary, self.out)
+        with self.assertRaises(TypeError):
+            pp_entry.write_catalog(self.bundle(ID, [rust_verification()]), self.binary, self.out)
+        bad_bills = dict(rust_verification(), bills=[1, 2])
+        (archive / pp_entry.ENTRY_DIR / ID / "verification.json").write_text(json.dumps(bad_bills))
+        with self.assertRaises(AttributeError):
+            pp_entry.archive_catalog(archive, source, self.binary, self.out)
+        self.assertFalse(self.out.exists())
+
     def test_the_cli_exports_the_overlay_and_never_fails_the_job(self):
         env_file = self.dir / "github_env"
         entry = self.bundle(ID, rust_verification())
@@ -222,6 +239,17 @@ class VerifierHandoff(unittest.TestCase):
         mine = self.dir / "mine.json"
         mine.write_text(json.dumps([{"id": ID}]))
         self.assertEqual(pp_entry.catalog_for_source(SOURCE, self.binary, self.dir / "w2", is_json=False, fetch=self.fetch, existing=mine), mine)
+
+    def test_a_malformed_archive_index_raises_instead_of_giving_no_overlay(self):
+        """A commits page or an index that is a list (`.get` raises) is a defect, not an unreadable archive."""
+        fetch, _ = archive([{"policy_id": ID}], {(ID, "verification"): rust_verification(), (ID, "policy"): {}})
+
+        def list_commit(url, raw):
+            if url.endswith(f"/commits/{pp_entry.BRANCH}"):
+                return json.dumps([{"sha": COMMIT}]).encode()
+            return fetch(url, raw)
+        with self.assertRaises(AttributeError):
+            pp_entry.catalog_for_source(SOURCE, self.binary, self.dir / "work", is_json=False, fetch=list_commit)
 
     def test_no_entry_or_an_unreadable_archive_gives_no_overlay(self):
         plain = "namespace PolicySubmission\ndef policy := 1\nend PolicySubmission\n"

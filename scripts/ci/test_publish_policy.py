@@ -179,3 +179,20 @@ class PublisherRejectionTests(unittest.TestCase):
             with self.subTest(original=original):
                 code, result = self._run_publish_with_result(original, returncode)
                 self.assertEqual((code, result), (returncode, original))
+
+
+class RustEntryCatalogTests(unittest.TestCase):
+    """L8: only reading the verification (a missing file, invalid JSON) means no catalogue; a record that parses but is not
+    an object raises, so a defect is never read as "this row has no PhaseProduct entry"."""
+
+    def test_unreadable_record_gives_no_catalog_and_a_malformed_one_raises(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FORSHOR_RUST_BIN": "/nonexistent/forshor"}):
+            tmp = Path(tmp)
+            self.assertIsNone(publish_policy.rust_entry_catalog(tmp / "missing.json", tmp, tmp / "c.json"))
+            (tmp / "bad.json").write_text("{not json")
+            self.assertIsNone(publish_policy.rust_entry_catalog(tmp / "bad.json", tmp, tmp / "c.json"))
+            (tmp / "list.json").write_text(json.dumps([{"sourceText": "x"}]))
+            with self.assertRaises(TypeError):
+                publish_policy.rust_entry_catalog(tmp / "list.json", tmp, tmp / "c.json")
+            (tmp / "nosource.json").write_text(json.dumps({"sourceFormat": "policy.json"}))
+            self.assertIsNone(publish_policy.rust_entry_catalog(tmp / "nosource.json", tmp, tmp / "c.json"))

@@ -142,9 +142,13 @@ def rust_entry_catalog(verification_path, archive, out):
     binary = os.environ.get("FORSHOR_RUST_BIN")
     try:
         record = json.loads(Path(verification_path).read_text())
-        source, is_json = record.get("sourceText"), record.get("sourceFormat") != "Policy.lean"
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError):
         return None
+    # A record that parses but is not an object is a defect, not "no entry": pricing without the entry would publish a
+    # different design, so it surfaces instead of being read as no catalogue.
+    if not isinstance(record, dict):
+        raise TypeError(f"{verification_path}: a verification record is a JSON object, not {type(record).__name__}")
+    source, is_json = record.get("sourceText"), record.get("sourceFormat") != "Policy.lean"
     if not (binary and isinstance(source, str)):
         return None
     sys.path.insert(0, str(REPO / "scripts" / "ci"))

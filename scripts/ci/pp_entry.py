@@ -96,7 +96,8 @@ def fetch_entry(source: str, out: Path, fetch: Fetch, repository: str = REPOSITO
         if entry is not None:
             for name in ("verification", "policy"):
                 files[name] = json.loads(read(f"{ENTRY_DIR}/{declared}/{name}.json", commit).decode())
-    except (urllib.error.URLError, OSError, ValueError, AttributeError) as error:
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        # Only a failure to read the archive (network, file, JSON) means "no entry"; a malformed record raises.
         print(f"pp_entry: could not read the archive ({type(error).__name__}: {error}); the verifier runs without the entry",
               file=sys.stderr)
         return None
@@ -149,6 +150,13 @@ def _head_lookup(binary: Path, policy_id: str, catalog: Optional[Path] = None) -
     return answer if isinstance(answer, dict) else None
 
 
+def _require_record(verification: Any, where: Path) -> None:
+    """An archived verification that parses but is not a JSON object is a defect: it raises instead of reading as an
+    entry with no overlay (which would price the design without its PhaseProduct entry)."""
+    if not isinstance(verification, dict):
+        raise TypeError(f"{where}: an archived verification record is a JSON object, not {type(verification).__name__}")
+
+
 def write_catalog(entry_dir: Path, binary: Path, out: Path) -> Optional[Path]:
     """Write the overlay for the entry fetched into `entry_dir` (`fetch`) at `out`; return `out`, or None when the binary
     needs none (no entry, an entry it already holds, or one this route did not verify) or would not take it."""
@@ -159,6 +167,7 @@ def write_catalog(entry_dir: Path, binary: Path, out: Path) -> Optional[Path]:
         verification = json.loads((entry_dir / "verification.json").read_text())
     except (OSError, ValueError):
         return None
+    _require_record(verification, entry_dir / "verification.json")
     return write_catalog_for(str(lookup.get("id", "")), verification, binary, out)
 
 
@@ -188,6 +197,7 @@ def archive_catalog(archive: Path, source: str, binary: Path, out: Path, *, is_j
         verification = json.loads((archive / ENTRY_DIR / declared / "verification.json").read_text())
     except (OSError, ValueError):
         return None
+    _require_record(verification, archive / ENTRY_DIR / declared / "verification.json")
     return write_catalog_for(declared, verification, binary, out)
 
 
@@ -196,7 +206,8 @@ def catalog_for_source(source: str, binary: Path, out_dir: Path, *, is_json: boo
     """The `--catalog` overlay the verifier needs for exactly the entry `source` names (the file being verified, in
     either format), or None when it needs none. A caller's overlay (`existing`, e.g. one an earlier CI step wrote) is kept
     when it already holds that entry's row; otherwise the entry is fetched from the archive and its row written under
-    `out_dir`. Never raises: a failure means no overlay, and the binary runs exactly as without one."""
+    `out_dir`. A failure to read (network, file, JSON, the binary not answering) means no overlay, and the binary runs
+    exactly as without one; a programming error or a malformed record raises (it would otherwise be read as "no entry")."""
     try:
         declared = declared_entry_from_source(source, is_json=is_json)
         if declared is None:
@@ -212,7 +223,7 @@ def catalog_for_source(source: str, binary: Path, out_dir: Path, *, is_json: boo
         if fetch_entry(source, bundle, fetch or github_fetch(os.environ.get("GH_TOKEN")), is_json=is_json) is None:
             return None
         return write_catalog(bundle, Path(binary), Path(out_dir) / "pp-entry-catalog.json")
-    except Exception as error:  # noqa: BLE001 -- the handoff only helps: it never decides a verification
+    except (urllib.error.URLError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"pp_entry: no catalog overlay ({type(error).__name__}: {error})", file=sys.stderr)
         return None
 
