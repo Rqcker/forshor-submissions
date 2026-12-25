@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
       dry_run:
-        description: With migrate_epoch or retire_submissions, only check and write nothing (uncheck for the real run)
+        description: With migrate_epoch, retire_submissions or reprice_submission, only check and write nothing (uncheck for the real run)
         required: false
         default: true
         type: boolean
@@ -28,6 +28,16 @@ on:
         type: string
       retire_reason:
         description: With retire_submissions, one line saying why
+        required: false
+        default: ''
+        type: string
+      reprice_submission:
+        description: Operator re-price of one published ForShor-Rust submission under main's verifier, its full 40-hex id (leave empty otherwise)
+        required: false
+        default: ''
+        type: string
+      reprice_reason:
+        description: With reprice_submission, one line saying why
         required: false
         default: ''
         type: string
@@ -42,7 +52,7 @@ jobs:
   # validates the submission itself and enumerates in-job whatever the shards do not supply (export_v2/phase_shard.py).
   # A verification that did not succeed has nothing to plan or publish (`inspect` ends it with process=false): do not pay a runner for it.
   phase-plan:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == '') || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == '' && inputs.reprice_submission == '') || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -132,7 +142,7 @@ jobs:
           retention-days: 1
   publish:
     needs: [phase-plan, phase-shard]
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == '') || github.event.workflow_run.event == 'pull_request') }}
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.migrate_epoch && inputs.retire_submissions == '' && inputs.reprice_submission == '') || github.event.workflow_run.event == 'pull_request') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # One publisher at a time; do not drop intermediate accepted submissions.
@@ -340,7 +350,7 @@ jobs:
   # write. dry_run (the default) writes nothing and prints the parity report; the real run moves the pointer once, and a second
   # real run is refused because the live epoch has changed. Same queue as publications, so it never overlaps one.
   migrate-epoch:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch && inputs.retire_submissions == ''
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch && inputs.retire_submissions == '' && inputs.reprice_submission == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -390,7 +400,7 @@ jobs:
   # evaluations stay. dry_run (the default) writes nothing and prints what would be removed; the real run moves the pointer
   # once. Same queue as publications, so it never overlaps one. The inputs reach the script as environment values only.
   retire-submissions:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.retire_submissions != '' && !inputs.migrate_epoch
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.retire_submissions != '' && !inputs.migrate_epoch && inputs.reprice_submission == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -435,5 +445,66 @@ jobs:
         with:
           name: retirement-${{ github.run_id }}-${{ github.run_attempt }}
           path: retirement-result.json
+          if-no-files-found: ignore
+          retention-days: 30
+  # Operator re-price (workflow_dispatch on main, reprice_submission set). The submission's archived source is verified again
+  # with main's pinned binary and its publish request built with its own identity (scratch archive: nothing archived or pushed);
+  # the publisher checks it as a new publication and points the submission's rows at a new panel revision. dry_run (the default)
+  # writes nothing and prints the prices before and after; the real run moves the pointer once. Same queue as publications.
+  # The inputs reach the script as environment values only.
+  reprice-submission:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.reprice_submission != '' && !inputs.migrate_epoch && inputs.retire_submissions == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: forshor-publication
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUBLISHER_URL: ${{ vars.PUBLISHER_URL }}
+    steps:
+      - name: Checkout trusted publisher code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Test the re-price request
+        run: python3 -m unittest discover -s scripts/ci -p 'test_reprice_submission.py'
+      - name: Checkout accepted archive only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: submission-results
+          path: archive
+          persist-credentials: false
+      - name: Restore ForShor-Rust binary
+        uses: ./.github/actions/forshor-rust-environment
+      - name: Obtain short-lived publisher identity
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/1015282270412/locations/global/workloadIdentityPools/forshor-staging/providers/github-submissions
+          service_account: forshor-results-ci@forshor-services.iam.gserviceaccount.com
+          token_format: id_token
+          id_token_audience: ${{ vars.PUBLISHER_URL }}
+          id_token_include_email: true
+          create_credentials_file: false
+      - name: Re-price the submission inside the publisher
+        timeout-minutes: 20
+        env:
+          PUBLISHER_TOKEN: ${{ steps.google.outputs.id_token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPRICE_SUBMISSION: ${{ inputs.reprice_submission }}
+          REPRICE_REASON: ${{ inputs.reprice_reason }}
+        run: |
+          if [ "$DRY_RUN" = false ]; then python3 -I scripts/ci/reprice_submission.py --real; else python3 -I scripts/ci/reprice_submission.py; fi
+      - name: Retain the re-price report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: reprice-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reprice-result.json
           if-no-files-found: ignore
           retention-days: 30
