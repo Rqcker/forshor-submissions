@@ -179,3 +179,14 @@ def test_a_composed_design_whose_fanned_out_deltas_do_not_all_fit_publishes_at_1
     pub, sidecar = export_site_v2.export_publish_request(doc, binary, mode_profile="rust_v21", runner=run)
     assert sorted({p["delta"] for p in pub["priced"]}) == ["1e-2"]
     assert all(e.get("delta") in (None, "1e-2") for e in sidecar.get("entries", []))
+
+
+def test_a_composed_designs_plain_product_request_carries_no_module_leaf_options():
+    """`leaf_method` (and the cma options) on the default module are priced in the order-finding run, not by the plain product."""
+    doc = _compose()
+    default = doc["use"]["default"]
+    doc["modules"][default] = {**doc["modules"][default], "leaf_method": "signed"}
+    product = export_site_v2._compose_product_module(doc)
+    assert product is not None and "leaf_method" not in product
+    assert doc["modules"][default]["leaf_method"] == "signed"
+    assert {k: v for k, v in doc["modules"][default].items() if k != "leaf_method"} == product

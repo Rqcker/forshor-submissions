@@ -7466,8 +7466,13 @@ def _compose_product_module(submission_doc: dict[str, Any]) -> Optional[dict[str
     for name in names:
         mod = modules.get(name)
         if isinstance(mod, dict) and isinstance(mod.get("bands"), list) and mod.get("mode") in ("PhaseProduct", "PhaseTripleProduct"):
-            return mod
+            # A compose module's leaf options (leaf_method, max_error, max_leaf_bits, rest) are priced inside the order-finding
+            # run; the plain product request this module also names takes none of them.
+            return {k: v for k, v in mod.items() if k not in _COMPOSE_MODULE_LEAF_KEYS}
     return None
+
+
+_COMPOSE_MODULE_LEAF_KEYS = frozenset({"leaf_method", "max_error", "max_leaf_bits", "rest"})
 
 
 def _site_compose_leaf(leaf: Any) -> Optional[dict[str, Any]]:
