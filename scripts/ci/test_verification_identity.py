@@ -13,6 +13,11 @@ from verification_identity import accepted, identity, valid_receipt, reuse, writ
 
 
 class VerificationIdentityTests(unittest.TestCase):
+    def test_this_checkouts_own_fingerprint_keys_carried(self):
+        # A change to a verification input re-keys CARRIED to the fingerprint it produces, so published results stay found.
+        root = Path(__file__).resolve().parents[2]
+        self.assertIn(identity(root, 'a' * 40)['fingerprint'], verification_identity.CARRIED)
+
     def test_commit_and_configuration_change_identity(self):
         with patch('subprocess.check_output', return_value=b'contract-v1'):
             first = identity(Path('.'), 'a' * 40)

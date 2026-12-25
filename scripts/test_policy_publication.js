@@ -582,3 +582,27 @@ test('ForShor-Rust policy publication binds Submission/policy.json, optional sum
   fs.writeFileSync('artifacts/verification.json', JSON.stringify({ ...rustVer, sourceText: jsonSrc + ' ' }));
   await assert.rejects(policy.prepare(f.input), /does not match the GitHub author and exact submitted source/);
 }));
+
+test('a Submission/policy.json above 1 MB is read from the exact blob GitHub identified', () => fixture(async f => {
+  const jsonSrc = `{"schema":"forshor-rust.submission/v1","board":"pp","pad":"${'x'.repeat(1_100_000)}"}\n`;
+  const bytes = Buffer.from(jsonSrc);
+  const blobSha = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+  const rustVer = { schema: 'forshor.rust-policy-verification/v1', login: 'contributor', digest: 'd'.repeat(64),
+    sourceFormat: 'policy.json', sourceText: jsonSrc, sourceSha256: hash(jsonSrc) };
+  fs.writeFileSync('artifacts/verification.json', JSON.stringify(rustVer));
+  f.input.result = { kind: 'rust-policy', challenge: 'forshor-rust-policy', policy: { digest: rustVer.digest } };
+  f.input.github.rest.pulls.listFiles = async () => [{ filename: 'Submission/policy.json', status: 'modified' }];
+  f.input.github.rest.repos.getContent = async p => {
+    if (p.path === 'Submission/summary.tex') throw Object.assign(new Error('Not Found'), { status: 404 });
+    return { data: { type: 'file', encoding: 'none', content: '', size: bytes.length, sha: blobSha } };
+  };
+  let blob = bytes;
+  f.input.github.rest.git = { getBlob: async p => {
+    assert.equal(p.file_sha, blobSha);
+    return { data: { encoding: 'base64', content: blob.toString('base64') } };
+  } };
+  await policy.prepare(f.input);
+  assert.equal(JSON.parse(fs.readFileSync('evaluation-metadata.json', 'utf8')).kind, 'rust-policy');
+  blob = Buffer.from(jsonSrc.replace('xx', 'xy'));
+  await assert.rejects(policy.prepare(f.input), /Source blob identity mismatch/);
+}));
