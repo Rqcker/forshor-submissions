@@ -15,7 +15,17 @@ import epoch_rust  # noqa: E402
 import export_site_v2  # noqa: E402
 import intake_rust  # noqa: E402
 
-PIN = epoch_rust.load_pin()
+# These cases are about a compatible verifier release (one that re-prices every row of the live epoch identically): they
+# run against main's pin from before the v1.1.0 move, which names one (v1.0.1's epoch served by v1.0.3, superseding v1.0.2).
+PIN = epoch_rust.load_pin(base.V103_PIN_FIXTURE)
+
+
+@pytest.fixture(autouse=True)
+def compatible_release_pin(monkeypatch: pytest.MonkeyPatch) -> None:
+    load = epoch_rust.load_pin
+    monkeypatch.setattr(epoch_rust, "load_pin", lambda pin_path=None: load(pin_path if pin_path is not None else base.V103_PIN_FIXTURE))
+
+
 VERIFIER = epoch_rust.verifier_release(PIN)
 VERIFIER_LINUX = VERIFIER["targets"]["x86_64-unknown-linux-gnu"]["binarySha256"]
 OWN = f"{PIN['commit']}:{PIN['edition']}"

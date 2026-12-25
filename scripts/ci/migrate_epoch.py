@@ -22,17 +22,43 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "evaluation" / "rust_v2"))
 import epoch_rust  # noqa: E402
 
-# The live Lean epoch this migration replaces. A publisher that holds any other live epoch refuses the call.
-EXPECTED_LEGACY_EPOCH = "ab1f8887b1b50e56"
+# The live epoch this migration replaces: the ForShor-Rust epoch of the v1.0.1 model (served by its compatible releases
+# v1.0.2 and then v1.0.3, which supersedes it), which replaced the Lean epoch ab1f8887b1b50e56. A publisher that holds any other live epoch refuses the call.
+# Every Rust model still names the Lean epoch it descends from (`model.legacyEpoch`, epoch_rust.LEGACY_EPOCH).
+EXPECTED_LIVE_EPOCH = "ea4e888f79dda488"
+# Kept for readers of the earlier constant: the root of the Rust lineage, not the epoch this call moves from.
+EXPECTED_LEGACY_EPOCH = epoch_rust.LEGACY_EPOCH
+
+
+class PlaceholderPin(ValueError):
+    """The pin still carries a value only the owner or the published release can supply."""
+
+
+def require_release_pin(pin: dict) -> None:
+    """Refuse to migrate to a model built from placeholders: its epoch would name a binary nobody published."""
+    left = list(pin.get("ownerPlaceholders") or [])
+    left += [f"targets.{t}.sha256Placeholder" for t, spec in (pin.get("targets") or {}).items()
+             if isinstance(spec, dict) and spec.get("sha256Placeholder") and f"targets.{t}.sha256Placeholder" not in left]
+    for key in ("commitPlaceholder", "editionPlaceholder"):
+        if pin.get(key):
+            left.append(key)
+    if left:
+        raise PlaceholderPin("the pin still carries owner placeholders (" + ", ".join(sorted(set(left))) + "): fill them "
+                             "from the published release and remove `ownerPlaceholders` before migrating")
 
 
 def build_request(dry_run: bool, pin_path: Path | None = None) -> dict:
     """The request body: the model the pin on this checkout describes, and the epochs it must move between."""
-    model = epoch_rust.forshor_rust_model(pin_path=pin_path)
-    if model["legacyEpoch"] != EXPECTED_LEGACY_EPOCH:
-        raise ValueError(f"pinned model migrates from {model['legacyEpoch']}, expected {EXPECTED_LEGACY_EPOCH}")
-    return {"schema": "forshor.migrate-epoch/v2", "model": model, "expectedLegacyEpoch": EXPECTED_LEGACY_EPOCH,
-            "expectedTargetEpoch": epoch_rust.epoch_of(model), "dryRun": bool(dry_run)}
+    pin = epoch_rust.load_pin(pin_path)
+    require_release_pin(pin)
+    model = epoch_rust.forshor_rust_model(pin)
+    if model["legacyEpoch"] != epoch_rust.LEGACY_EPOCH:
+        raise ValueError(f"pinned model descends from {model['legacyEpoch']}, expected {epoch_rust.LEGACY_EPOCH}")
+    target = epoch_rust.epoch_of(model)
+    if target == EXPECTED_LIVE_EPOCH:
+        raise ValueError(f"the pinned model is the live epoch {EXPECTED_LIVE_EPOCH}: there is nothing to migrate")
+    return {"schema": "forshor.migrate-epoch/v2", "model": model, "expectedLegacyEpoch": EXPECTED_LIVE_EPOCH,
+            "expectedTargetEpoch": target, "dryRun": bool(dry_run)}
 
 
 def post(url: str, token: str, body: dict, timeout: float = 330) -> tuple[int, dict]:
@@ -69,7 +95,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--real", action="store_true", help="Write and move the pointer (default: dry run)")
     args = parser.parse_args(argv)
-    request = build_request(dry_run=not args.real)
+    try:
+        request = build_request(dry_run=not args.real)
+    except ValueError as error:   # a placeholder pin or a model that is not a migration: nothing is sent
+        text = f"## Epoch migration not sent\n\n**Refused before calling the publisher; nothing was changed.**\n\nReason: `{error}`\n"
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+                out.write(text)
+        print(text)
+        Path("migration-result.json").write_text(json.dumps({"sent": False, "reason": str(error)}, indent=2) + "\n", encoding="utf-8")
+        return 1
     print(json.dumps({"dryRun": request["dryRun"], "legacyEpoch": request["expectedLegacyEpoch"],
                       "targetEpoch": request["expectedTargetEpoch"]}))
     status, result = post(os.environ["PUBLISHER_URL"], os.environ["PUBLISHER_TOKEN"], request)

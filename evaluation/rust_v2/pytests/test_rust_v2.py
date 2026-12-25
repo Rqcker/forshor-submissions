@@ -10,10 +10,12 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 from typing import Any, Dict, Tuple
 
 import pytest
@@ -23,6 +25,10 @@ sys.dont_write_bytecode = True
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EVAL_DIR = REPO_ROOT / "evaluation"
 RUST_V2_DIR = EVAL_DIR / "rust_v2"
+# Main's pin before the v1.1.0 move (epoch ea4e888f79dda488 = v1.0.1, served by its compatible verifier v1.0.3, which
+# supersedes v1.0.2), frozen so the compatible-release machinery keeps its tests after the live pin names a release with no
+# compatible verifier. Its parity reports stay committed beside the live pin (evaluation/rust_v2/data/).
+V103_PIN_FIXTURE = Path(__file__).resolve().parent / "data" / "pin-epoch-ea4e888f-v1.0.1-verifier-v1.0.3.json"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 SCRIPTS_CI_DIR = SCRIPTS_DIR / "ci"
 
@@ -300,9 +306,11 @@ def _write_mock_forshor_executable(
     commit: str | None = "0" * 40,
     edition: str = "e" * 64,
     bad_provenance: bool = False,
+    version: str | None = None,
 ) -> Path:
-    """Create a runnable mock `forshor` CLI executable implementing `--provenance` and `--clean --envelope-v2`."""
-    ver_str = "9.9.9" if bad_provenance else "1.0.1"
+    """Create a runnable mock `forshor` CLI executable implementing `--provenance` and `--clean --envelope-v2`
+    (its version is the live pin's unless given)."""
+    ver_str = "9.9.9" if bad_provenance else (version or str(epoch_rust.load_pin()["version"]))
     verus_cnt = 15 if bad_provenance else 16
     prov_lines = [
         '        "repo": "https://github.com/zapatacomputing/ForShor-Rust",',
@@ -342,36 +350,48 @@ print(json.dumps(env, sort_keys=True))
 
 # ---------------------------------------------------------------- 1. Pin & rust_environment
 def test_pin_descriptor_contents_and_s5_modules():
+    """The pin names ForShor-Rust v1.1.0 (c645554, the edition the binary itself reports). Values only the published
+    release can supply are owner placeholders, listed in `ownerPlaceholders`, flagged `sha256Placeholder` per target so
+    the installer refuses to download against them, and refused by the epoch migration (scripts/ci/migrate_epoch.py)."""
     pin = epoch_rust.load_pin()
     assert pin["schema"] == "forshor-rust.pin/v1"
     assert pin["repo"] == "https://github.com/zapatacomputing/ForShor-Rust"
-    assert pin["version"] == "1.0.1"
+    assert pin["version"] == "1.1.0"
+    assert pin["releaseTag"] == "v1.1.0"
     assert pin["verus"] == "0.2026.12.13.c2ee748"
     assert pin["verusCrates"] == 16
     assert pin["lean"] == "leanprover/lean4:v4.36.0"
     assert pin["legacyEpoch"] == "ab1f8887b1b50e56"
-    assert pin["releaseStatus"] == "dual-platform-verified-linux-x86_64-and-macos-arm64"
-    assert pin["commit"] == "12a507a103063997f080e00c4a586956327f2e08"
-    assert pin["edition"] == "e32af4eb4d66c5dc9081cac87b869becfed6818fb9fca5022f75a55a95dcca8c"
-    assert pin["d1SourcesSha256"] == "b1a77c3350ad28f547402bcc86b2430d9a23d72ec538bd1371a376b16d631080"
-    assert not any("placeholder" in k.lower() for k in pin)
+    assert pin["commit"] == "c6455549e84d42ca8bc17e30668ae897083b00c1"
+    assert pin["edition"] == "6d264d70349d234c3764ff9982fea4663dbf012f9615b7d873479a2e6c62f6e0"
+    assert pin["provenanceCheck"]["expectedVersion"] == "1.1.0"
+    # v1.1.0 re-prices the board (the adder law and the one-qubit negation table), so it is the epoch-defining release,
+    # not a compatible verifier of the v1.0.1 epoch.
+    assert "verifier" not in pin
     assert set(pin["targets"].keys()) == {
         "x86_64-unknown-linux-gnu",
         "aarch64-apple-darwin",
     }
+    placeholders = set(pin.get("ownerPlaceholders") or ())
     for triple, spec in pin["targets"].items():
-        assert not any("placeholder" in k.lower() for k in spec)
         assert spec["url"] == (
-            f"https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.1/"
-            f"forshor-rust-v1.0.1-{triple}.tar.gz"
+            f"https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.1.0/"
+            f"forshor-rust-v1.1.0-{triple}.tar.gz"
         )
-        if triple == "x86_64-unknown-linux-gnu":
-            assert spec["binarySha256"] == "803f318a03a8d175281583a4bf3335907d91ad9d41ff614f9b1b35688529966b"
-            assert spec["tarballSha256"] == "b251454a61f95e141f05b8b08c34fae47e0c53cc897ad807b629c9148bda17f9"
-        else:
-            assert triple == "aarch64-apple-darwin"
-            assert spec["binarySha256"] == "68a0ec93a7d41581693dfc100dbcf9a3220b91dcd65d2c4610d5ee8706955a01"
-            assert spec["tarballSha256"] == "c7951622eb06735b542a1405165ced4eeb0f57b05e667b56f431b47beb262a19"
+        for field in ("tarballSha256", "binarySha256"):
+            if f"targets.{triple}.{field}" in placeholders:
+                assert spec.get("sha256Placeholder") is True and str(spec[field]).startswith("OWNER-PLACEHOLDER")
+            else:
+                assert re.fullmatch(r"[0-9a-f]{64}", spec[field])
+        if spec.get("sha256Placeholder"):
+            with pytest.raises(rust_environment.RustEnvironmentError):
+                rust_environment.install_pinned_binary(dest_dir=Path(tempfile.mkdtemp()) / "inst", target=triple,
+                                                       downloader=lambda *_: pytest.fail("a placeholder pin must not download"))
+    for key in placeholders:
+        node = pin
+        for part in key.split("."):
+            node = node[part]
+        assert node is True or str(node).startswith("OWNER-PLACEHOLDER"), key
 
     crates = {k["crate"]: k["sfCheckModule"] for k in pin["s5Kernels"]}
     assert crates == {
@@ -3939,9 +3959,13 @@ def test_quotient_stream_multiplier_offered_with_the_release_that_prices_its_ver
     sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
     import starter
 
-    pin = epoch_rust.load_pin()
+    pin = epoch_rust.load_pin(V103_PIN_FIXTURE)
     assert epoch_rust.verifier_release(pin)["version"] == "1.0.3"
-    assert epoch_rust.quotient_stream_priced(pin) is True and starter._quotient_stream_priced() is True
+    assert epoch_rust.quotient_stream_priced(pin) is True
+    # v1.1.0 descends from v1.0.3 and keeps the verified lowering: the live pin and the pack's pin offer it too.
+    live = epoch_rust.load_pin()
+    assert epoch_rust.verifier_release(live)["version"] == "1.1.0"
+    assert epoch_rust.quotient_stream_priced(live) is True and starter._quotient_stream_priced() is True
     assert starter.QUOTIENT_STREAM_PRICED_EDITIONS == epoch_rust.QUOTIENT_STREAM_PRICED_EDITIONS
     # The epoch-defining release (v1.0.1) alone does not price it.
     assert epoch_rust.quotient_stream_priced({k: v for k, v in pin.items() if k != "verifier"}) is False
@@ -3960,7 +3984,7 @@ def test_quotient_stream_multiplier_offered_with_the_release_that_prices_its_ver
 
 # ---------------------------------------------------------------- Compatible verifier release (no epoch migration)
 def test_compatible_verifier_release_keeps_the_epoch_and_names_the_release_that_priced_a_row(tmp_path: Path):
-    raw = json.loads((RUST_V2_DIR / "forshor-rust.pin.json").read_text(encoding="utf-8"))
+    raw = json.loads(V103_PIN_FIXTURE.read_text(encoding="utf-8"))
     without = {k: v for k, v in raw.items() if k != "verifier"}
     # The verifier block is not part of the model: the epoch string is byte-identical with and without it.
     assert epoch_rust.forshor_rust_model(raw) == epoch_rust.forshor_rust_model(without)
@@ -4030,7 +4054,7 @@ def test_compatible_release_needs_parity_over_every_rust_row_with_explicit_repri
     differing row is re-priced in the same operation, and every other row prices identically. The report must cover every
     ForShor-Rust-priced row of the epoch, each compared with the release that priced it; a differing row is allowed only in
     the explicit `reprice` set. Refused at pin load, and again before a row it priced is archived."""
-    raw = json.loads((RUST_V2_DIR / "forshor-rust.pin.json").read_text(encoding="utf-8"))
+    raw = json.loads(V103_PIN_FIXTURE.read_text(encoding="utf-8"))
     rel = raw["verifier"]["parity"]["report"]
     report = json.loads((RUST_V2_DIR / rel).read_text(encoding="utf-8"))
 
@@ -4134,7 +4158,7 @@ def test_compatible_release_needs_parity_over_every_rust_row_with_explicit_repri
 def test_compatible_release_reprice_must_land_on_the_reports_new_price():
     """A re-price under the compatible verifier of a row its report lists must reproduce the report's new price exactly: any
     other price, or a price for a row the report says the release refuses, is our failure (RuntimeError), never a verdict."""
-    raw = json.loads((RUST_V2_DIR / "forshor-rust.pin.json").read_text(encoding="utf-8"))
+    raw = json.loads(V103_PIN_FIXTURE.read_text(encoding="utf-8"))
     reprice = epoch_rust.parity_reprice_rows(raw)
     priced_rows = [r for r, e in reprice.items() if all("refused" not in b["new"] for b in e["bills"].values())]
     refused_rows = [r for r, e in reprice.items() if any("refused" in b["new"] for b in e["bills"].values())]

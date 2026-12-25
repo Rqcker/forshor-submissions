@@ -122,6 +122,13 @@ default) nothing is written and the job summary shows the parity report; uncheck
 pointer once. A second real run is refused because the live epoch has changed. The run queues with publications, so it never
 overlaps one; the report is also kept as the `epoch-migration-*` artifact.
 
+Before the run, the pin must name a published release: replace every field listed in the pin's `ownerPlaceholders` (the
+release status and each target's `tarballSha256` and `binarySha256`) with the values of the published release, check
+`edition` and `d1SourcesSha256` against the release's `PROVENANCE.json`, drop each target's `sha256Placeholder` flag and the
+`ownerPlaceholders` list, and regenerate the starter pack's pin (`build_starter_pack.project_starter_pin`). The script
+refuses to send while any placeholder is left, and names the epoch it moves from (`EXPECTED_LIVE_EPOCH`, the epoch of the
+previous pin) and the epoch the pinned model hashes to.
+
 ```
 gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true -f dry_run=true
 gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true -f dry_run=false

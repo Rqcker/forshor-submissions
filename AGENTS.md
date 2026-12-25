@@ -25,6 +25,10 @@ These are properties of how results are identified. Break one and the next submi
    a cleanup or a drive-by fix. Check before pushing, from `evaluation/` in the pinned engine environment:
    `python -c 'from export_v2 import epoch, canon; print(canon.epoch_of(epoch.model_of()))'`. While the current epoch is live this must print the same id as before your change.
    A deliberate epoch change is a planned migration with a pause on submissions, not a PR.
+   The ForShor-Rust epoch is the same rule for `evaluation/rust_v2/forshor-rust.pin.json`: its model (`epoch_rust.forshor_rust_model`: release version, commit, edition,
+   pinned binary, toolchains, S5 kernels) is the epoch, so a pin move to a release that prices any row differently is an epoch migration ([docs/OPERATIONS.md](docs/OPERATIONS.md)), and a
+   release that re-prices every row identically goes under the pin's `verifier` with its parity report instead. Values only a published release can supply stay listed in the pin's
+   `ownerPlaceholders` until it exists, and `scripts/ci/migrate_epoch.py` refuses to send a model while any is left.
 2. **The Lean caches.** The Lean build-cache keys hash `TableGeneration/`, `lakefile.lean`, `lake-manifest.json`, `lean-toolchain` and `evaluation/policy-trees.json` (see
    `scripts/ci/policy_environment.py`). A change to any of them, even a comment, empties the cache and a cold build can take hours; run the cache-warming workflow and wait for it
    before accepting submissions. PR jobs (never the warm job) fall back to the newest older generation when their exact key is missing, discarding it if a dependency is at another revision; do not change the cache `path:` values (they are part of the cache version and a change empties both caches). A PR that touches `TableGeneration/Submission/**` also runs the submission verifier on that PR.

@@ -1,27 +1,27 @@
 {
  "schema": "forshor-rust.starter-pin/v1",
  "repo": "https://github.com/zapatacomputing/ForShor-Rust",
- "release": "v1.0.3",
+ "release": "v1.1.0",
  "epoch": "forshor-rust-v1",
  "legacy_epoch": "ab1f8887b1b50e56",
- "commit": "9ea23dc501909aa1b1cd0fbb3aac40b38a04209f",
- "edition": "ae9352af4a3f44fdaa09196c050ee58f6959900b7811289ccc439b5bfdeb8b47",
- "d1_sources_sha256": "2c5df404862c1f22733bcf364308c19f90310209a25a9576b827aac784679df3",
- "release_base_url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.0.3",
+ "commit": "8cefe5704529fd6a9842d8a724b786cef94c7c7b",
+ "edition": "c9ee8884b7d2015154e1a3326a8228b1ecd14d3bc4ea603b4e95fbe41263a282",
+ "d1_sources_sha256": "81decefbf71b046e82bc6664b8e31bd357d9b08c754a0b4393ebc9dda465b6e9",
+ "release_base_url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.1.0",
  "provenance_asset": "PROVENANCE.json",
  "checksums_asset": "SHA256SUMS.txt",
  "targets": {
   "x86_64-unknown-linux-gnu": {
-   "asset": "forshor-rust-v1.0.3-x86_64-unknown-linux-gnu.tar.gz",
+   "asset": "forshor-rust-v1.1.0-x86_64-unknown-linux-gnu.tar.gz",
    "binary": "forshor",
-   "tarball_sha256": "1892ff758e134b9fb3d7e94f02f5bb0a3452130f649eaf842685d8642db1533e",
-   "binary_sha256": "86bf83fe5d1788a4da27711e34c8d2dcc16b47968465039839555973ae394608"
+   "tarball_sha256": "OWNER-PLACEHOLDER: sha256 of the published forshor-rust-v1.1.0-x86_64-unknown-linux-gnu.tar.gz",
+   "binary_sha256": "OWNER-PLACEHOLDER: sha256 of the forshor binary inside that tarball"
   },
   "aarch64-apple-darwin": {
-   "asset": "forshor-rust-v1.0.3-aarch64-apple-darwin.tar.gz",
+   "asset": "forshor-rust-v1.1.0-aarch64-apple-darwin.tar.gz",
    "binary": "forshor",
-   "tarball_sha256": "cee78d5d82eb80cde9893fedf37b4e17073781ac181ea9193f24646df36d334d",
-   "binary_sha256": "7345552cd8a80a8332b498b6a57775d2c3a85bc559b64885b5aa198efe08c9c1"
+   "tarball_sha256": "OWNER-PLACEHOLDER: sha256 of the published forshor-rust-v1.1.0-aarch64-apple-darwin.tar.gz",
+   "binary_sha256": "OWNER-PLACEHOLDER: sha256 of the forshor binary inside that tarball"
   }
  },
  "assurance": {
