@@ -1907,7 +1907,9 @@ def test_live_binary_tree_primitive_aqft_sliced_and_standalone_ir(tmp_path: Path
 
     # Standalone qualtran_crosscheck WITHOUT FORSHOR_RUST_IR_COMPILER verifies live binary circuit_ir!
     tpl_pp = json.loads((REPO_ROOT / "evaluation/starter/pack/templates/pp_submission.json").read_text(encoding="utf-8"))
-    env, res = export_site_v2.run_forshor_clean(live_bin, {"board": "pp", "request": tpl_pp["request"], "submitted": {}, "delta": "1e-2"})
+    # The binary takes the canonical request (an explicit default adder is the omitted field, as the intake writes it).
+    canon_req = {k: v for k, v in tpl_pp["request"].items() if not (k == "adder" and v == export_site_v2.DEFAULT_ADDER)}
+    env, res = export_site_v2.run_forshor_clean(live_bin, {"board": "pp", "request": canon_req, "submitted": {}, "delta": "1e-2"})
     assert isinstance(res.get("circuit_ir"), dict)
     old_env = os.environ.pop("FORSHOR_RUST_IR_COMPILER", None)
     try:

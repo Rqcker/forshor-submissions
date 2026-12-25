@@ -264,28 +264,15 @@ def _kick_bill(deviation: float) -> dict:
                                        "kickT": 40, "shellDeltaT": 0, "prepT": 100, "charges": {}}}
 
 
-def test_a_kick_that_does_not_fund_its_gradient_preparation_is_unfunded_not_printed_negative():
-    """Row b889b62a (a legacy kick design) printed a negative prepBudget / freedAllowance at 3e-4, 1e-4 and 1e-6, which the
-    site contract refuses. A kick whose deviation exceeds the allowance its saved rotations free is unfunded at that delta
-    (`KickUnfunded`, a `DeltaUnfunded`): the board then publishes at 1e-2 alone, and at 1e-2 the export refuses."""
+def test_a_kick_that_does_not_fund_its_gradient_preparation_is_never_printed_negative():
+    """Row b889b62a (a kick design) printed a negative prepBudget / freedAllowance at 3e-4, 1e-4 and 1e-6, which the site
+    contract refuses. A kick whose deviation exceeds the allowance its saved rotations free raises `KickUnfunded`: the
+    exporter then does not apply the kick at that tighter preset (as any fanned-out overlay that does not fit), and at 1e-2
+    it refuses the design."""
     readout = {"T": 1.0e6, "qubits": 9251, "eps": 1e-9, "tPerRotation": 50.0, "rotations": 100}
     ok = ex._build_kick_block(readout, _kick_bill(5e-9))
     assert ok["params"]["freedAllowance"] > 0 and ok["params"]["prepBudget"] == ok["params"]["freedAllowance"]
     with pytest.raises(ex.KickUnfunded, match="freed allowance"):
         ex._build_kick_block(readout, _kick_bill(2e-8))
-    assert issubclass(ex.KickUnfunded, ex.DeltaUnfunded)
-    # Inside the board's delta rule an unfunded tighter preset leaves 1e-2 alone; at 1e-2 it propagates.
-    def price(d):
-        if d != "1e-2":
-            ex._build_kick_block(readout, _kick_bill(2e-8))
-        return d
-    assert [d for d, _ in ex.fan_out_deltas(("1e-2", "3e-4", "1e-4", "1e-6"), price)] == ["1e-2"]
-
-
-def test_a_legacy_row_keeps_its_design_overlays_at_1e_2_only():
-    """A row carried from the Lean epoch was published with its full-run overlays (QFT, kick, synthesis, leaf) at 1e-2 only
-    (`submitted_for_board_delta`); the exporter must not fan them out to the tighter presets for it."""
     src = Path(ex.__file__).read_text(encoding="utf-8")
-    assert 'overlay_active = (delta == "1e-2") or (is_v21 and legacy_provenance is None and full_design_fixed < delta_pool)' in src
-    assert ex.submitted_for_board_delta({"submitted_full_run": {"design": {}}, "submitted_readout": "semiclassical"},
-                                                    "full", "3e-4") == {"submitted_readout": "semiclassical"}
+    assert 'except KickUnfunded as unfunded:' in src and 'k_entry["kickNotApplied"] = str(unfunded)' in src

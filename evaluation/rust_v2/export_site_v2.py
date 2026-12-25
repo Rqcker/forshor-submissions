@@ -209,8 +209,9 @@ class DeltaUnfunded(Exception):
 
 class KickUnfunded(DeltaUnfunded):
     """A selective kick whose deviation exceeds the rotation allowance it frees at this delta: its gradient preparation
-    would get a negative budget, so the design's error exceeds the delta's pool. At a tighter preset the delta is unfunded
-    (the board publishes at 1e-2 alone); at 1e-2 the exporter refuses rather than print a negative ledger."""
+    would get a negative budget, so with it the design's error exceeds the delta's pool. Like every fanned-out overlay, the
+    kick then does not apply at that tighter preset (the row is the design without it); at 1e-2 the exporter refuses rather
+    than print a negative ledger."""
 
 
 def is_unfunded_refusal(exc: Any) -> bool:
@@ -8528,6 +8529,11 @@ def export_publish_request(
     """
     if github_login.lower() == "forshor":
         raise ValueError("github_login 'forshor' is reserved for planner policies")
+    # The canonical form (as the intake and the starter pack write it): an explicit default adder is the omitted field, so
+    # the binary, the fingerprints and the duplicate check see one request for one design. A bad value is refused here.
+    if isinstance(submission_doc.get("request"), dict) and "adder" in submission_doc["request"]:
+        if declared_adder(submission_doc["request"]) == DEFAULT_ADDER:
+            submission_doc = {**submission_doc, "request": {k: v for k, v in submission_doc["request"].items() if k != "adder"}}
     if not GITHUB_HANDLE_RE.fullmatch(github_login):
         raise ValueError(f"invalid github_login: {github_login!r}")
     if submission_number < 1:
@@ -9116,22 +9122,6 @@ def export_publish_request(
     submitted_all = submitted
     design_flags_all = (has_kick, has_cat_step, has_qft, has_synth, full_design_fixed)
 
-    def _kick_funded_deltas(candidates: tuple[str, ...]) -> tuple[str, ...]:
-        """The board's deltas once every tighter preset where the selective kick overlay applies has been checked: a kick
-        that does not fund its gradient preparation there (`KickUnfunded`) leaves that preset unfunded, and the board then
-        publishes at 1e-2 alone (`board_delta_set`). The run at 1e-2 is checked by the row itself, which refuses."""
-        def _price(d: str) -> None:
-            if d == "1e-2" or not full_design_fixed < DELTA_EXACT[d] / 2:
-                return None
-            base_req: dict[str, Any] = {"board": "full", "request": request, "submitted": {}, "experiment": True, "delta": d}
-            _, c_res = call_cli(binary, base_req, catalog_path)
-            _, s_res = call_cli(binary, {**base_req, "submitted": {"submitted_readout": "semiclassical"}}, catalog_path)
-            _, k_res = call_cli(binary, {**base_req, "submitted": submitted}, catalog_path)
-            readout = _build_readout_block(_build_full_run_baseline(compiled, c_res["bill"], d), s_res["bill"], d)
-            _build_kick_block(readout, k_res["bill"])
-            return None
-        return tuple(d for d, _ in fan_out_deltas(candidates, _price))
-
     for b in boards:
         b_deltas = (
             _deltas_for_rust_v1(submission_doc, b, submitted)
@@ -9158,8 +9148,6 @@ def export_publish_request(
             b_deltas = tuple(d for d, _ in fan_out_deltas(b_deltas, _probe))
         elif is_v21:
             b_deltas = board_delta_set(b_deltas)
-        if b == "full" and has_kick and is_measured and is_v21 and legacy_provenance is None and len(b_deltas) > 1:
-            b_deltas = _kick_funded_deltas(b_deltas)
         deltas_by_board[b] = list(b_deltas)
 
         for delta in b_deltas:
@@ -9395,9 +9383,7 @@ def export_publish_request(
             # The legacy profile qualifies QFT/hybrid/kick/synthesis/leaf at delta == "1e-2";
             # forshor-rust-v1 fans out across all 4 deltas whenever fixed error budgets fit inside delta / 2!
             delta_pool = DELTA_EXACT[delta] / 2
-            # A row carried from the legacy (Lean) epoch keeps the legacy profile: its design overlays are 1e-2-only rules
-            # (`submitted_for_board_delta`), as it was published; only a native submission fans them out.
-            overlay_active = (delta == "1e-2") or (is_v21 and legacy_provenance is None and full_design_fixed < delta_pool)
+            overlay_active = (delta == "1e-2") or (is_v21 and full_design_fixed < delta_pool)
 
             # ---- Reference AQFT driver (ALL 4 deltas on grow; hybrid folds driver into cuts!)
             if has_aqft and not is_hybrid:
@@ -9706,11 +9692,21 @@ def export_publish_request(
                     if delta != "1e-2":
                         kick_req["delta"] = delta
                     k_env, k_res = call_cli(binary, kick_req, catalog_path)
-                    sidecar_entries.append(_sidecar_entry("full", delta, "selective_kick_overlay", k_env, k_res))
-                    kick_blk = _build_kick_block(full_run["readout"], k_res["bill"])
-                    full_run["kick"] = kick_blk
-                    row_t = float(kick_blk["rankedT"])
-                    row_q = int(kick_blk["qubits"])
+                    k_entry = _sidecar_entry("full", delta, "selective_kick_overlay", k_env, k_res)
+                    sidecar_entries.append(k_entry)
+                    try:
+                        kick_blk = _build_kick_block(full_run["readout"], k_res["bill"])
+                    except KickUnfunded as unfunded:
+                        # Like every fanned-out overlay, the kick applies at a tighter preset only where it fits: one
+                        # whose deviation exceeds the allowance it frees there is not applied at that preset (the row is
+                        # the design without it, never a negative ledger). At 1e-2 the design itself is refused.
+                        if delta == "1e-2":
+                            raise RuntimeError(f"full/1e-2: {unfunded}") from None
+                        k_entry["kickNotApplied"] = str(unfunded)
+                    else:
+                        full_run["kick"] = kick_blk
+                        row_t = float(kick_blk["rankedT"])
+                        row_q = int(kick_blk["qubits"])
 
                 # A rotations or CMA leaf prices the declared synthesis method on the rotations it covers itself (its bill is the run's
                 # with that method), so the design's separate synthesis price would state the same rotations twice; the results
