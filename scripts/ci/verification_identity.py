@@ -68,8 +68,10 @@ CARRIED = {
     # fanned-out deltas do not all fit the budget published at 1e-2 alone, as the leaf route does (the verification's
     # 1e-2 price is unchanged, and no published row is re-verified), and main's fingerprint at 8ed8a52 (10dc5e95, this change's
     # merge base): a composed design's plain product request priced without its default module's leaf options (leaf_method,
-    # max_error, max_leaf_bits, rest), which the order-finding run prices (new results only; no published row is re-verified).
-    "73aa042054f25c9a687b492f6456c129bdfce7c0a3005a6e25b5e9356202cc93": (
+    # max_error, max_leaf_bits, rest), which the order-finding run prices (new results only; no published row is
+    # re-verified), and main's fingerprint at 588d934 (73aa0420, this change's merge base): a maintenance test reads main's
+    # seeded Submission/policy.json on a submission pull request's merge commit (no verification or price changes).
+    "4be38588ce421877e8de64ef5b5a719f46e06a55939f3f229fc9854490dd52d6": (
         "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
         "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
         "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
@@ -83,6 +85,7 @@ CARRIED = {
         "34b50add9d2e0ca7b89d0723d889622545f38e5f14ca1114b41067d4291b000c",
         "cd84cb0806468075297ebff676706fddc7789a2212555fe153a1e0fcd60db0b3",
         "10dc5e95344a1400188d283ba2ce8f661108549421039cdd7072fcb98afdf8f2",
+        "73aa042054f25c9a687b492f6456c129bdfce7c0a3005a6e25b5e9356202cc93",
     ),
 }
 

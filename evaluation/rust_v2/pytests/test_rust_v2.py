@@ -1905,13 +1905,25 @@ def test_live_binary_tree_primitive_aqft_sliced_and_standalone_ir(tmp_path: Path
 
 
 # ---------------------------------------------------------------- 11. Starter submission, synthesis backends, and leaf export parity
+def _main_side_bytes(rel: str) -> bytes:
+    """A file as main has it: the working file, or on a pull_request run main's side of the merge commit (its first parent)."""
+    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+        parents = subprocess.run(["git", "rev-list", "--parents", "-n", "1", "HEAD"], cwd=REPO_ROOT,
+                                 capture_output=True, text=True, check=True).stdout.split()
+        if len(parents) == 3:
+            return subprocess.run(["git", "show", f"{parents[1]}:{rel}"], cwd=REPO_ROOT, capture_output=True, check=True).stdout
+    return (REPO_ROOT / rel).read_bytes()
+
+
 def test_seeded_root_submission_policy_json_and_modified_routing():
-    """Root `Submission/policy.json` is valid hosted JSON matching the starter template and routes cleanly."""
+    """Main's root `Submission/policy.json` is valid hosted JSON matching the starter template and routes cleanly.
+
+    On a submission pull request the file is the participant's own policy, so the seed and the template are read from
+    main's side of the merge commit the pull_request run checks out (its first parent)."""
     sub_path = REPO_ROOT / "Submission" / "policy.json"
-    tpl_path = REPO_ROOT / "evaluation" / "starter" / "pack" / "templates" / "pp_submission.json"
     assert sub_path.is_file() and not sub_path.is_symlink()
-    raw = sub_path.read_bytes()
-    assert raw == tpl_path.read_bytes()
+    raw = _main_side_bytes("Submission/policy.json")
+    assert raw == _main_side_bytes("evaluation/starter/pack/templates/pp_submission.json")
 
     parsed = intake_rust.parse_strict_submission_json(raw)
     validated = intake_rust.validate_submission_doc(parsed, allow_experiment=False)
