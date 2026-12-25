@@ -1944,6 +1944,7 @@ def table_json_to_native_submission(
     phase_product_entry: Optional[str] = None,
     experiment: bool = False,
     delta: Optional[str] = None,
+    adder: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Convert a legacy site table policy JSON into a strict native `Submission/policy.json`."""
     norm = accept_point_order_alias(doc, "table policy")
@@ -1986,6 +1987,8 @@ def table_json_to_native_submission(
     }
     if sliced_add:
         req["sliced_add"] = True
+    if adder is not None:
+        req["adder"] = adder  # validated (and canonicalized) by validate_native_submission below
     submitted: Dict[str, Any] = {}
     if semiclassical:
         if target_board != "full":
@@ -3681,6 +3684,8 @@ def main(argv=None) -> int:
     a0.add_argument("--board", choices=("pp", "ptp", "full", "compose"), help="target board when using --from-table")
     a0.add_argument("--ancilla-free", action="store_true", help="set overflow='shave' when using --from-table")
     a0.add_argument("--sliced-add", action="store_true", help="set sliced_add=true when using --from-table")
+    a0.add_argument("--adder", choices=ADDER_CHOICES, default=None,
+                    help="adder circuit of every addition when using --from-table (cuccaro, the default, or gidney)")
     a0.add_argument("--semiclassical", action="store_true", help="set submitted_readout='semiclassical' when using --from-table --board full")
     a0.add_argument("--phase-product-entry", help="40 lowercase hex PP submission ID when using --from-table --board full")
     a0.add_argument("--experiment", action="store_true", help="set experiment=true when using --from-table --board full")
@@ -3745,6 +3750,7 @@ def main(argv=None) -> int:
                     board=a.board,
                     ancilla_free=a.ancilla_free,
                     sliced_add=a.sliced_add,
+                    adder=a.adder,
                     semiclassical=a.semiclassical,
                     phase_product_entry=a.phase_product_entry,
                     experiment=a.experiment,

@@ -1,6 +1,7 @@
 {
   "board": "pp",
   "request": {
+    "adder": "cuccaro",
     "bands": [
       {
         "k": 3,
