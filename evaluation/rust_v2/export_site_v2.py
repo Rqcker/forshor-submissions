@@ -8009,6 +8009,12 @@ def export_publish_request(
                 sidecar_entries.append(_sidecar_entry(b, delta, "compose_evaluation", env, res))
                 compose_runs.append((b, delta, cli_req, env, res))
                 actual_deltas.append(delta)
+            if set(actual_deltas) != set(DELTA_KEYS) and "1e-2" in actual_deltas:
+                # A board prices all four deltas or only 1e-2 (results-v2 `parsePublishRequest`): when a fanned-out delta
+                # does not fit the budget, the design publishes at 1e-2 alone, as the leaf route does.
+                actual_deltas = ["1e-2"]
+                sidecar_entries = [e for e in sidecar_entries if not (e.get("board") == b and e.get("delta") != "1e-2")]
+                compose_runs = [r for r in compose_runs if not (r[0] == b and r[1] != "1e-2")]
             deltas_by_board[b] = actual_deltas
 
         assert first_env is not None

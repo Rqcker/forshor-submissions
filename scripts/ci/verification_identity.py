@@ -64,8 +64,10 @@ CARRIED = {
     # ancilla-free and composed, and no published row is re-verified), and main's fingerprint at cf8fc1e (34b50add, this
     # change's merge base): the quotient_stream multiplier offered beside overflow "shave" on the composed wire format, held to
     # the same ancilla-free census (new results only; no published row is ancilla-free on quotient_stream, and no published
-    # row is re-verified).
-    "cd84cb0806468075297ebff676706fddc7789a2212555fe153a1e0fcd60db0b3": (
+    # row is re-verified), and main's fingerprint at d69d6e3 (cd84cb08, this change's merge base): a composed design whose
+    # fanned-out deltas do not all fit the budget published at 1e-2 alone, as the leaf route does (the verification's
+    # 1e-2 price is unchanged, and no published row is re-verified).
+    "4395c5e7d9da0e674d6bffe84d6759a4eecb6686951b8fa35d2a0c6fcaa1403e": (
         "098ed0fa94a3e67d446090a1ef4e74e2beb04d995b0ea9323f4e5b8067bb8859",
         "01d74b1e80519e2ce10c5b13ca101257f84c33c5332ad7481ff8c2fadaa95ced",
         "84eb85dea44af8f1ecf5d7653cf4c1222f6682a556582956f2b2d3fc888132b4",
@@ -77,6 +79,7 @@ CARRIED = {
         "676356e4b94b058e7b89d369ccf384d6240785381a8ed2b88e3ca2ed10da596a",
         "ed0afe54e528e9ac2f61014505ce35234ea97993589f3f707ed95017fde0b548",
         "34b50add9d2e0ca7b89d0723d889622545f38e5f14ca1114b41067d4291b000c",
+        "cd84cb0806468075297ebff676706fddc7789a2212555fe153a1e0fcd60db0b3",
     ),
 }
 

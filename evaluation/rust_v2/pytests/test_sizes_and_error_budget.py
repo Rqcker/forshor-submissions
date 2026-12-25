@@ -163,3 +163,19 @@ def test_a_phase_triple_product_tree_is_refused_up_front():
     doc["request"]["tree"] = [2, 0, 3 * k - 2] + [1] * (3 * k - 2)
     with pytest.raises(intake_rust.StrictSubmissionError, match="^ptp_tree_refused: "):
         intake_rust.validate_submission_doc(doc)
+
+
+def test_a_composed_design_whose_fanned_out_deltas_do_not_all_fit_publishes_at_1e_2_alone(tmp_path):
+    """A board prices all four deltas or only 1e-2 (results-v2 `parsePublishRequest`); 1e-6 does not fit here."""
+    doc = json.loads((TEMPLATES / "compose_extended_submission.json").read_text(encoding="utf-8"))
+    binary = tmp_path / "forshor"
+    binary.write_bytes(b"mock-binary")
+    from test_rust_v2 import _mock_forshor_runner  # noqa: PLC0415
+    compose, other = _runner(100, []), _mock_forshor_runner(include_circuit_ir=True)
+
+    def run(b: Path, payload: Dict[str, Any], catalog=None):
+        return (compose if "pool_ppb" in payload else other)(b, payload, catalog)
+
+    pub, sidecar = export_site_v2.export_publish_request(doc, binary, mode_profile="rust_v21", runner=run)
+    assert sorted({p["delta"] for p in pub["priced"]}) == ["1e-2"]
+    assert all(e.get("delta") in (None, "1e-2") for e in sidecar.get("entries", []))
