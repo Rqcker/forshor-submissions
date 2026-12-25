@@ -252,3 +252,40 @@ def test_live_gidney_and_cuccaro_price_differently():
         _, res = ex.run_forshor_clean(live, {"board": "pp", "request": dict(req, adder=adder), "submitted": {}, "delta": "1e-2"})
         t[adder] = (res["bill"]["Q"], int(res["bill"]["and"]))
     assert t["cuccaro"] != t["gidney"]
+
+
+# ---------------------------------------------------------------- selective kick ledger at a tighter delta
+def _kick_bill(deviation: float) -> dict:
+    step = {"maxGradientBits": 32, "calls": 1, "leavesPerCall": 1, "bitsPerCall": 1, "identityTurns": 0, "exactShortTurns": 0,
+            "nearGridKicks": 0, "kicks": 10, "keptRotations": 90, "kickingLeaves": 1, "widestKickBits": 8, "minResolution": None,
+            "kickT": 40, "shellDeltaT": 0, "deviation": deviation}
+    return {"Q": 9332, "attribution": {"steps": {"step4": step}, "kicks": 10, "exactShortTurns": 0, "nearGridKicks": 0,
+                                       "identityTurns": 0, "kickingLeaves": 1, "gradientBits": 32, "gradientQubits": 32,
+                                       "kickT": 40, "shellDeltaT": 0, "prepT": 100, "charges": {}}}
+
+
+def test_a_kick_that_does_not_fund_its_gradient_preparation_is_unfunded_not_printed_negative():
+    """Row b889b62a (a legacy kick design) printed a negative prepBudget / freedAllowance at 3e-4, 1e-4 and 1e-6, which the
+    site contract refuses. A kick whose deviation exceeds the allowance its saved rotations free is unfunded at that delta
+    (`KickUnfunded`, a `DeltaUnfunded`): the board then publishes at 1e-2 alone, and at 1e-2 the export refuses."""
+    readout = {"T": 1.0e6, "qubits": 9251, "eps": 1e-9, "tPerRotation": 50.0, "rotations": 100}
+    ok = ex._build_kick_block(readout, _kick_bill(5e-9))
+    assert ok["params"]["freedAllowance"] > 0 and ok["params"]["prepBudget"] == ok["params"]["freedAllowance"]
+    with pytest.raises(ex.KickUnfunded, match="freed allowance"):
+        ex._build_kick_block(readout, _kick_bill(2e-8))
+    assert issubclass(ex.KickUnfunded, ex.DeltaUnfunded)
+    # Inside the board's delta rule an unfunded tighter preset leaves 1e-2 alone; at 1e-2 it propagates.
+    def price(d):
+        if d != "1e-2":
+            ex._build_kick_block(readout, _kick_bill(2e-8))
+        return d
+    assert [d for d, _ in ex.fan_out_deltas(("1e-2", "3e-4", "1e-4", "1e-6"), price)] == ["1e-2"]
+
+
+def test_a_legacy_row_keeps_its_design_overlays_at_1e_2_only():
+    """A row carried from the Lean epoch was published with its full-run overlays (QFT, kick, synthesis, leaf) at 1e-2 only
+    (`submitted_for_board_delta`); the exporter must not fan them out to the tighter presets for it."""
+    src = Path(ex.__file__).read_text(encoding="utf-8")
+    assert 'overlay_active = (delta == "1e-2") or (is_v21 and legacy_provenance is None and full_design_fixed < delta_pool)' in src
+    assert ex.submitted_for_board_delta({"submitted_full_run": {"design": {}}, "submitted_readout": "semiclassical"},
+                                                    "full", "3e-4") == {"submitted_readout": "semiclassical"}
