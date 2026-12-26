@@ -275,7 +275,7 @@ def _mock_forshor_runner(
             "state": "verified",
             "edition": edition,
             "input_sha256": in_sha,
-            "profile": "ForShor-Rust/v1.0.0",
+            "profile": f"ForShor-Rust/v1.1.0@{edition[:8]}:183ae1ce:{delta}",
             "binding_sha256": hashlib.sha256(f"{board}:{delta}:{in_sha}".encode()).hexdigest(),
             "bill": bill,
         }
@@ -291,7 +291,7 @@ def _mock_forshor_runner(
             "cost_basis": "FIT",
             "edition": edition,
             "input_sha256": in_sha,
-            "profile": "ForShor-Rust/v1.0.0",
+            "profile": "ForShor-Rust/v1.1.0",
             "used_fallback": False,
             "result": res,
         }
@@ -3417,7 +3417,7 @@ def _refusal_envelope(klass: str, code: str, reason: str) -> Dict[str, Any]:
         "schema": "forshor.envelope/v2", "ok": False, "status": "refused", "board": "pp", "result": None,
         "refusal": {"class": klass, "code": code, "reason": reason},
         "assurance_grade": "UNGRADED", "c_post": "UNPRICED", "cost_basis": "UNPRICED",
-        "edition": "e" * 64, "input_sha256": "f" * 64, "profile": "ForShor-Rust/v1.0.0", "used_fallback": False,
+        "edition": "e" * 64, "input_sha256": "f" * 64, "profile": "ForShor-Rust/v1.1.0", "used_fallback": False,
     }
 
 
