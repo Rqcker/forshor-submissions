@@ -116,10 +116,11 @@ def test_the_two_options_are_told_apart_from_the_source(template):
     assert ptp_route.option_of(ptp_source_of(template, G.EXPLICIT_DEFAULT)) is None
 
 
-def test_adaptive_b3_is_no_ptp_option(template):
-    """B3 stays the standing refusal: `declared_full_board_primitive` names catalyticB2 on this namespace only."""
+def test_adaptive_b3_on_ptp_is_the_primitive_not_a_route_option(template):
+    """B3 on the triple board is the primitive (the AF-B3 kick form, RULE-277): `declared_full_board_primitive` names it
+    on this namespace as it names catalyticB2, and the PTP route, which carries the leaf and B2 options, does not."""
     text = ptp_source_of(template, G.SELECTED["adaptive-b3"])
-    assert policy_source.declared_full_board_primitive(text) is None
+    assert policy_source.declared_full_board_primitive(text) == "adaptiveB3"
     assert ptp_route.option_of(text) is None
     assert not ptp_route.admits(text)
 

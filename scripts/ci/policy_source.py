@@ -802,7 +802,7 @@ FULL_BOARD_PRIMITIVE_LINES = {
 def declared_full_board_primitive(source):
     """The primitive (`'catalyticB2'` or `'adaptiveB3'`) that `source` declares in the shipped form
     (`FULL_BOARD_PRIMITIVE_LINES`) as its only mention of `submittedPrimitive`, directly inside
-    `namespace PolicySubmission` (a tree's `TreePolicySubmission`; on `PTPPolicySubmission` only `catalyticB2`), with nothing continuing it; None for omission, the
+    `namespace PolicySubmission` (a tree's `TreePolicySubmission`, or `PTPPolicySubmission`), with nothing continuing it; None for omission, the
     explicit default and any other mention (left to the intake's standing primitive refusal).
 
     The one recogniser of the form: `evaluation/intake_v2.py` (`full_board_primitive_declared`) reads the source with it,
