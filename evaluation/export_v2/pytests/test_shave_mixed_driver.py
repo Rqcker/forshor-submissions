@@ -168,13 +168,14 @@ def test_a_driver_block_priced_without_the_driver_is_refused(af):
                      driver={"rows": rs, "allowance": D.ledger(rs)})
 
 
-def test_stacking_and_adaptive_b3_are_refused_as_lean_refuses_them():
+def test_stacking_is_refused_as_lean_refuses_it_and_adaptive_b3_is_admitted():
+    """Lean's aqftNotStacked refuses a catalytic family on a family the driver builds; aqftExclusive is discharged for every
+    pair, so adaptiveB3 beside the driver is admitted (its scopes are `scopes_of`'s). Fails if either changes."""
     from export_v2 import shave_aqft_driver as D
     body = {"schema": "forshor.aqft-driver/v1", "scratch": {"choice": "directCT", "t": 40}}
     with pytest.raises(ValueError, match="aqftNotStacked"):
         D.check_kick_beside(body, {"design": {"scratch": {"backend": "catalytic", "target": "exact"}}, "primitive": None})
-    with pytest.raises(ValueError, match="aqftExclusive"):
-        D.check_kick_beside(body, {"design": {}, "primitive": "adaptive-b3"})
+    D.check_kick_beside(body, {"design": {}, "primitive": "adaptive-b3"})
     D.check_kick_beside(body, {"design": {"data": {"backend": "catalytic", "target": "exact"}}, "primitive": None})
 
 

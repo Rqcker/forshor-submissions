@@ -114,6 +114,8 @@ class SlicedAddGate(unittest.TestCase):
                       head=HEAD + AQFT),
             'D5': src(MEASURED + 'def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2\n' + SLICED,
                       head=HEAD + 'import ForShor.ShorVerification.Framework.PrimitiveSynthesis\n'),
+            'D5-B3': src(MEASURED + 'def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SLICED,
+                         head=HEAD + 'import ForShor.ShorVerification.Framework.PrimitiveSynthesis\n'),
         }
         for name, s in cases.items():
             with self.subTest(name=name):
@@ -121,7 +123,8 @@ class SlicedAddGate(unittest.TestCase):
 
     def test_it_is_refused_beside_each_option_it_does_not_compose_with(self):
         cases = {
-            'R:sliced-primitive': src('def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SLICED,
+            'R:sliced-primitive': src('def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\ndef x := 1\n'
+                                      'def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SLICED,
                                       head=HEAD + 'import ForShor.ShorVerification.Framework.PrimitiveSynthesis\n'),
             'R:sliced-synthesis': src(MEASURED + design('dataRotations := some .fallback') + SLICED, head=HEAD + FULL),
             'R:sliced-phase-step': src(MEASURED + design('step2 := some (.catalytic ⟨75, 5, by decide, by decide, by decide⟩)') + SLICED,

@@ -3421,6 +3421,58 @@
      }
     }
    ]
+  },
+  {
+   "row": "S2B3",
+   "note": "a primitive beside a catalytic step or the approximate-QFT driver is one run (ForShor's catalyticStepPrimitive and aqftExclusive discharged for every pair): adaptive-b3 is priced beside steps and the driver as catalytic-b2 is, and beside the bit-sliced adder (same call graph, same saving); a primitive beside a step AND the hybrid or the driver keeps ForShor's own step rule",
+   "flips": [
+    {
+     "source": "extra|K-SLICED/primitive-adaptive-b3|*",
+     "entry": "*",
+     "expect": 7
+    }
+   ],
+   "textChanges": [
+    {
+     "source": "extra|K-SLICED/primitive-adaptive-b3|*",
+     "entry": "*",
+     "expect": 13
+    }
+   ],
+   "newSources": [],
+   "newIds": [],
+   "removedIds": [],
+   "siteChanges": [
+    {
+     "id": "aqft-catalytic-step",
+     "sites": {
+      "evaluation/export_v2/aqft_overlay.py": 3,
+      "evaluation/export_v2/mapping.py": 1,
+      "evaluation/export_v2/steps_compose.py": 3,
+      "evaluation/intake_v2.py": 2
+     }
+    },
+    {
+     "id": "cmp-catalytic-step",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 1,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/pricing.py": 1,
+      "evaluation/export_v2/shave_cut_design.py": 1,
+      "evaluation/export_v2/steps_compose.py": 1
+     }
+    },
+    {
+     "id": "exclusive",
+     "sites": {
+      "evaluation/export_v2/aqft_primitive.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 3,
+      "evaluation/export_v2/hybrid_census.py": 1,
+      "evaluation/export_v2/request.py": 1,
+      "evaluation/intake_v2.py": 5
+     }
+    }
+   ]
   }
  ],
  "schema": "freeing.pre-free-flips/v1"

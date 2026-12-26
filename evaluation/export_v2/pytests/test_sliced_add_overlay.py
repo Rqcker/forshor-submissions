@@ -153,9 +153,9 @@ def test_mapping_refuses_the_blocks_the_option_does_not_compose_with():
     with pytest.raises(ValueError, match="^R:sliced-lean-peak"):
         mapping.panel_of({"qubits_label": "", "qubits_rule": "", "slicedAdd": {}}, epoch="e", row_id="r", board="ptp", delta="1e-2",
                          verification={}, lean_peak=True)
-    # freeing:D5 -- a primitive block that is not catalyticB2 is refused beside the option
+    # freeing:D5 -- a primitive block that is neither catalyticB2 nor adaptiveB3 is refused beside the option
     with pytest.raises(ValueError, match="^R:sliced-primitive"):
-        mapping.panel_of({"qubits_label": "", "qubits_rule": "", "slicedAdd": {}, "primitive": {"backend": "adaptive-b3"}}, epoch="e",
+        mapping.panel_of({"qubits_label": "", "qubits_rule": "", "slicedAdd": {}, "primitive": {"backend": "kitaev"}}, epoch="e",
                          row_id="r", board="pp", delta="1e-2", verification={})
     with pytest.raises(ValueError, match="^R:sliced-lean-peak"):
         mapping.full_run_of({"full": {"slicedAdd": {}}}, lean_peak=True)

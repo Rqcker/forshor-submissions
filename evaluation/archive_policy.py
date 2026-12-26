@@ -630,7 +630,7 @@ def axes_of_request(request: Dict[str, Any]) -> Dict[str, Any]:
     if archive.get("comparator") is not None:
         out["comparator"] = archive["comparator"]
     if archive.get("primitive") is not None:
-        out["full_primitive"] = {"catalytic-b2": "catalyticB2"}[archive["primitive"]["backend"]]
+        out["full_primitive"] = {"catalytic-b2": "catalyticB2", "adaptive-b3": "adaptiveB3"}[archive["primitive"]["backend"]]
     for key, name in (("aqft", "aqft"), ("adder", "adder"), ("negation", "negation"), ("overflow", "overflow"),
                       (SHAVE_DIGEST_KEY, "shave_digest")):
         if archive.get(key) is not None:

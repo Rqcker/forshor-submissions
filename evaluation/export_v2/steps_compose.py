@@ -1049,17 +1049,33 @@ def compiled_aqft(printed):
     return printed[intake_v2.AQFT_KEY]
 
 
+#: A primitive beside a catalytic phase-product step AND the HRS-PP-hybrid or the approximate-QFT driver: each pair of
+#: the three is priced here (`project_primitive`, `project_driver`, the hybrid's own steps), the triple is not; and
+#: ForShor's own rules (`Shor.OptIn.comparatorCatalyticStep`, `Shor.OptIn.aqftCatalyticStep`) refuse the step beside the
+#: hybrid's or the driver's transforms.
+PRIMITIVE_STEP_HYBRID_REFUSAL = (
+    "R:cmp-catalytic-step: submittedPrimitive beside the HRS-PP-hybrid and a catalytic phase-product step is not priced "
+    "(Shor.OptIn.comparatorCatalyticStep): remove submittedPrimitive, or the catalytic step")
+PRIMITIVE_STEP_DRIVER_REFUSAL = (
+    "R:aqft-catalytic-step: submittedPrimitive beside the approximate-QFT driver and a catalytic phase-product step is not "
+    "priced (Shor.OptIn.aqftCatalyticStep): remove submittedPrimitive, the driver, or the catalytic step")
+
+
 def check_full_board_primitive_beside(document) -> None:
-    """`intake_v2.check_full_board_primitive_beside` with a catalytic step admitted beside catalyticB2 on the reference run
-    (C3: the step wins its sites, B2 owns the rest). Still refused: a driver (`R:exclusive`), a catalytic step beside the
-    HRS-PP-hybrid and beside any primitive but catalyticB2 (`R:catalytic-step-primitive`). Raises `Refused`."""
+    """`intake_v2.check_full_board_primitive_beside` with a catalytic step admitted beside either priced primitive on the
+    reference run (C3: the step wins its sites, the primitive owns the rest: `project_primitive`, and adaptiveB3's re-division
+    of it, `full_board_b3.project_reference`); the base check alone, which runs no composition, refuses the pair
+    (`R:catalytic-step-primitive`). A primitive beside a catalytic step and the HRS-PP-hybrid or a driver is refused by
+    ForShor's rule for the step beside those transforms. Raises `Refused`."""
     import intake_v2
     if not isinstance(document, dict) or intake_v2.PRIMITIVE_KEY not in document or not _document_steps(document):
         return intake_v2.check_full_board_primitive_beside(document)
     sel = document[intake_v2.PRIMITIVE_KEY]
-    if (isinstance(sel, dict) and sel.get("backend") == "catalytic-b2"
-            and document.get(intake_v2.COMPARATOR_KEY) != intake_v2.COMPARATOR_LABEL
-            and intake_v2.AQFT_KEY not in document):
+    if document.get(intake_v2.COMPARATOR_KEY) == intake_v2.COMPARATOR_LABEL:
+        raise intake_v2.Refused("format", PRIMITIVE_STEP_HYBRID_REFUSAL)
+    if intake_v2.AQFT_KEY in document:
+        raise intake_v2.Refused("format", PRIMITIVE_STEP_DRIVER_REFUSAL)
+    if isinstance(sel, dict) and sel.get("backend") in intake_v2.PRIMED_BACKENDS:
         return None
     return intake_v2.check_full_board_primitive_beside(document)
 

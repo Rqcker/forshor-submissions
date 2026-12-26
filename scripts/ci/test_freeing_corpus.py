@@ -475,6 +475,14 @@ class Data(unittest.TestCase):
                 # and declare their ids only
                 self.assertEqual((r["flips"], r["textChanges"], r["newSources"]), ([], [], []))
                 continue
+            if r["row"] == "S2B3":      # a primitive beside a step, the driver or the sliced adder: the lift flips another row's keep
+                # control (K-SLICED's adaptiveB3 beside the sliced adder), so each flip names a registered keep shape
+                keeps = {f"extra|{t.id}|*" for t in fc.load_registry()[0] if t.role == "keep"}
+                for d in r["flips"]:
+                    self.assertIn(d["source"], keeps, d)
+                for d in r["textChanges"]:
+                    self.assertEqual(set(d) - {"expect"}, {"entry", "source"}, d)
+                continue
             self.assertIn(r["row"], plan)
             # freeing:st begin
             # the plan writes a family as one pattern with a count, a branch declares each (source, entry): compare sources

@@ -608,7 +608,7 @@ def price_scoped(pp, circuit: str, readout: str, scopes: Dict[str, Optional[Tupl
     if not kicked:
         raise ValueError("no scope of this board is kicked")
     if any(f[0] == "b3" for f in kicked.values()):
-        K.refuse("R:shave-primitive", "adaptiveB3 is a standalone-board primitive (Lean `ofDecl`, `exclusive`)")
+        K.refuse("R:shave-primitive", "adaptiveB3 kicks no full-board scope (Lean `KScopes.ofDecl false`): the full run is the plain lowering")
     bands = (cut_design or {}).get("bands", {})
     roots, plain = scoped_roots(pp, circuit, readout, bands=bands)
     drv = None

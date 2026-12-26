@@ -301,7 +301,9 @@ def test_b2_beside_the_driver_recomputes_from_the_frozen_parts(run, driver):
 @pytest.mark.slow
 def test_b2_beside_the_driver_negative_controls(run):
     from export_v2 import mapping
-    with pytest.raises(ValueError, match=r"R:exclusive"):
+    # adaptiveB3 beside the driver is priced (`full_board_b3.project_aqft`); on this census its sites exceed the atlas at 1e-2,
+    # so the one refusal is the mathematical one
+    with pytest.raises(ValueError, match=r"^R:kick-b3-atlas"):
         b2_priced(run, WORK, selection=B3)
     with pytest.raises(ValueError, match=r"R:aqft-synthesis"):
         b2_priced(run, WORK, fallback={"global": "fallback"})

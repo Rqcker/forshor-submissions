@@ -32,8 +32,8 @@ OVERLAY = [
     ("B2 full-board", dict(full_primitive=B2), OK),
     ("B2 primitive", dict(primitive=B2), OK),
     ("hybrid+B2", dict(hybrid={}, full_primitive=B2), OK),
-    ("B3 full-board", dict(full_primitive=B3), "R:sliced-full-primitive"),
-    ("B3 primitive", dict(primitive=B3), "R:sliced-primitive"),
+    ("B3 full-board", dict(full_primitive=B3), OK),
+    ("B3 primitive", dict(primitive=B3), OK),
     ("unscoped primitive", dict(primitive={"backend": "x"}), "R:sliced-primitive"),
     ("leaf", dict(leaf={}), "R:sliced-leaf"),
     ("synthesis", dict(fallback={"x": 1}), "R:sliced-synthesis"),
@@ -61,7 +61,7 @@ REQUEST = [
     ("hybrid", dict(hybrid={}), OK),
     ("aqft", dict(aqft={}), OK),
     ("B2 full-board", dict(full_primitive=B2), OK),
-    ("B3 full-board", dict(full_primitive=B3), "R:sliced-full-primitive"),
+    ("B3 full-board", dict(full_primitive=B3), OK),
     ("standalone primitive", dict(primitive=B2), "R:sliced-primitive"),
     ("leaf", dict(leaf={}), "R:sliced-leaf"),
     ("synthesis", dict(fallback={"x": 1}), "R:sliced-synthesis"),
@@ -83,7 +83,7 @@ EXPORT = [
     ("hybrid keys", lambda m: {m.COMPARATOR_KEY: {}}, OK),
     ("aqft key", lambda m: {m.AQFT_KEY: {}}, OK),
     ("B2 primitive", lambda m: {m.PRIMITIVE_KEY: B2}, OK),
-    ("B3 primitive", lambda m: {m.PRIMITIVE_KEY: B3}, "R:sliced-full-primitive"),
+    ("B3 primitive", lambda m: {m.PRIMITIVE_KEY: B3}, OK),
     ("unscoped primitive", lambda m: {m.PRIMITIVE_KEY: {"backend": "catalytic-b2"}}, "R:sliced-primitive"),
     ("leaf", lambda m: {m.LEAF_KEY: {}}, "R:sliced-leaf"),
 ]
@@ -127,13 +127,14 @@ def test_the_compiled_export_guard_serves_exactly_the_menu():
 
 def test_the_freed_pairs_of_the_menu_were_refused_by_the_frozen_guards():
     """The pairs this menu accepts beyond the frozen v1 guard are exactly the freed ones: hybrid, aqft, B2, ptp, tree (the rest
-    of the table is accepted by v1 as well, and every refusal above is still v1's own refusal)."""
+    of the table is accepted by v1 as well, and every refusal above is still v1's own refusal), and adaptiveB3 beside B2."""
     freed = []
     for case, kw, want in OVERLAY:
         v1 = outcome(lambda **k: sao.check_request(DECL, **k), **{**BASE, **kw})
         if want is None and v1 is not None:
             freed.append(case)
-    assert set(freed) == {"hybrid", "aqft", "hybrid+aqft", "B2 full-board", "B2 primitive", "hybrid+B2", "ptp", "tree", "tree+design"}
+    assert set(freed) == {"hybrid", "aqft", "hybrid+aqft", "B2 full-board", "B2 primitive", "hybrid+B2", "B3 full-board",
+                          "B3 primitive", "ptp", "tree", "tree+design"}
 
 
 def test_a_leaking_guard_is_caught_by_the_matrix(monkeypatch):

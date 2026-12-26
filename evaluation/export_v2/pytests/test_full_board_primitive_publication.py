@@ -317,7 +317,8 @@ def test_b2_beside_the_coherent_exponent_design_prices_both(ctx, publisher, tmp_
 
 
 def test_b2_on_the_coherent_run_fails_closed_on_what_it_does_not_price(ctx, publisher, tmp_path):  # noqa: F811
-    """A driver beside B2 on the coherent run is refused by name (Lean's aqftExclusive), before anything is priced."""
+    """A driver beside B2 on the coherent run is refused by name before anything is priced: this harness prices the pair on
+    the semiclassical reference run only (`aqft_primitive`)."""
     v, _doc = coherent_design_receipt(ctx)
     v["printed"]["submitted_aqft_driver"] = {"schema": "forshor.aqft-driver/v1", "work": {"choice": "directCT", "t": 85}}
     v["localAqftQualification"] = {"driver": v["printed"]["submitted_aqft_driver"], "multiplication": "reference"}

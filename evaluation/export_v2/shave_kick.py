@@ -69,7 +69,7 @@ REFUSALS = {
     "R:shave-leaf": "the ancilla-free kick form of this leaf or primitive is not priced: Lean `AF.KickForm.formOf` names "
                     "none, or the cma ceiling is not an allowance below the rotation pool (`pp_cma`'s rule) that covers "
                     "the rounding claim, or no gradient width within 64 bits fits the claim",
-    "R:shave-primitive": "adaptiveB3 is a standalone-board primitive (Lean `exclusive`); its atlas must fit delta / 2",
+    "R:shave-primitive": "adaptiveB3 kicks the single-product boards only (Lean `KScopes.ofDecl`); its atlas must fit delta / 2",
 }
 
 

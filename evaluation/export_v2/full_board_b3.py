@@ -25,9 +25,12 @@ THE POOL, DIVIDED ONCE (the verifier binary's rule for B3 on a grow tree)
              term (one qubit, measured and reset, live only at its site)
 
 The T is an expectation (`rankedTKind: "expectedAdaptive"`): ranked as what it is, never presented as a worst case.
-Synthesis methods on QFT families and steps compose with it as they do with catalyticB2 (`expected_with`). A catalytic
-phase-product step or an approximate-QFT driver beside adaptiveB3 is refused upstream by ForShor's opt-in gates
-(`Shor.OptIn.catalyticStepPrimitive`, `Shor.OptIn.aqftExclusive`), so neither reaches this rule.
+Synthesis methods on QFT families and steps compose with it as they do with catalyticB2 (`expected_with`). Beside
+catalytic phase-product steps the census is catalyticB2's composed one (`steps_compose.project_primitive`: a step wins its
+sites, the probe takes every leaf rotation left, the gradient is the steps' and families' one register); beside forshor_aqft's
+driver on the reference multiplication it is catalyticB2's driver-patched one (`aqft_primitive.project`: a driver-built
+family is not a site, its rotations stay Ross-Selinger, the driver's allowance is the one claim). Either way only the
+division and the frame below change.
 
 The frozen B2 projection divides its own pool before this module re-divides it; its only refusals there are a claim set
 that fills the pool (which refuses B3 too) and widths no real census reaches (a B2 width above 64 bits), so the census is
@@ -51,6 +54,7 @@ BACKEND = "adaptive-b3"
 SELECTION = {"schema": fbp.SELECTION_SCHEMA, "scope": "pp", "backend": BACKEND}
 B2_SELECTION = dict(SELECTION, backend="catalytic-b2")
 SITE_DEN = 225_000_000_000
+AQFT_MODE = "full-board-primitive-b3-aqft-reference-measured"
 QUBIT_RULE = "base + max(native peak + design excess, every B3-bearing timeline term + 1) + b_f"
 POOL_RULE = ("atlas = S / 225000000000 after the claims; prep = min(pool/10, (pool - claimed - atlas)/2) only beside a "
              "catalytic family's gradient; the rest is the synthesis budget")
@@ -61,7 +65,7 @@ PANEL_KEYS = ("mode", "pricingRule", "ruleSha256", "primitive", "backend", "tKin
 
 def rule_fingerprint() -> str:
     h = sha256(Path(__file__).read_bytes())
-    for name in ("full_board_primitive.py", "adaptive_b3_overlay.py"):
+    for name in ("full_board_primitive.py", "adaptive_b3_overlay.py", "aqft_primitive.py"):
         h.update(b"\0" + name.encode() + b"\0")
         h.update((Path(__file__).parent / name).read_bytes())
     return h.hexdigest()
@@ -185,6 +189,18 @@ def project_reference(policy, coherent, selection, *, design=None, measured: boo
     b2 = steps_compose.project_primitive(policy, coherent, B2_SELECTION, design=design, measured=measured,
                                          keep_rs=keep_rs)
     return _from_reference_b2(b2, "full-board-primitive-b3-reference-" + ("measured" if measured else "coherent"))
+
+
+def project_aqft(policy, coherent, aqft_block, selection, *, design=None, fallback=None) -> Dict[str, Any]:
+    """adaptiveB3 beside forshor_aqft's driver on the semiclassical reference run: the census is catalyticB2's beside the
+    same driver (`aqft_primitive.project`, which refuses by name what it does not price), re-divided for the atlas, the
+    probe where B2 held its carries."""
+    _check_selection(selection)
+    from . import aqft_primitive
+    b2 = aqft_primitive.project(policy, coherent, aqft_block, B2_SELECTION, design=design, fallback=fallback)
+    block = _from_reference_b2(b2, AQFT_MODE)
+    block["driverFamilies"] = b2["driverFamilies"]
+    return block
 
 
 def project_hybrid(policy, coherent, bound, selection, *, design=None, scaled_route=None, keep_rs=()) -> Dict[str, Any]:

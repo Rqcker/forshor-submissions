@@ -347,9 +347,9 @@ if __name__ == '__main__':
 
 class KickBesideTheJ5Driver(unittest.TestCase):
     """M1 #18: a kick form beside J5's approximate-QFT driver is the mixed run (Lean DL19 `shaveDriverDoc` prints it in
-    kick form; `shave_kick_scoped`'s `driver=` prices it); adaptiveB3 stays refused (Lean's `aqftExclusive`)."""
+    kick form; `shave_kick_scoped`'s `driver=` prices it), adaptiveB3 too (Lean's `aqftExclusive` is discharged)."""
 
-    def test_each_kick_form_is_accepted_and_adaptive_b3_refused(self):
+    def test_each_kick_form_is_accepted_and_adaptive_b3_too(self):
         drv = 'def submittedAqftDriver : Shor.AqftDriver := { scratch := .directCT 40 }\n'
         cat = '⟨.catalytic, .approximate ⟨25, 5, by decide, by decide, by decide⟩⟩'
         for body, head in (
@@ -360,10 +360,8 @@ class KickBesideTheJ5Driver(unittest.TestCase):
                 (design(f'data := some {cat}'), HEAD + OVF + AQFT + FULL)):
             with self.subTest(body=body):
                 self.assertEqual(ps.declared_overflow(src(MEASURED + drv + body + SHAVE, head=head)), 'shave')
-        with self.assertRaises(ValueError) as e:
-            ps.validate(src(MEASURED + drv + 'def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SHAVE,
-                            head=HEAD + OVF + AQFT + PRIM))
-        self.assertIn('aqftExclusive', str(e.exception))
+        self.assertEqual(ps.declared_overflow(src(MEASURED + drv + 'def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n'
+                                                  + SHAVE, head=HEAD + OVF + AQFT + PRIM)), 'shave')
         # a rotations leaf beside it is printed (and priced)
         self.assertEqual(ps.declared_overflow(src(MEASURED + drv + 'def submittedPhaseLeaf : Shor.PhaseLeaf := .rotations .direct\n'
                                                   + SHAVE, head=HEAD + OVF + AQFT + LEAF)), 'shave')

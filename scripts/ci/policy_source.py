@@ -1687,9 +1687,10 @@ def _sliced_beside(text, number):
     # freeing:D2 end
     residual = without_default_selectors(text)
     # freeing:D5 begin
-    # `catalyticB2` in its one published form is priced under the option (its PhaseProduct board and the full board); any other
-    # mention of the primitive selector is the standalone primitive's and is refused as before.
-    b2 = declared_full_board_primitive(text) == 'catalyticB2'
+    # `catalyticB2` or `adaptiveB3` in its one published form is priced under the option (its PhaseProduct board and the full
+    # board: both schedule the table adders through the same call graph); any other mention of the primitive selector is the
+    # standalone primitive's and is refused as before.
+    b2 = declared_full_board_primitive(text) in ('catalyticB2', 'adaptiveB3')
     if full_board_b2_declared(text) and not b2:
         refuse('full-primitive')
     # freeing:D5 end
@@ -1821,10 +1822,6 @@ SHAVE_PTP_LEAF_REFUSAL = ("submittedPhaseLeaf is refused on a PhaseTripleProduct
 #: but the reference full run, the Ross-Selinger primitive and a rotations leaf, word for word
 #: (`export_v2.shave_aqft_driver.BESIDE_REFUSAL`). Lean's rules admit a kick form beside the driver and stop at print; the
 #: gate refuses the kick forms here, before a build (lane B is deciding whether to print them).
-#: adaptiveB3 beside an approximating J5 driver (Lean `OptIn.aqftExclusive`; `shave_aqft_driver.check_kick_beside`)
-SHAVE_AQFT_B3_REFUSAL = ("submittedOverflow := .shave with submittedAqftDriver beside submittedPrimitive := .adaptiveB3 is not "
-                         "accepted (R:shave-aqft, Shor.OptIn.aqftExclusive): its T is an expected count. Use .catalyticB2, or "
-                         "remove one of the two declarations.")
 SHAVE_AQFT_BESIDE_REFUSAL = ("submittedOverflow := .shave with submittedAqftDriver beside the scratch comparator is printed with the "
                              "reference full run, the Ross-Selinger primitive and a rotations leaf in this version (R:shave-aqft, "
                              "Shor.AFSym.Driver): the certified core is J5's with the driver's transforms. Remove the other "
@@ -1903,11 +1900,8 @@ def _shave_beside(text, number):
         raise ValueError(SHAVE_TREE_HYBRID_KICK_REFUSAL)     # #27k: no tree-hybrid kick statement (lane K)
     # M1 #18 (Lean DL19 `shaveDriverDoc` prints the kick forms beside J5's driver: the mixed run, `j5AqftCoreRK`): catalyticB2,
     # a uniform / cma leaf and catalytic families / steps are priced beside it (`shave_kick_scoped`, `driver=`; a catalytic
-    # family on a family the driver builds is refused by Lean's aqftNotStacked); adaptiveB3 by Lean's `aqftExclusive`
-    if check_aqft_selector(text) and not hybrid_declared(text) and re.search(
-            r"submittedPrimitive[ \t]*:[ \t]*(?:Shor\.)?PrimitiveSynthesis[ \t]*:=[ \t]*(?:\.|(?:Shor\.)?PrimitiveSynthesis\.)adaptiveB3",
-            residual):
-        raise ValueError(SHAVE_AQFT_B3_REFUSAL)
+    # family on a family the driver builds is refused by Lean's aqftNotStacked); either primitive beside it (Lean's
+    # `aqftExclusive` is discharged for every pair)
     if check_full_run_selector(text):
         value = _declared_value(residual.split('\n'), residual.count('\n', 0, FULL_RUN_SELECTOR.search(residual).start()))
         # a design that differs from the reference only by synthesis methods is priced beside it (COMPAT A3), and so are

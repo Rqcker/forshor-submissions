@@ -585,10 +585,12 @@ def full_hooks(P: Any, full: Dict[str, Any], view_full: Dict[str, Any], delta_ke
         from . import full_board_b3 as fb3
         b3 = fb3.is_b3(dict(full_primitive))
         # freeing:C5 begin
-        if aqft is not None:       # catalyticB2 only: adaptiveB3 beside the driver is Lean's `OptIn.aqftExclusive`
+        if aqft is not None:       # either primitive beside the driver: adaptiveB3 re-divides catalyticB2's census
             from .aqft_primitive import project as _aqft_primitive_project
-            view_full["primitive"] = json.loads(json.dumps(_aqft_primitive_project(
-                P, full, view_full["aqft"], full_primitive, design=design, fallback=fallback)))
+            project = fb3.project_aqft if b3 else _aqft_primitive_project
+            view_full["primitive"] = json.loads(json.dumps(project(
+                P, full, view_full["aqft"], dict(full_primitive) if b3 else full_primitive, design=design,
+                fallback=fallback)))
             return
         # freeing:C5 end
         # freeing:C3 freeing:H6 begin

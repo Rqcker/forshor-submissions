@@ -142,7 +142,8 @@ def refuse_beside() -> None:
 def check_kick_beside(body: Any, af_kick: Dict[str, Any]) -> None:
     """M1 #18: a kick form beside J5's driver (the mixed run, Lean DL19 `shaveDriverDoc` in kick form). As Lean's rules: a
     catalytic QFT family on a family a driver role builds is Lean's `OptIn.aqftNotStacked` (the same transforms
-    twice) and adaptiveB3 beside an approximating driver is refused by Lean's `OptIn.aqftExclusive`. Raises ValueError."""
+    twice). Either primitive is admitted beside the driver (Lean's `OptIn.aqftExclusive` is discharged for every pair):
+    adaptiveB3's scopes are `shave_kick_scoped.scopes_of`'s, with or without the driver. Raises ValueError."""
     driver = driver_of(body)
     design = af_kick.get("design") or {}
     stacked = [r for r in driver if isinstance(design.get(ROLE_FAMILY[r]), dict)
@@ -150,9 +151,6 @@ def check_kick_beside(body: Any, af_kick: Dict[str, Any]) -> None:
     if stacked:
         raise ValueError(f"R:shave-aqft: a catalytic QFT family on the family the driver's {stacked[0]} role builds would "
                          f"build the same transforms twice (Lean's OptIn.aqftNotStacked)")
-    if af_kick.get("primitive") == "adaptive-b3":
-        raise ValueError("R:shave-aqft: adaptiveB3 beside an approximating driver is refused by Lean's OptIn.aqftExclusive "
-                         "(an expected-count T): its T is an expected count")
 
 
 def bound(choice: str, w: int, p: int) -> Fraction:

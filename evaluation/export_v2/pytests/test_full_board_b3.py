@@ -167,6 +167,53 @@ def test_a_synthesis_method_beside_b3_adds_its_term_to_the_expected_base(atlas_s
     assert v["full"]["synthesis"]["eps"] == prim["eps"]
 
 
+# --------------------------------------------------------------------------- beside a catalytic step, beside the driver
+STEP2 = {"step2": {"backend": "catalytic", "max_error": "5e-4"}}
+DRIVER = {"schema": "forshor.aqft-driver/v1", "work": {"choice": "directCT", "t": 85}}
+
+
+def test_b3_beside_a_catalytic_step_probes_what_the_step_leaves(ref, atlas_scaled):
+    """Lean's catalyticStepPrimitive is discharged: the step takes its own leaves (exact additions into the run's gradient)
+    and the probe takes every phase site catalyticB2 would kick beside the same step. Fails if the step's sites are probed
+    too, if the step's allowance is not a claim on the pool, or if the step's gradient is dropped beside B3."""
+    from export_v2 import steps_compose as sc
+    P, full = ref
+    b2 = sc.project_primitive(P, full, B2, design=STEP2, measured=True)
+    r = fb3.project_reference(P, full, B3, design=STEP2, measured=True)
+    plain = fb3.project_reference(P, full, B3, measured=True)
+    assert r["b3Sites"] == b2["b2Sites"] < plain["b3Sites"]
+    assert Fraction(r["budget"]["claimed"]) == Fraction(b2["budget"]["claimed"]) > 0
+    assert r["catalyst"]["bFamilies"] == b2["catalyst"]["bFamilies"] and r["catalyst"]["bFamilies"] is not None
+    assert r["mode"] == "full-board-primitive-b3-reference-measured"
+    _ledger_partitions_the_pool(r)
+
+
+def test_b3_beside_the_driver_probes_what_the_driver_does_not_build(atlas_scaled):
+    """Lean's aqftExclusive is discharged: the driver rebuilds its families' transforms and the probe takes every other
+    phase site, the sites catalyticB2 kicks beside the same driver; the driver's allowance is claimed first. Fails if
+    `price_views` refuses the pair, sends it to the frozen catalytic module, or probes the driver's own transforms."""
+    eng = engine.load()
+    P = eng.library.sto_reference_policies()[eng.tables.PAIR]
+    b2 = pricing.price_views(P, "t", "1e-2", ["full"], measured=True, aqft=DRIVER, full_primitive=B2)["full"]["full"]
+    v = pricing.price_views(P, "t", "1e-2", ["full"], measured=True, aqft=DRIVER, full_primitive=B3)["full"]["full"]
+    r = v["primitive"]
+    assert (r["mode"], r["pricingRule"], r["rankedTKind"]) == (fb3.AQFT_MODE, fb3.RULE, "expectedAdaptive")
+    assert r["b3Sites"] == b2["primitive"]["b2Sites"] and r["TBase"] == v["aqft"]["TBase"]
+    assert Fraction(r["budget"]["claimed"]) == Fraction(v["aqft"]["budget"]["allowance"])
+    assert r["rsRotations"] == b2["primitive"]["rsRotations"] and r["catalyst"]["bFamilies"] is None
+    assert mapping.ranked_price_of(v)["T"] == r["T"]
+    _ledger_partitions_the_pool(r)
+
+
+def test_b3_beside_the_driver_at_the_pinned_atlas_is_the_atlas_refusal():
+    """Without the scaled atlas the board's census beside the driver still exceeds what the atlas certifies at 1e-2: the
+    one refusal is the mathematical one, `R:kick-b3-atlas`. Fails if the pair is refused by any other name."""
+    eng = engine.load()
+    P = eng.library.sto_reference_policies()[eng.tables.PAIR]
+    with pytest.raises(fbp.PrimitiveRefused, match="^R:kick-b3-atlas"):
+        pricing.price_views(P, "t", "1e-2", ["full"], measured=True, aqft=DRIVER, full_primitive=B3)
+
+
 # --------------------------------------------------------------------------- the fork
 def test_the_rule_hashes_the_frozen_modules_it_extends_and_checks_agreement(ref, atlas_scaled):
     """The fingerprint covers this file and the frozen ones it reads; a census that is not the frozen projection's is

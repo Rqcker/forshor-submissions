@@ -176,6 +176,25 @@ def test_d5_a_mutant_that_forgets_the_measurement_channel_fails_the_equality(eng
     assert diff(jc(ref["primitive"]), jc(got["primitive"])) != []
 
 
+@pytest.mark.slow
+def test_d5_the_probe_beside_the_option_is_the_engine_change_too(eng, P):
+    """adaptiveB3 schedules the table adders through the same call graph as catalyticB2, so the option saves the same
+    arithmetic T under it: the PhaseProduct block equals the one priced under the engine change, its expected T falls by the
+    board saving, and its Q is untouched. Fails if the probe beside the option is refused (it has a circuit) or if its
+    expected T is left uncorrected."""
+    from export_v2 import pricing
+    B3 = dict(B2, backend="adaptive-b3")
+    legacy = pricing.price_views(P, "t", "1e-2", ["pp"], primitive=B3)["pp"]
+    with O.engine_with_sliced_adders_v2(eng):
+        ref = pricing.price_views(P, "t", "1e-2", ["pp"], primitive=B3)["pp"]
+    got = pricing.price_views(P, "t", "1e-2", ["pp"], primitive=B3, sliced=DECL)["pp"]
+    assert diff(jc(ref["primitive"]), jc(got["primitive"])) == []
+    saved = legacy["primitive"]["rankedT"] - got["primitive"]["rankedT"]
+    assert saved == int(got["slicedAdd"]["savedT"]) > 0
+    assert got["primitive"]["tExpectedAdaptive"] == got["primitive"]["rankedT"] and got["primitive"]["tDeterministic"] is None
+    assert got["primitive"]["qubits"] == legacy["primitive"]["qubits"]
+
+
 # ------------------------------------------------------------------------------------------------------------------ D4 PTP
 PTP_POLICIES = ["real/627bb6e37bc35bfa.policy.json"]
 
@@ -258,15 +277,16 @@ def test_a_ledger_that_disagrees_is_caught(P, legacy_full, sliced_full):
 
 # --------------------------------------------------------------------------------------------------------------- the request guard
 @pytest.mark.parametrize("kwargs", [dict(hybrid=object()), dict(aqft=object()), dict(boards=["ptp"]),
-                                    dict(primitive=B2, full_primitive=B2), dict(full_primitive=B2), dict(primitive=B2)])
+                                    dict(primitive=B2, full_primitive=B2), dict(full_primitive=B2), dict(primitive=B2),
+                                    dict(full_primitive=dict(B2, backend="adaptive-b3")), dict(primitive=dict(B2, backend="adaptive-b3"))])
 def test_the_freed_pairs_pass_the_guard(kwargs):
     sliced_v2.check_request(DECL, **kwargs)
 
 
 @pytest.mark.parametrize("name,kwargs", [
     ("R:sliced-primitive", dict(primitive=B2, boards=["ptp"])),                              # a primitive is not priced on PTP
-    ("R:sliced-primitive", dict(primitive={"backend": "adaptive-b3", "scope": "pp"})),
-    ("R:sliced-full-primitive", dict(full_primitive={"backend": "adaptive-b3", "scope": "pp"})),
+    ("R:sliced-primitive", dict(primitive={"backend": "kitaev", "scope": "pp"})),
+    ("R:sliced-full-primitive", dict(full_primitive={"backend": "kitaev", "scope": "pp"})),
     ("R:sliced-leaf", dict(leaf=object())),
     ("R:sliced-synthesis", dict(fallback={"global": "fallback"})),
     ("R:sliced-primitive", dict(primitive={"backend": "catalytic-b2"}, full_primitive=B2)),                  # an unscoped selector

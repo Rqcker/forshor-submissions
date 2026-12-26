@@ -297,8 +297,8 @@ def panel_of(view: Raw, *, epoch: str, row_id: str, board: str, delta: str, veri
                              "proof states, and a bit-sliced adder circuit is a different one")
         # freeing:D4 end
         # freeing:D5 begin
-        if "primitive" in view and view["primitive"].get("backend") != "catalytic-b2":
-            raise ValueError("R:sliced-primitive: the bit-sliced adder is not priced beside a primitive other than catalyticB2")
+        if "primitive" in view and view["primitive"].get("backend") not in ("catalytic-b2", "adaptive-b3"):
+            raise ValueError("R:sliced-primitive: the bit-sliced adder is priced beside catalyticB2 or adaptiveB3 only")
         # freeing:D5 end
     # freeing:I1 begin
     if "scratchNegation" in view:
@@ -498,7 +498,8 @@ def ranked_price_of(full: Raw) -> Raw:
         return _leaf_price_of(full["leaf"], {k: v for k, v in full.items() if k != "leaf"}, full)
     # freeing:C4 begin
     # freeing:C5 begin
-    if "aqft" in full and "primitive" in full and (full["primitive"].get("mode") != "full-board-primitive-aqft-reference-measured"
+    if "aqft" in full and "primitive" in full and (full["primitive"].get("mode") not in (
+            "full-board-primitive-aqft-reference-measured", "full-board-primitive-b3-aqft-reference-measured")
                                                     or "expected" in full or "readout" not in full):
         raise ValueError("an aqft driver price is never on one panel with a full-board primitive or an expected price (a "
                          "synthesis method): no route of this pipeline composes them")

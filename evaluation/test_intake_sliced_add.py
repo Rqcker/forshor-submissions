@@ -92,7 +92,8 @@ def test_the_ptp_and_tree_namespaces_are_priced():
 @pytest.mark.parametrize("body, head, id_", [
     (MEASURED + "def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2\ndef x := 1\ndef submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2\n",
      "PrimitiveSynthesis", "R:sliced-full-primitive"),                     # a catalyticB2 line declared twice is not the published form
-    ("def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n", "PrimitiveSynthesis", "R:sliced-primitive"),
+    ("def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\ndef x := 1\ndef submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n",
+     "PrimitiveSynthesis", "R:sliced-primitive"),                          # an adaptiveB3 line declared twice is not the published form
     (MEASURED + "def submittedFullRunDesign : Shor.FullRunDesign :=\n  { dataRotations := some .fallback }\n", "FullRunDesign",
      "R:sliced-synthesis"),
     (MEASURED + "def submittedFullRunDesign : Shor.FullRunDesign :=\n  { step2 := some (.catalytic ⟨75, 5, by decide, by decide, by decide⟩) }\n",
@@ -108,6 +109,7 @@ def test_it_is_refused_beside_every_option_the_price_does_not_compose_with(body,
     ("def submittedComparator : Shor.ComparatorChoice := .hrsPPHybrid\n" + MEASURED, "ComparatorChoice"),        # freeing:D1
     (MEASURED + "def submittedAqftDriver : Shor.AqftDriver := { work := .directCT 85 }\n", "AqftDriver"),     # freeing:D2
     (MEASURED + "def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2\n", "PrimitiveSynthesis"),  # freeing:D5
+    (MEASURED + "def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n", "PrimitiveSynthesis"),   # the probe: same call graph
 ])
 def test_the_freed_pairs_are_read_as_declared_with_the_option(body, head):
     text = source(SLICED + body, head=HEAD + f"import ForShor.ShorVerification.Framework.{head}\n")
@@ -151,8 +153,9 @@ def test_a_compiled_export_that_names_a_refused_option_is_refused_by_name():
     for key in (intake_v2.COMPARATOR_KEY, intake_v2.AQFT_KEY, "hybrid"):
         intake_v2.check_sliced_beside({key: {}})
     intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "pp", "backend": "catalytic-b2"}})
+    intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "pp", "backend": "adaptive-b3"}})
     with pytest.raises(intake_v2.Refused, match="R:sliced-full-primitive"):
-        intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "pp", "backend": "adaptive-b3"}})
+        intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "pp", "backend": "kitaev"}})
     with pytest.raises(intake_v2.Refused, match="R:sliced-primitive"):
         intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "ptp"}})
     with pytest.raises(intake_v2.Refused, match="R:sliced-leaf"):

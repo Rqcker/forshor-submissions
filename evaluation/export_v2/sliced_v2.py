@@ -46,13 +46,23 @@ def is_b2(primitive: Any) -> bool:
     return isinstance(primitive, dict) and primitive.get("backend") == "catalytic-b2" and primitive.get("scope") == "pp"
 
 
+#: The PhaseProduct primitives the option prices beside: catalyticB2's kick and adaptiveB3's probe. Both schedule the
+#: table adders through the same call graph, so the sliced saving is the same arithmetic T under either.
+PRICED_BACKENDS = ("catalytic-b2", "adaptive-b3")
+
+
+def is_priced(primitive: Any) -> bool:
+    return isinstance(primitive, dict) and primitive.get("backend") in PRICED_BACKENDS and primitive.get("scope") == "pp"
+
+
 def check_request(sliced: Any, *, boards=(), tree: bool = False, hybrid: Any = None, aqft: Any = None, primitive: Any = None,
                   full_primitive: Any = None, fallback: Any = None, design: Any = None, leaf: Any = None) -> None:
     """`sliced_add_overlay.check_request` for every shape it refuses today less the pairs of `FREED`.
 
-    Priced here: a hybrid, a driver or the catalyticB2 primitive on a PhaseProduct band policy, and a PhaseTripleProduct
-    policy on its own board. A tree is passed on to v1 unchanged unless `TREE_PRICED`. Any other primitive (B3, an unscoped one),
-    a primitive on the PhaseTripleProduct board, a leaf, a synthesis method and a phase step keep their v1 refusal."""
+    Priced here: a hybrid, a driver or either PhaseProduct primitive (catalyticB2, adaptiveB3) on a PhaseProduct band
+    policy, and a PhaseTripleProduct policy on its own board. A tree is passed on to v1 unchanged unless `TREE_PRICED`. Any
+    other primitive (an unscoped one), a primitive on the PhaseTripleProduct board, a leaf, a synthesis method and a phase
+    step keep their v1 refusal."""
     boards_in = list(boards)
     boards = [b for b in boards_in if b != "ptp"] if not tree else boards_in
     if tree:
@@ -67,22 +77,22 @@ def check_request(sliced: Any, *, boards=(), tree: bool = False, hybrid: Any = N
     if primitive and "ptp" in boards_in:
         sao._refuse("R:sliced-primitive", "a primitive is not priced on the PhaseTripleProduct board under the option")
     sao.check_request(sliced, boards=boards, tree=False, hybrid=None, aqft=None,
-                      primitive=None if is_b2(primitive) else primitive,
-                      full_primitive=None if is_b2(full_primitive) else full_primitive,
+                      primitive=None if is_priced(primitive) else primitive,
+                      full_primitive=None if is_priced(full_primitive) else full_primitive,
                       fallback=fallback, design=design, leaf=leaf)
 
 
 def check_sliced_request(sliced: Any, *, policy: Any, pair: Any, hybrid: Any, primitive: Any, full_primitive: Any, aqft: Any,
                          aqft_hybrid: Any, fallback: Any, provider: Any, leaf: Any = None) -> None:
     """`request.check_sliced_request` less the pairs of `FREED`: a PhaseTripleProduct policy, the hybrid (with its cuts), the
-    driver and the catalyticB2 full-board primitive. The standalone `primitive` (no catalyst-preparation words, never
+    driver and either full-board primitive (catalyticB2, adaptiveB3). The standalone `primitive` (no catalyst-preparation words, never
     published), a leaf, a synthesis method and a tree (unless `TREE_PRICED`) are refused by the v1 guard, by name."""
     from types import SimpleNamespace
     from . import request
     ptp = getattr(policy, "mode", pair) != pair
     request.check_sliced_request(
         sliced, policy=SimpleNamespace(mode=pair) if ptp else policy, pair=pair, hybrid=None if provider is None else hybrid,
-        primitive=primitive, full_primitive=None if (provider is None and is_b2(full_primitive)) else full_primitive,
+        primitive=primitive, full_primitive=None if (provider is None and is_priced(full_primitive)) else full_primitive,
         aqft=None if provider is None else aqft, aqft_hybrid=None if provider is None else aqft_hybrid, fallback=fallback,
         provider=provider if provider is not None and not TREE_PRICED else None, leaf=leaf)
     if ptp and (hybrid is not None or aqft is not None or aqft_hybrid is not None or primitive or full_primitive is not None
@@ -132,12 +142,13 @@ def adjust_view(policy: Any, view: Dict[str, Any], sliced: Dict[str, str]) -> Di
 def correct_primitive(policy: Any, view: Dict[str, Any], primitive: Any) -> Dict[str, Any]:
     """Correct `view["primitive"]` (`primitive_overlay.project` on a PhaseProduct view the option has sliced) in place: the
     primitive's schedule prices each table adder through its own call graph, so the board saving (T and the measurement
-    channel) is subtracted from `arithmeticT`, `tDeterministic`, `rankedT` and `arithmeticMeasurements`. Qubits, rotations and
+    channel) is subtracted from `arithmeticT`, `rankedT`, the T of its own kind (`tDeterministic` or `tExpectedAdaptive`) and
+    `arithmeticMeasurements`. Qubits, rotations and
     everything else are the primitive's own."""
     block = view["primitive"]
     if "slicedAdd" not in view:
         return block
-    if not is_b2(primitive) or block.get("backend") != "catalytic-b2":
+    if not is_priced(primitive) or block.get("backend") != primitive.get("backend"):
         sao._refuse("R:sliced-primitive")
     total = sao._zero()
     for lv in sao.board_levels(policy, int(view["n"])):
@@ -145,7 +156,7 @@ def correct_primitive(policy: Any, view: Dict[str, Any], primitive: Any) -> Dict
     saved = int(total["T"])
     if saved != int(view["slicedAdd"]["savedT"]):
         sao._refuse("R:sliced-reference", "the primitive block's saving is not the view's")
-    for key in ("arithmeticT", "rankedT", "tDeterministic"):
+    for key in ("arithmeticT", "rankedT", "tDeterministic", "tExpectedAdaptive"):
         if block.get(key) is not None:
             block[key] = block[key] - saved
     block["arithmeticMeasurements"] = int(block["arithmeticMeasurements"]) - int(total["measurement"])

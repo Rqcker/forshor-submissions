@@ -157,7 +157,7 @@ def _eng():
     return engine.load()
 
 
-# ---- what a full-board primitive is never priced with (Lean's aqftExclusive); a global synthesis method beside it is
+# ---- a full-board primitive beside a driver (Lean's aqftExclusive, discharged for every pair); a global synthesis method beside it is
 # priced (Lean's primitiveGlobalSynthesis, lifted at the source gate, the intake and the pricing together)
 
 def _full_run(**body):
@@ -171,11 +171,14 @@ def test_b2_beside_a_driver_is_refused_by_name_and_beside_a_global_method_admitt
     doc = {**copy.deepcopy(measured_doc), "submitted_primitive": dict(B2)}
     intake_v2.check_full_board_primitive_beside(doc)
     driver = {"schema": "forshor.aqft-driver/v1", "work": {"choice": "directCT", "t": 85}}
-    # freeing:C5 begin -- catalyticB2 beside the driver on the reference multiplication is priced (`export_v2.aqft_primitive`); the
-    # refusal this test pinned is freed. adaptiveB3 beside a driver is the control that keeps `R:exclusive`.
+    # freeing:C5 begin -- either priced primitive beside the driver on the reference multiplication is priced
+    # (`export_v2.aqft_primitive`, `export_v2.full_board_b3.project_aqft`); Lean's aqftExclusive is discharged for every pair.
+    # A selector naming neither primitive is the control that keeps `R:exclusive`.
     intake_v2.check_full_board_primitive_beside({**doc, "submitted_aqft_driver": driver})
+    intake_v2.check_full_board_primitive_beside({**doc, "submitted_primitive": dict(B3), "submitted_aqft_driver": driver})
     with pytest.raises(intake_v2.Refused, match="R:exclusive") as caught:
-        intake_v2.check_full_board_primitive_beside({**doc, "submitted_primitive": dict(B3), "submitted_aqft_driver": driver})
+        intake_v2.check_full_board_primitive_beside({**doc, "submitted_primitive": {**B2, "backend": "kitaev"},
+                                                     "submitted_aqft_driver": driver})
     assert caught.value.reason == intake_v2.PRIMITIVE_AQFT_REFUSAL
     # freeing:C5 end
     # freeing:C1 -- beside the hybrid the driver is its cuts, carved from the pool once: admitted
@@ -205,6 +208,6 @@ def test_the_source_gate_refuses_the_same_pairs_by_name():
     aqft_src = (f"{head}import ForShor.ShorVerification.Framework.AqftDriver\nnamespace PolicySubmission\n{MEASURED}{driver}"
                 f"{B2_LINE}\nend PolicySubmission\n")
     # freeing:C5 -- catalyticB2 beside a driver is priced (`export_v2.aqft_primitive`): admitted by the gate. adaptiveB3 beside a driver
-    # keeps its name where Lean (`aqftExclusive`) and the verifier (`check_full_board_primitive_beside`, the test above) rule on it.
+    # beside a driver is admitted too (the test above); the gate does not refuse either.
     ps.validate(aqft_src)
     ps.validate(aqft_src.replace(B2_LINE + "\n", ""))

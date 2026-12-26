@@ -278,7 +278,7 @@ A design option changes the circuit that the harness prices. Declare an option i
 - **RULE-110** Do not set a catalytic `step4` in the same file as the HRS comparator. The refusal text contains `sets a catalytic phase-product step`. A catalytic `step1`, `step2`, or `step5` is priced beside the HRS comparator and the semiclassical readout.
 - **RULE-111** Do not set a catalytic step and a synthesis method in one design beside the coherent readout, or beside a rotations leaf or a `.cma` leaf. Beside the semiclassical readout the two are priced together.
 - **RULE-112** Do not set a catalytic step in the same file as `submittedAqftDriver`. The id is `R:aqft-catalytic-step`.
-- **RULE-113** Do not declare a catalytic step in the same file as `submittedPrimitive := .catalyticB2` or the `.uniform` leaf. A catalytic step is a full-run design: beside `.catalyticB2` it names an entry that carries `.catalyticB2` too (RULE-027, `R:pp-input-kind`). A catalytic step beside any other `submittedPrimitive` is refused by name (`R:catalytic-step-primitive`).
+- **RULE-113** A catalytic step in the same file as `submittedPrimitive := .catalyticB2` or the `.uniform` leaf is a full-run design: beside `.catalyticB2` it names an entry that carries `.catalyticB2` too (RULE-027, `R:pp-input-kind`). `.adaptiveB3` beside a catalytic step is priced the same way on the semiclassical reference run: the step takes its own leaves and the probe takes every phase-product-leaf rotation left. A primitive beside a catalytic step and the HRS comparator is refused by name (`R:cmp-catalytic-step`), and beside a catalytic step and an approximating `submittedAqftDriver` too (`R:aqft-catalytic-step`).
 - **RULE-114** A synthesis method on `step4` in a file with the HRS comparator names the hybrid's own Step 4 products. A catalytic `step4` there is refused (RULE-110).
 - **RULE-115** Do not set a synthesis method in the same file as `submittedAqftDriver`. If the file declares the HRS comparator, this rule does not apply. The id is `R:aqft-synthesis`.
 - **RULE-116** Do not set an approximate QFT choice on a family that the HRS comparator cuts with `submittedHybridApproxCT`. The id is `R:cmp-approx-stacked`. An exact catalytic choice on such a family is priced: the cut governs the members that it cuts, and the choice governs the others.
@@ -295,7 +295,7 @@ A design option changes the circuit that the harness prices. Declare an option i
 - **RULE-127** Add `import ForShor.ShorVerification.Framework.AqftDriver` when you declare `submittedAqftDriver`. Do not add it in another file.
 - **RULE-128** Declare `submittedPrimitive` only as `.rossSelinger` (the default), `.catalyticB2` or `.adaptiveB3`, in the form `def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2`.
 - **RULE-129** `.adaptiveB3` ranks on the PhaseProduct and PhaseTripleProduct boards and on the full order-finding board: on the reference run it probes every phase-product-leaf rotation that `.catalyticB2` would kick, and with `def submittedOverflow : Shor.OverflowMode := .shave` it is the AF-B3 kick form. Its T is an expected count and the result says so. The atlas certifies each probe site to 1/225000000000, and the run's sites must fit in what the rotation pool (δ/2) leaves after the other claims. A run with more sites than that prints `R:kick-b3-atlas` with the site count and the most the atlas certifies.
-- **RULE-130** Do not declare `submittedPrimitive` beside `submittedAqftDriver`. With `.catalyticB2` the driver is a design beside the primitive: the file names an entry that carries `.catalyticB2` too (RULE-027, `R:pp-input-kind`). With any other primitive the source gate says `aqftExclusive`, and the stages that follow the source gate say `R:exclusive`.
+- **RULE-130** `submittedPrimitive := .catalyticB2` or `.adaptiveB3` beside `submittedAqftDriver` is priced on the semiclassical reference run: the driver rebuilds its families' transforms and the primitive takes every other phase site. The driver is a design beside the primitive: the file names an entry that carries the same primitive (RULE-027, `R:pp-input-kind`). On the coherent run, beside a full-run QFT design or beside a synthesis method the pair is refused by name (`R:exclusive`, `R:aqft-synthesis`).
 - **RULE-131** Declare `submittedPhaseLeaf` only in a form of Table 10. The refusal text starts with `submittedPhaseLeaf is not accepted as written`.
 - **RULE-132** Add `import ForShor.ShorVerification.Framework.PhaseLeaf` when you declare `submittedPhaseLeaf`.
 - **RULE-133** Name a method for the wide leaves of `.cma` only with `(some k)`. The id is `R:leaf-rest`.
@@ -377,7 +377,7 @@ A design option changes the circuit that the harness prices. Declare an option i
 |---|---|
 | The HRS comparator, in a tree | `R:sliced-hybrid` |
 | `submittedAqftDriver`, in a tree | `R:sliced-aqft` |
-| `submittedPrimitive` other than `.catalyticB2` | `R:sliced-primitive` |
+| `submittedPrimitive` other than `.catalyticB2` or `.adaptiveB3` | `R:sliced-primitive` |
 | `.catalyticB2`, in a tree | `R:sliced-full-primitive` |
 | A synthesis method | `R:sliced-synthesis` |
 | A catalytic step | `R:sliced-phase-step` |
@@ -537,7 +537,7 @@ Table 14 lists the messages of the harness. A local message comes from `./forsho
 | `R:b2-preparation-unpriced` | The tool that prepares the catalyst of `.catalyticB2` is not on the checker. | Change nothing. Report the message to the maintainers. |
 | `R:budget` | An allowance is outside the rotation pool of δ = 0.01. | Lower the allowances. Keep their sum below 5e-3. |
 | `R:catalyst` | The catalyst register of a catalytic family has a size that the pricer does not accept. | Change the allowance of that family. |
-| `R:catalytic-step-primitive` | A catalytic step and `submittedPrimitive` are in one file (RULE-113). | Remove one of them. |
+| `R:catalytic-step-primitive` | A catalytic step and a `submittedPrimitive` the steps composition does not price are in one file (RULE-113). | Remove one of them. |
 | `R:cma-allowance` | The ceiling of a `.cma` leaf admits no register width. | Change the ceiling. |
 | `R:cma-budget` | The ceiling of a `.cma` leaf is outside the range from 0 to the pool. | Use a ceiling below 5e-3. |
 | `R:cma-catalyst` | The catalyst of the chosen width of a `.cma` leaf is not valid. | Change the ceiling. |
@@ -560,7 +560,7 @@ Table 14 lists the messages of the harness. A local message comes from `./forsho
 | `R:delta` | The δ of the request is not a δ of the boards. | A file cannot set δ. Report the message to the maintainers. |
 | `R:design-delta` | The harness prices a design at δ = 0.01 only. | A file cannot set δ. Report the message to the maintainers. |
 | `R:epoch` | The comparator rule is for another engine model. | Change nothing. Report the message to the maintainers. |
-| `R:exclusive` | Two options exclude each other. This is a driver with a `submittedPrimitive` (RULE-130). | Remove one option. |
+| `R:exclusive` | A driver with a `submittedPrimitive` on a route that does not price the pair: the coherent run, a full-run QFT design beside both, or a primitive other than `.catalyticB2` and `.adaptiveB3` (RULE-130). | Remove one option, or declare the semiclassical readout. |
 | `R:kick-b3-atlas` | `.adaptiveB3` on a full order-finding run with more probe sites than the atlas certifies within δ/2 (1/225000000000 per site, after the other claims). | Use `.catalyticB2`, or a policy with fewer phase-product-leaf rotations. |
 | `R:exponent-measured` | A design names an `exponent` choice that the semiclassical readout does not accept. | Remove the `exponent` family. |
 | `R:fallback-catalytic` | A synthesis method is on a catalytic family. | Remove the method from that family. |
@@ -694,14 +694,14 @@ Table 14 lists the messages of the harness. A local message comes from `./forsho
 | `R:signed-product-twice` | `.signedProduct` and another leaf or a primitive reach the pricer together. | Declare one of them. |
 | `R:sliced-aqft` | `slicedAdd` and `submittedAqftDriver` are in one tree file. | Delete the `slicedAdd` line, or the driver. |
 | `R:sliced-form` | `slicedAdd` is not in the form `def slicedAdd : Bool := true`. | Write that form. |
-| `R:sliced-full-primitive` | `slicedAdd` and `.catalyticB2` are in one tree file, or `slicedAdd` and another full-board primitive are in one file. | Delete the `slicedAdd` line. |
+| `R:sliced-full-primitive` | `slicedAdd` and `.catalyticB2` are in one tree file, or `slicedAdd` and a full-board primitive other than `.catalyticB2` or `.adaptiveB3` are in one file. | Delete the `slicedAdd` line. |
 | `R:sliced-hybrid` | `slicedAdd` and the HRS comparator are in one tree file. | Delete the `slicedAdd` line, or the comparator. |
 | `R:sliced-kick` | `slicedAdd` and a `selectiveKick` step are in one file. | Delete the `slicedAdd` line, or remove the kick. |
 | `R:sliced-leaf` | `slicedAdd` and a leaf other than the default are in one file. | Delete the `slicedAdd` line. |
 | `R:sliced-lean-peak` | The harness cross-check of its own record failed. | Change nothing. Report the message to the maintainers. |
 | `R:sliced-panels` | The harness cross-check of its own record failed. | Change nothing. Report the message to the maintainers. |
 | `R:sliced-phase-step` | `slicedAdd` and a catalytic step are in one file. | Delete the `slicedAdd` line. |
-| `R:sliced-primitive` | `slicedAdd` and a `submittedPrimitive` declaration other than `.catalyticB2` are in one file. | Delete the `slicedAdd` line, or use `.catalyticB2`. |
+| `R:sliced-primitive` | `slicedAdd` and a `submittedPrimitive` declaration other than `.catalyticB2` or `.adaptiveB3` are in one file. | Delete the `slicedAdd` line, or use `.catalyticB2` or `.adaptiveB3`. |
 | `R:sliced-ptp` | `slicedAdd` and `.catalyticB2` are in one PhaseTripleProduct file. | Delete the `slicedAdd` line, or delete `.catalyticB2`. |
 | `R:sliced-reference` | The harness cross-check of its own record failed. | Change nothing. Report the message to the maintainers. |
 | `R:sliced-source` | The harness cross-check of its own record failed. | Change nothing. Report the message to the maintainers. |

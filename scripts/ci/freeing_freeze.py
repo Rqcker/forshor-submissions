@@ -193,7 +193,8 @@ BYTE_READERS_EXEMPT = {
                                        "prices the adaptive arm the frozen overlay never priced and edits no frozen byte",
     # the adaptive primitive on the full board, beside the frozen catalytic one
     EXPORT + "full_board_b3.py": "hashes its own bytes and those of full_board_primitive.py (frozen) and "
-                                 "adaptive_b3_overlay.py; it re-divides the frozen projection's pool for the adaptive arm "
+                                 "adaptive_b3_overlay.py and aqft_primitive.py; it re-divides the frozen projection's pool "
+                                 "for the adaptive arm "
                                  "the frozen module never priced and edits no frozen byte",
     EXPORT + "receipt_origin.py": "reads the repository state for the receipt stamp, not a price input",
     EXPORT + "synthesis_table.py": "self-checks the table against pin.json (both frozen)",

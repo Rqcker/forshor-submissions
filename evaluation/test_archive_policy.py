@@ -1467,6 +1467,14 @@ def test_the_request_names_the_axis():
     assert "overflow" not in ap.axes_of_request({"archive": {}})
 
 
+def test_the_request_names_the_primitive_it_was_priced_with():
+    """The archive's primitive axis is the selector's own primitive: catalyticB2 or adaptiveB3. Fails if an adaptive-b3 key
+    is not read (an adaptiveB3 entry archived under another key, or a publisher that cannot read its own request)."""
+    sel = {"schema": "forshor.primitive-selection/v1", "scope": "pp"}
+    assert ap.axes_of_request({"archive": {"primitive": {**sel, "backend": "catalytic-b2"}}})["full_primitive"] == "catalyticB2"
+    assert ap.axes_of_request({"archive": {"primitive": {**sel, "backend": "adaptive-b3"}}})["full_primitive"] == "adaptiveB3"
+
+
 def test_a_ptp_shave_entry_is_its_own_boards_result(tmp_path):
     # The ancilla-free PhaseTripleProduct: an entry of the ptp board, beside the plain entry of the same policy.
     checkout = plain(tmp_path)

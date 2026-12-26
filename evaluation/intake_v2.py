@@ -653,31 +653,35 @@ def leaf_qualification(document: Any) -> Optional[Dict[str, Any]]:
             "pricingRule": pricer.RULE, "ruleSha256": pricer.rule_fingerprint(), "publishable": True}
 
 
-#: The pair a full-board primitive is not priced with, refused by ForShor's name (Lean's `Shor.OptIn.aqftExclusive`), on
-#: the verifier route and again at publication.
-PRIMITIVE_AQFT_REFUSAL = ("R:exclusive: submittedAqftDriver and submittedPrimitive are both set, and that pair is not "
-                          "qualified (Shor.OptIn.aqftExclusive): remove one of them")
+#: A full-board primitive beside an approximate-QFT driver: both priced primitives are, on either multiplication (Lean's
+#: `Shor.OptIn.aqftExclusive` is discharged for every pair); only a selector that names neither is refused here.
+PRIMITIVE_AQFT_REFUSAL = ("R:exclusive: submittedAqftDriver beside a submittedPrimitive that is neither catalyticB2 nor "
+                          "adaptiveB3: no such primitive is priced; remove one of them")
+#: The v1 guard's text, kept byte for byte (the freed-shape corpus records it). Either priced primitive beside a catalytic
+#: phase-product step is priced on the reference multiplication (`steps_compose.check_full_board_primitive_beside`, Lean's
+#: `Shor.OptIn.catalyticStepPrimitive` being discharged), and every live route calls that composed check; it falls back to
+#: this guard only for a selector that names neither priced primitive.
 PRIMITIVE_CATALYTIC_STEP_REFUSAL = (
     "R:catalytic-step-primitive: submittedPrimitive is refused together with a catalytic phase-product step "
     "(Shor.OptIn.catalyticStepPrimitive): the primitive re-synthesises the phase-product leaf rotations that the catalytic "
     "step replaces, and the two are not priced together; remove submittedPrimitive, or the catalytic step")
+PRIMED_BACKENDS = ("catalytic-b2", "adaptive-b3")
 
 
 def check_full_board_primitive_beside(document: Any) -> None:
-    """A compiled export naming a full-board primitive names nothing it is not priced with: no approximate-QFT driver on
-    either multiplication and no catalytic phase-product step. A global synthesis method beside it is priced on the
+    """A compiled export naming a full-board primitive names nothing it is not priced with. Beside an approximate-QFT driver
+    either priced primitive is admitted, on the hybrid (the driver is its cuts) and on the reference multiplication
+    (`export_v2.aqft_primitive`, `export_v2.full_board_b3.project_aqft`); a catalytic phase-product step is left to the
+    steps composition (`check_full_board_primitive_beside_composed`). A global synthesis method beside it is priced on the
     rotations it does not kick (`full_leaf_overlay.expected_with`). Raises `Refused`."""
     if not isinstance(document, dict) or PRIMITIVE_KEY not in document:
         return
-    # freeing:C1 begin -- beside the hybrid the driver is its cuts, and catalyticB2 is priced on them
-    # freeing:C5 begin
-    # catalyticB2 beside the driver on the reference multiplication is priced (`export_v2.aqft_primitive`); any other primitive
-    # spelling (adaptiveB3) beside a driver stays refused by name.
-    reference_b2 = (isinstance(document.get(PRIMITIVE_KEY), dict) and document[PRIMITIVE_KEY].get("backend") == "catalytic-b2")
-    if AQFT_KEY in document and document.get(COMPARATOR_KEY) != COMPARATOR_LABEL and not reference_b2:
-    # freeing:C1 end
+    # freeing:C1 freeing:C5 begin -- beside the hybrid the driver is its cuts; on the reference run each priced primitive
+    # has its driver composition
+    priced = isinstance(document.get(PRIMITIVE_KEY), dict) and document[PRIMITIVE_KEY].get("backend") in PRIMED_BACKENDS
+    if AQFT_KEY in document and document.get(COMPARATOR_KEY) != COMPARATOR_LABEL and not priced:
         raise Refused("format", PRIMITIVE_AQFT_REFUSAL)
-    # freeing:C5 end
+    # freeing:C1 freeing:C5 end
     if FULL_RUN_KEY in document:
         selection = document[FULL_RUN_KEY]
         body = selection.get("design") if isinstance(selection, dict) else None
@@ -892,7 +896,7 @@ def check_driver_composed(printed: Any) -> None:
       verifier's readout flag refuses), and with nothing else: no other full-run design, no catalyticB2 or uniform leaf, no leaf
       (`R:semiclassical`, `R:exclusive`, `R:leaf-aqft`). Lean offers the designs of `coherentOffered` beside the coherent readout, but
       no board prices them beside a driver.
-    * On the semiclassical reference run catalyticB2 (the uniform leaf) beside a driver is priced with no QFT design and no catalytic step
+    * On the semiclassical reference run either primitive (catalyticB2, the uniform leaf, or adaptiveB3) beside a driver is priced with no QFT design and no catalytic step
       (`R:exclusive`) and no synthesis method (`R:aqft-synthesis`); a rotations leaf beside a driver is priced with no QFT design and no
       catalytic step (`R:leaf-aqft`)."""
     if not isinstance(printed, dict) or AQFT_KEY not in printed or printed.get(COMPARATOR_KEY) == COMPARATOR_LABEL:
@@ -901,6 +905,9 @@ def check_driver_composed(printed: Any) -> None:
     leaf = printed.get(LEAF_KEY)
     rotations_leaf = isinstance(leaf, dict) and leaf.get("form") == "rotations"
     b2 = PRIMITIVE_KEY in printed
+    sel = printed.get(PRIMITIVE_KEY)
+    name = {"catalytic-b2": "catalyticB2", "adaptive-b3": "adaptiveB3"}.get(sel.get("backend") if isinstance(sel, dict) else None,
+                                                                          "the primitive")
     try:
         if printed.get("submitted_readout") != "semiclassical":
             if FULL_RUN_KEY in printed and not _coherent_exponent_design_only(printed):
@@ -908,7 +915,7 @@ def check_driver_composed(printed: Any) -> None:
                                  "coherent readout with the exponent design alone, and the full-run design names more (a family, a "
                                  "catalytic step or a synthesis method); declare the semiclassical readout for them")
             if b2:
-                raise ValueError("R:exclusive: catalyticB2 beside the driver is priced on the semiclassical reference run only")
+                raise ValueError(f"R:exclusive: {name} beside the driver is priced on the semiclassical reference run only")
             if rotations_leaf:
                 raise ValueError("R:leaf-aqft: a rotations leaf beside the driver is priced on the semiclassical reference run's driver block")
             return
@@ -918,9 +925,9 @@ def check_driver_composed(printed: Any) -> None:
         rest, methods = fallback_overlay.split_rotations(selection)
         designed = bool(full_run_design.design_of(rest)) or bool(steps_compose._document_steps(printed))
         if b2 and designed:
-            raise ValueError("R:exclusive: catalyticB2 beside a driver and a full-run QFT design is not priced")
+            raise ValueError(f"R:exclusive: {name} beside a driver and a full-run QFT design is not priced")
         if b2 and methods:
-            raise ValueError("R:aqft-synthesis: a synthesis method beside a driver and catalyticB2 is not priced")
+            raise ValueError(f"R:aqft-synthesis: a synthesis method beside a driver and {name} is not priced")
         if rotations_leaf and designed:
             raise ValueError("R:leaf-aqft: a rotations leaf beside a driver and a full-run QFT design is not priced")
     except ValueError as error:
@@ -996,7 +1003,7 @@ def check_sliced_beside(printed: Any) -> None:
     if PRIMITIVE_KEY in printed:
         # freeing:D5 begin
         selection = printed.get(PRIMITIVE_KEY, {})
-        if not (selection.get("scope") == "pp" and selection.get("backend") == "catalytic-b2"):
+        if not (selection.get("scope") == "pp" and selection.get("backend") in ("catalytic-b2", "adaptive-b3")):
             refuse("full-primitive" if selection.get("scope") == "pp" else "primitive")
         # freeing:D5 end
     if FULL_RUN_KEY in printed:
@@ -3512,10 +3519,14 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         pp_entry = declared_pp_entry_of(v)
         archived = archive_write(v, readout="semiclassical" if measured else "coherent",
                                  # freeing:F3 begin
-                                 primitive="catalyticB2" if pp_preparation is not None or ptp_selection is not None
-                                 or (overflow == "shave" and full_primitive is not None) else
-                                 # the probe reprices the PhaseProduct row too, with no preparation words
-                                 "adaptiveB3" if (full_primitive or {}).get("backend") == "adaptive-b3" else None,
+                                 # the archived primitive is the one the selection names: catalyticB2 with its preparation
+                                 # words, or the primitive a triple-board or ancilla-free selection declares (the probe
+                                 # reprices the PhaseProduct row too, with no preparation words)
+                                 primitive="catalyticB2" if pp_preparation is not None else
+                                 primitive_overlay_name(ptp_selection) if ptp_selection is not None else
+                                 primitive_overlay_name(full_primitive)
+                                 if full_primitive is not None and (overflow == "shave"
+                                                                    or full_primitive.get("backend") == "adaptive-b3") else None,
                                  design=design,
                                  # freeing:F3 end
                                  **({"comparator": comparator} if comparator is not None else {}),
