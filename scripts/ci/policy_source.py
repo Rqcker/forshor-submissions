@@ -428,6 +428,135 @@ def shave_boards():
     return frozenset(entry.get('boards', ())) if isinstance(entry, dict) else frozenset()
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# The Lean-pin opt-in gate. The verifier compiles a submission in the ForShor commit `pinned_forshor_ref()` names, and
+# every pair that commit's `Shor.OptIn` (and `Shor.ShaveRule.shavePrimitivePTP`) refuses is refused here, before any
+# build, with the message that commit's check prints, word for word (`MenuRules.lean`, `policyRules` / `treeRules` /
+# `ptpRules`). The pricing code beside these pairs stays in the tree; it is reached only once the pin lifts the rule.
+#
+# `OPTIN_LIFTED_AT_PIN` is the one switch: ForShor commit -> the rules that commit no longer refuses. A commit it does not
+# list lifts nothing (fail closed), so moving `evaluation/policy-trees.json` to a commit that is not listed keeps every
+# pair refused. Add an entry only for a commit whose `Shor.OptIn` has been read and found to return `true` for the rule.
+# ---------------------------------------------------------------------------------------------------------------------
+
+#: rule -> (the pinned Lean definition, its `MenuRules` check name, the intake's refusal id, the pinned Lean message).
+OPTIN_PINNED_RULES = {
+    'exclusive': (
+        'Shor.OptIn.exclusive', 'fullRun_primitive_exclusive', 'R:exclusive',
+        'submittedFullRunDesign and submittedPrimitive := .adaptiveB3 are both set, and that pair is not '
+        'qualified (Shor.OptIn.exclusive): adaptiveB3 is a standalone-board primitive, priced on the '
+        'standalone PhaseProduct board, and the full order-finding board does not take it. Use .catalyticB2 '
+        '(deterministic worst case), or remove one of them.'),
+    'comparatorExclusive': (
+        'Shor.OptIn.comparatorExclusive', 'comparator_primitive_exclusive', 'R:comparator-exclusive',
+        'submittedComparator := .hrsPPHybrid and submittedPrimitive := .adaptiveB3 are both set, and that '
+        'pair is not qualified (Shor.OptIn.comparatorExclusive): adaptiveB3 is a standalone-board primitive, '
+        'and the hybrid is priced on the full order-finding board, which does not take it. Use .catalyticB2 '
+        '(deterministic worst case), or remove one of them.'),
+    'comparatorCatalyticStep': (
+        'Shor.OptIn.comparatorCatalyticStep', 'comparator_catalytic_step', 'R:comparator-catalytic-step',
+        'submittedComparator := .hrsPPHybrid is refused together with a catalytic `step4` '
+        '(Shor.OptIn.comparatorCatalyticStep): beside the hybrid a catalytic phase-product step names its '
+        "Step 1, 2 or 5 product, and Step 4 is the streamed comparator's own product, which a catalytic step "
+        'does not name. Remove the catalytic `step4` from submittedFullRunDesign, or keep the scratch '
+        'comparator.'),
+    'catalyticStepPrimitive': (
+        'Shor.OptIn.catalyticStepPrimitive', 'catalytic_step_primitive', 'R:catalytic-step-primitive',
+        'submittedPrimitive := .adaptiveB3 is refused together with a catalytic phase-product step '
+        '(Shor.OptIn.catalyticStepPrimitive): adaptiveB3 is a standalone-board primitive, and the full '
+        'order-finding board does not take it. Use .catalyticB2, which is priced beside a catalytic step, or '
+        'remove one of them.'),
+    'primitiveGlobalSynthesis': (
+        'Shor.OptIn.primitiveGlobalSynthesis', 'primitive_global_synthesis', 'R:primitive-global-synthesis',
+        'submittedPrimitive := .adaptiveB3 is refused together with a global synthesis method '
+        '(Shor.OptIn.primitiveGlobalSynthesis): adaptiveB3 is a standalone-board primitive, and the full '
+        'order-finding board does not take it. Use .catalyticB2, which the global method is priced beside (it '
+        'then names the rotations outside the phase-product leaves), or remove one of them.'),
+    'aqftExclusive': (
+        'Shor.OptIn.aqftExclusive', 'aqft_primitive_exclusive', 'R:aqft-exclusive',
+        'submittedAqftDriver and submittedPrimitive := .adaptiveB3 are both set, and that pair is not '
+        'qualified (Shor.OptIn.aqftExclusive): adaptiveB3 is a standalone-board primitive, and the full '
+        'order-finding board does not take it. Use .catalyticB2 (deterministic worst case), or remove one of '
+        'them.'),
+    'aqftSynthesis': (
+        'Shor.OptIn.aqftSynthesis', 'aqft_synthesis', 'R:aqft-synthesis',
+        'submittedAqftDriver is refused together with a synthesis method on a family it approximates '
+        '(Shor.OptIn.aqftSynthesis): a method on the `workRotations`, `dataRotations` or `scratchRotations` '
+        'field of a role the driver approximates (work, dataCarry, scratch) would synthesise the transforms '
+        'the driver rebuilds a second time. Remove that rotation method, or the driver, or select '
+        'submittedComparator := .hrsPPHybrid, which takes the driver beside methods. The global `synthesis` '
+        "field, the steps' methods and the other families' rotation fields are accepted beside the driver."),
+    'shavePrimitivePTP': (
+        'Shor.ShaveRule.shavePrimitivePTP', 'shave_primitive', 'R:shave-primitive',
+        'submittedOverflow := .shave together with submittedPrimitive := .adaptiveB3 is not accepted on the '
+        'PhaseTripleProduct board (R:shave-primitive, Shor.ShaveRule.shavePrimitivePTP): its T is an expected '
+        'count (a repeat-until-success atlas), which the board does not score, as at .grow. Use .catalyticB2 '
+        '(the kick-form PTP, deterministic T), or remove one of the two declarations.'),
+}
+
+#: ForShor commit -> the `OPTIN_PINNED_RULES` that commit no longer refuses. The verifier's pin (6230a6a) lifts none.
+OPTIN_LIFTED_AT_PIN = {
+    "6230a6a4981a3395f9d195edd571e5e3b91863c9": frozenset(),
+}
+
+#: The rules a pin move to a ForShor commit carrying the B3-rankable opt-in lift would free (each returns `true` there);
+#: `shavePrimitivePTP` is not among them. An entry of `OPTIN_LIFTED_AT_PIN` names these once such a commit is pinned.
+OPTIN_B3_RANKABLE_LIFT = frozenset({'exclusive', 'comparatorExclusive', 'comparatorCatalyticStep', 'catalyticStepPrimitive',
+                                    'primitiveGlobalSynthesis', 'aqftExclusive', 'aqftSynthesis'})
+_OPTIN_B3 = re.compile(r"(?<![\w'])submittedPrimitive[ \t]*(?::[ \t]*(?:Shor\.)?PrimitiveSynthesis[ \t]*)?:=[ \t]*"
+                       r"(?:\.|(?:Shor\.)?PrimitiveSynthesis\.)adaptiveB3(?![\w'])")
+_OPTIN_GLOBAL_METHOD = re.compile(r"(?<![\w'.])synthesis[ \t]*:=[ \t]*some[ \t]*\(?[ \t]*(?:\.|(?:Shor\.)?RotationBackend\.)"
+                                  r"(?:fallback|mixedFallback|direct)(?![\w'])")
+
+
+def optin_lifted(ref=None):
+    """The `OPTIN_PINNED_RULES` the ForShor commit `ref` (default: the verifier's pin) no longer refuses; none for a commit
+    `OPTIN_LIFTED_AT_PIN` does not list."""
+    return OPTIN_LIFTED_AT_PIN.get(pinned_forshor_ref() if ref is None else ref, frozenset())
+
+
+def optin_refused(text):
+    """The `OPTIN_PINNED_RULES` comment-stripped `text` breaks, in the order the pinned check reports them (lifted or not).
+    Read lexically, as Lean reads the resolved values: `adaptiveB3` declared as the primitive, a non-default full-run
+    design, the HRS-PP-hybrid, a catalytic phase-product step, a global synthesis method, an approximate-QFT driver role
+    and the synthesis method on that role's family, and `.shave`."""
+    residual = without_default_selectors(text)
+    boards = _BOARD_NAMESPACE.findall(text)
+    b3 = _OPTIN_B3.search(residual) is not None
+    if boards == ['PTPPolicySubmission']:
+        return ['shavePrimitivePTP'] if b3 and _declares_shave(text) else []
+    if not boards or boards[0] not in ('PolicySubmission', TREE_NAMESPACE):
+        return []
+    try:
+        hybrid = hybrid_declared(text)
+    except ValueError:
+        hybrid = False
+    design = FULL_RUN_SELECTOR.search(residual) is not None
+    steps = [m[0] for m in _CATALYTIC_STEP.finditer(residual)] if design else []
+    roles = _driver_roles(text)
+    method_on_role = any(re.search(rf"(?<![\w'.]){_ROLE_FAMILY[role]}Rotations[ \t]*:=[ \t]*\(?[ \t]*{_METHOD_VALUE.pattern}",
+                                   residual) for role in roles)
+    broken = {
+        'exclusive': b3 and design,
+        'comparatorExclusive': b3 and hybrid,
+        'comparatorCatalyticStep': hybrid and 'step4' in steps,
+        'catalyticStepPrimitive': b3 and bool(steps),
+        'primitiveGlobalSynthesis': b3 and design and _OPTIN_GLOBAL_METHOD.search(residual) is not None,
+        'aqftExclusive': b3 and bool(roles),
+        'aqftSynthesis': not hybrid and method_on_role,
+    }
+    return [rule for rule in OPTIN_PINNED_RULES if broken.get(rule)]
+
+
+def check_optin_pinned(text, ref=None):
+    """Refuse comment-stripped `text` when it declares a pair the pinned ForShor refuses and the pin has not lifted
+    (`optin_lifted`), with that commit's own message for each rule it breaks. Raises `ValueError`."""
+    lifted = optin_lifted(ref)
+    refused = [rule for rule in optin_refused(text) if rule not in lifted]
+    if refused:
+        raise ValueError(' '.join(f'{OPTIN_PINNED_RULES[r][2]}: {OPTIN_PINNED_RULES[r][3]}' for r in refused))
+
+
 #: What an ancilla-free PhaseProduct is not priced beside, by name (`R:shave-<key>`). `selectiveKick` is refused for good (its
 #: shell re-implements the arithmetic the shaved lowering rewrites); the others are not offered yet.
 SHAVE_BESIDE = {
@@ -2213,6 +2342,7 @@ def validate(source, *, qualify_full_run=False, windowing_intake=None):
         if ('submittedDesign' in default_selectors(text)[1]
                 and 'submittedDesign' in default_selectors(text, forms=_MEASURED_FORMS, declarations=_MEASURED_DECL)[1]):
             raise ValueError(f'{READOUT_REFUSAL}: {_twice(text, "submittedDesign")}')
+        check_optin_pinned(text)       # last: a pair the pinned ForShor refuses, in its words (`OPTIN_LIFTED_AT_PIN`)
         return
     design_full_run = False if qualify_full_run else check_full_run_selector(text)
     default_full_run = design_full_run or 'submittedFullRunDesign' in default_selectors(text)[1]
@@ -2282,6 +2412,10 @@ def validate(source, *, qualify_full_run=False, windowing_intake=None):
     if ('submittedDesign' in default_selectors(text)[1]
             and 'submittedDesign' in default_selectors(text, forms=_MEASURED_FORMS, declarations=_MEASURED_DECL)[1]):
         raise ValueError(f'{READOUT_REFUSAL}: {_twice(text, "submittedDesign")}')
+    # Last, so every refusal above keeps its text: a pair the pinned ForShor refuses that nothing above refused is refused in
+    # that commit's words (`OPTIN_LIFTED_AT_PIN`). The full-run qualification route builds the design in Lean itself.
+    if not qualify_full_run:
+        check_optin_pinned(text)
 
 
 def main():

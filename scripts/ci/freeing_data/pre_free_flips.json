@@ -3663,6 +3663,60 @@
      "source": "extra|K-SLICED/leaf-cma|*"
     }
    ]
+  },
+  {
+   "flips": [],
+   "newIds": [
+    "aqft-exclusive",
+    "comparator-catalytic-step",
+    "comparator-exclusive"
+   ],
+   "newSources": [],
+   "note": "the Lean-pin opt-in gate (policy_source.OPTIN_LIFTED_AT_PIN): every pair the verifier's pinned ForShor refuses (Shor.OptIn, Shor.ShaveRule.shavePrimitivePTP) is refused last in the source gate and in the Lean-source bridge, in that commit's own words; each rule takes its own id",
+   "removedIds": [],
+   "row": "PIN",
+   "siteChanges": [
+    {
+     "id": "aqft-synthesis",
+     "sites": {
+      "evaluation/export_v2/aqft_expected.py": 2,
+      "evaluation/export_v2/aqft_leaf.py": 1,
+      "evaluation/export_v2/shave_aqft_driver.py": 1,
+      "evaluation/export_v2/steps_compose.py": 2,
+      "evaluation/intake_v2.py": 3,
+      "scripts/ci/policy_source.py": 2
+     }
+    },
+    {
+     "id": "catalytic-step-primitive",
+     "sites": {
+      "evaluation/export_v2/full_board_primitive.py": 1,
+      "evaluation/export_v2/steps_compose.py": 1,
+      "evaluation/intake_v2.py": 1,
+      "scripts/ci/policy_source.py": 1
+     }
+    },
+    {
+     "id": "exclusive",
+     "sites": {
+      "evaluation/export_v2/aqft_primitive.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 3,
+      "evaluation/export_v2/hybrid_census.py": 1,
+      "evaluation/export_v2/request.py": 1,
+      "evaluation/intake_v2.py": 1,
+      "scripts/ci/policy_source.py": 1
+     }
+    },
+    {
+     "id": "primitive-global-synthesis",
+     "sites": {
+      "evaluation/export_v2/full_board_primitive.py": 1,
+      "evaluation/intake_v2.py": 1,
+      "scripts/ci/policy_source.py": 1
+     }
+    }
+   ],
+   "textChanges": []
   }
  ],
  "schema": "freeing.pre-free-flips/v1"

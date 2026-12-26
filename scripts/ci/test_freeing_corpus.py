@@ -469,9 +469,10 @@ class Data(unittest.TestCase):
         self.assertEqual(fpf.validate_flips(live), [])
         plan = {r["row"]: r for r in json.loads(fc.PLAN.read_text(encoding="utf-8"))["rows"]}
         for r in live["rows"]:
-            if r["row"] in ("INT", "AF", "WIN", "B3R", "FB3"):      # freeing:integration -- the integration row only records the resulting refusal sites;
+            if r["row"] in ("INT", "AF", "WIN", "B3R", "FB3", "PIN"):      # freeing:integration -- the integration row only records the resulting refusal sites;
                 # AF (the ancilla-free PhaseProduct), WIN (the windowed board), B3R (the adaptive primitive on the
-                # ranked boards) and FB3 (the adaptive primitive's full-board rule) are no freeing rows: they flip nothing
+                # ranked boards), FB3 (the adaptive primitive's full-board rule) and PIN (the Lean-pin opt-in gate) are no
+                # freeing rows: they flip nothing
                 # and declare their ids only
                 self.assertEqual((r["flips"], r["textChanges"], r["newSources"]), ([], [], []))
                 continue

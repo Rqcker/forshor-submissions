@@ -1098,6 +1098,7 @@ def translate_lean_source(source: str) -> Dict[str, Any]:
         sliced = policy_source.check_sliced_selector(stripped)
         overflow = policy_source.check_overflow_selector(stripped)
         pp_entry = policy_source.check_pp_entry_selector(stripped)
+        policy_source.check_optin_pinned(stripped)   # the pinned ForShor's refusals, in its words (`OPTIN_LIFTED_AT_PIN`)
     except ValueError as err:
         _reject(str(err))
         raise AssertionError("unreachable")
