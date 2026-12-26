@@ -2850,29 +2850,6 @@ def _build_pp_primitive_block(
     }
 
 
-def _b2_summary_of_slots(bill: dict[str, Any]) -> dict[str, Any]:
-    """The B2 summary of a per-slot (hybrid partition) bill: its kicked sites, its one width and its phase T, the
-    preparation T. Every B2 row must charge 4 (b2 - 3) + 1 per site at one width b2, with b2 - 3 the resident gradient."""
-    rows = bill["attribution"]
-    b2_rows = [r for r in rows if r.get("owner") == "B2"]
-    if not b2_rows or any(r.get("method") != "catalytic-b2" for r in b2_rows):
-        raise RuntimeError("a per-slot catalyticB2 bill names no B2 rows")
-    sites = sum(int(r["b2_sites"]) for r in b2_rows)
-    phase_t = sum(int(r["b2_phase_T"]) for r in b2_rows)
-    widths = {(int(r["b2_phase_T"]) // int(r["b2_sites"]) - 1) // 4 + 3 for r in b2_rows if int(r["b2_sites"]) > 0}
-    if len(widths) != 1:
-        raise RuntimeError(f"per-slot catalyticB2 rows disagree on the width: {sorted(widths)}")
-    b2 = widths.pop()
-    if any(int(r["b2_phase_T"]) != int(r["b2_sites"]) * (4 * (b2 - 3) + 1) or int(r["b2_sites"]) != int(r["rotations"])
-           for r in b2_rows):
-        raise RuntimeError("a per-slot catalyticB2 row does not charge 4 (b2 - 3) + 1 at each of its rotations")
-    # One resident gradient serves B2 and every catalytic step beside it: the widest of b2 - 3 and the steps' W.
-    widest = max([b2 - 3] + [int(c["W"]) for c in (bill.get("changes") or {}).values() if c.get("kind") == "catalytic_step"])
-    if int(bill["catalyst"]) != widest or int((bill.get("allocation") or {}).get("resident_gradient", widest)) != widest:
-        raise RuntimeError("the per-slot catalyticB2 gradient is not the widest of b2 - 3 and its catalytic steps' W")
-    return {"B2": {"sites": sites, "b": b2, "phase_T": phase_t}, "prep_T": float(bill["prep_T"])}
-
-
 AF_PRIMITIVE_RULE = "shave-rust-primitive/v1"
 # The ancilla-free walk's operand registers: two (PhaseProduct) or three (PhaseTripleProduct) 2048-bit operands.
 AF_WALK_QUBITS = {"pp": 2 * 2048, "ptp": 3 * 2048}
@@ -3003,6 +2980,29 @@ def build_af_run_kick_block(full_run: dict[str, Any], bill: dict[str, Any], delt
             "qubits": registers + peak_extra}
 
 
+def _b2_summary_of_slots(bill: dict[str, Any]) -> dict[str, Any]:
+    """The B2 summary of a per-slot (hybrid partition) bill: its kicked sites, its one width and its phase T, the
+    preparation T. Every B2 row must charge 4 (b2 - 3) + 1 per site at one width b2, with b2 - 3 the resident gradient."""
+    rows = bill["attribution"]
+    b2_rows = [r for r in rows if r.get("owner") == "B2"]
+    if not b2_rows or any(r.get("method") != "catalytic-b2" for r in b2_rows):
+        raise RuntimeError("a per-slot catalyticB2 bill names no B2 rows")
+    sites = sum(int(r["b2_sites"]) for r in b2_rows)
+    phase_t = sum(int(r["b2_phase_T"]) for r in b2_rows)
+    widths = {(int(r["b2_phase_T"]) // int(r["b2_sites"]) - 1) // 4 + 3 for r in b2_rows if int(r["b2_sites"]) > 0}
+    if len(widths) != 1:
+        raise RuntimeError(f"per-slot catalyticB2 rows disagree on the width: {sorted(widths)}")
+    b2 = widths.pop()
+    if any(int(r["b2_phase_T"]) != int(r["b2_sites"]) * (4 * (b2 - 3) + 1) or int(r["b2_sites"]) != int(r["rotations"])
+           for r in b2_rows):
+        raise RuntimeError("a per-slot catalyticB2 row does not charge 4 (b2 - 3) + 1 at each of its rotations")
+    # One resident gradient serves B2 and every catalytic step beside it: the widest of b2 - 3 and the steps' W.
+    widest = max([b2 - 3] + [int(c["W"]) for c in (bill.get("changes") or {}).values() if c.get("kind") == "catalytic_step"])
+    if int(bill["catalyst"]) != widest or int((bill.get("allocation") or {}).get("resident_gradient", widest)) != widest:
+        raise RuntimeError("the per-slot catalyticB2 gradient is not the widest of b2 - 3 and its catalytic steps' W")
+    return {"B2": {"sites": sites, "b": b2, "phase_T": phase_t}, "prep_T": float(bill["prep_T"])}
+
+
 def _build_full_primitive_block(
     full_run: dict[str, Any],
     b2_bill: dict[str, Any],
@@ -3071,6 +3071,9 @@ def _build_full_primitive_block(
         raise RuntimeError(f"full catalyticB2 phase_T mismatch: derived={b2_t} vs forshor={b2_info['phase_T']}")
 
     cat_parent = (hybrid or readout_qft or qft or {}).get("catalyst")
+    if cat_parent is None and aqft is not None and (((aqft.get("design") or {}).get("catalyst") or {}).get("phaseSteps")):
+        # Beside the driver's catalytic steps B2 shares the steps' gradient register (`steps_compose`).
+        cat_parent = aqft["design"]["catalyst"]
     b_families = int(cat_parent["b"]) if cat_parent else None
     b_res = max(b_families or 0, b2)
     reg_q = b_res if b_families is not None else (b2 - 3)

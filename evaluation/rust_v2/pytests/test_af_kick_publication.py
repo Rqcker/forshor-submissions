@@ -29,8 +29,8 @@ DATA = Path(__file__).resolve().parent / "data"
 DELTAS = ("1e-2", "3e-4", "1e-4", "1e-6")
 
 
-def _replay_runner(name: str):
-    recorded = json.loads(gzip.decompress((DATA / f"af_kick_{name}_replay.json.gz").read_bytes()))
+def replay_runner(stem: str):
+    recorded = json.loads(gzip.decompress((DATA / f"{stem}_replay.json.gz").read_bytes()))
 
     def runner(_binary: Path, payload: Dict[str, Any], _catalog: Path | None = None):
         key = epoch_rust.sha256_canonical(payload)
@@ -44,10 +44,11 @@ def _replay_runner(name: str):
     return runner
 
 
-def _verify_and_publish(tmp_path: Path, name: str):
-    runner = _replay_runner(name)
+def verify_and_publish(tmp_path: Path, stem: str):
+    """verify_only then publish_from for `data/<stem>_submission.json` on its recorded replies: (sealed bills, sent rows)."""
+    runner = replay_runner(stem)
     src = tmp_path / "policy.json"
-    src.write_bytes((DATA / f"af_kick_{name}_submission.json").read_bytes())
+    src.write_bytes((DATA / f"{stem}_submission.json").read_bytes())
     dummy_bin = tmp_path / "forshor"
     dummy_bin.write_bytes(b"replayed-binary")
     v_out = tmp_path / "v.json"
@@ -76,7 +77,7 @@ def _verify_and_publish(tmp_path: Path, name: str):
 
 
 def test_pp_entry_publishes_the_kicked_full_run_its_verification_sealed(tmp_path: Path):
-    bills, rows = _verify_and_publish(tmp_path, "pp")
+    bills, rows = verify_and_publish(tmp_path, "af_kick_pp")
     assert sorted(rows) == sorted([("pp", d) for d in DELTAS] + [("full", d) for d in DELTAS])
     for d in DELTAS:
         pp = rows[("pp", d)]
@@ -93,7 +94,7 @@ def test_pp_entry_publishes_the_kicked_full_run_its_verification_sealed(tmp_path
 
 
 def test_ptp_entry_publishes_the_kick_on_the_three_operand_walk(tmp_path: Path):
-    bills, rows = _verify_and_publish(tmp_path, "ptp")
+    bills, rows = verify_and_publish(tmp_path, "af_kick_ptp")
     assert sorted(rows) == sorted(("ptp", d) for d in DELTAS)
     for d in DELTAS:
         item = rows[("ptp", d)]
@@ -112,7 +113,7 @@ def _full_bill():
 
 
 def _plain_run(tmp_path: Path):
-    _, rows = _verify_and_publish(tmp_path, "pp")
+    _, rows = verify_and_publish(tmp_path, "af_kick_pp")
     run = copy.deepcopy(rows[("full", "1e-2")]["panel"]["fullRun"])
     run.pop("afPrimitive")
     return run
