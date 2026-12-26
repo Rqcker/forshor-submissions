@@ -549,7 +549,7 @@ def verifier_release(pin: Optional[Dict[str, Any]] = None, *, pin_path: Optional
 QUOTIENT_STREAM_PRICED_EDITIONS = frozenset({
     "38cd635fed632ee2b06bbac18c4614a8ef08c1d5afa417dfa8ad37f0fe4badb6",  # v1.0.2
     "ae9352af4a3f44fdaa09196c050ee58f6959900b7811289ccc439b5bfdeb8b47",  # v1.0.3
-    "c9ee8884b7d2015154e1a3326a8228b1ecd14d3bc4ea603b4e95fbe41263a282",  # v1.1.0 (8cefe57; descends from v1.0.3 9ea23dc)
+    "c9ee8884b7d2015154e1a3326a8228b1ecd14d3bc4ea603b4e95fbe41263a282",  # v1.1.0 (06ad250; descends from v1.0.3 9ea23dc)
 })
 
 

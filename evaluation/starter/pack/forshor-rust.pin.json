@@ -4,7 +4,7 @@
  "release": "v1.1.0",
  "epoch": "forshor-rust-v1",
  "legacy_epoch": "ab1f8887b1b50e56",
- "commit": "8cefe5704529fd6a9842d8a724b786cef94c7c7b",
+ "commit": "06ad2505ef6548b28f93bb5b73269537869194de",
  "edition": "c9ee8884b7d2015154e1a3326a8228b1ecd14d3bc4ea603b4e95fbe41263a282",
  "d1_sources_sha256": "81decefbf71b046e82bc6664b8e31bd357d9b08c754a0b4393ebc9dda465b6e9",
  "release_base_url": "https://github.com/zapatacomputing/ForShor-Rust/releases/download/v1.1.0",
@@ -14,14 +14,14 @@
   "x86_64-unknown-linux-gnu": {
    "asset": "forshor-rust-v1.1.0-x86_64-unknown-linux-gnu.tar.gz",
    "binary": "forshor",
-   "tarball_sha256": "OWNER-PLACEHOLDER: sha256 of the published forshor-rust-v1.1.0-x86_64-unknown-linux-gnu.tar.gz",
-   "binary_sha256": "OWNER-PLACEHOLDER: sha256 of the forshor binary inside that tarball"
+   "tarball_sha256": "69c0c7f2beb489bbb3880614475d697d1450777da8a70eec432dcbddfe9b16dd",
+   "binary_sha256": "757ea365c5e371869f4bf656120f88ef182691ddf9f9d5ea144de5ac46c05167"
   },
   "aarch64-apple-darwin": {
    "asset": "forshor-rust-v1.1.0-aarch64-apple-darwin.tar.gz",
    "binary": "forshor",
-   "tarball_sha256": "OWNER-PLACEHOLDER: sha256 of the published forshor-rust-v1.1.0-aarch64-apple-darwin.tar.gz",
-   "binary_sha256": "OWNER-PLACEHOLDER: sha256 of the forshor binary inside that tarball"
+   "tarball_sha256": "46871c80aa01b9ee3cabbacb1b4b1196134a227e9ddac0ce99a0f0291d4f3479",
+   "binary_sha256": "f9135fb05fb8fdcf24825ef08f5812f9bb7c82a587699fafb98334d85aeb963d"
   }
  },
  "assurance": {
