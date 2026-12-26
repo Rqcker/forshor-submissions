@@ -8,8 +8,9 @@ supplied as in the compose replay):
   qubit's merged phase where the plain walk spends three rotations on a controlled phase; on the Order Finding board it is
   the B2u kick at every tap site of the ancilla-free J5 run (ForShor `KickForm.formOf .catalyticB2 = .b2u`, the form a
   uniform leaf selects), published beside the plain run as `fullRun.afPrimitive` at the price its verification sealed;
-* the PhaseTripleProduct starter entry at overflow "shave" with the catalytic-b2 primitive: the uniform B2 kick on the
-  three-operand walk (`shave.rustPrimitive`, 3 x 2048 operand qubits).
+* the PhaseTripleProduct starter entry at overflow "shave" with the catalytic-b2 primitive: that walk's own B2u kick form
+  too (ForShor `PTPKick.ptpKick`, `shave.rustPrimitive`): 3 x 2048 operand qubits, the slices' one fresh transient (their
+  controlled blocks are carried by the `and` form), and the catalyst with its carries.
 """
 from __future__ import annotations
 
@@ -101,8 +102,11 @@ def test_ptp_entry_publishes_the_kick_on_the_three_operand_walk(tmp_path: Path):
     for d in DELTAS:
         item = rows[("ptp", d)]
         prim = item["panel"]["shave"]["rustPrimitive"]
-        assert item["row"]["qubits"] == bills[f"ptp/{d}"]["Q"] == 3 * 2048 + prim["residentSlots"] + prim["carries"]
+        assert prim["form"] == "AF-B2u" and prim["transientQubits"] == 1 and prim["kickAnds"] > 0
+        assert item["row"]["qubits"] == bills[f"ptp/{d}"]["Q"] == 3 * 2048 + 1 + prim["residentSlots"] + prim["carries"]
         assert item["row"]["T"] == bills[f"ptp/{d}"]["T"] == prim["rankedT"]
+        # The kick form merges the walk's rotations; the plain walk stays the panel's census.
+        assert prim["sites"] < item["panel"]["gateCounts"]["rotation"] and item["row"]["T"] < item["panel"]["T"]
 
 
 def _full_bill():

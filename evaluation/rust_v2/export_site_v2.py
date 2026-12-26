@@ -2946,6 +2946,43 @@ B3_SITE_T = Fraction(114001, 100)
 B3_SITE_ALLOWANCE = Fraction(1, 225_000_000_000)
 
 
+def _kicked_walk_arithmetic(panel: dict[str, Any], bill: dict[str, Any], board: str, delta: str,
+                            backend: str) -> tuple[int, dict[str, Any]]:
+    """The kicked walk's Toffoli-class T, re-derived from the plain walk's panel, and the fields that show it.
+
+    The kick removes every rotation and keeps the walk's adders. On the PhaseProduct walk nothing is controlled, so its
+    arithmetic is the plain walk's. On the PhaseTripleProduct walk every slice tap is controlled: the plain walk spends
+    two Toffolis on each controlled phase (`ccp`), the kick form two on each `and` block (`kickAnds`, ForShor
+    `KickForm.block`'s controlled form), on one clean transient that the board must hold (`transientQubits`). The bill
+    counts each `and` block once among its ANDs and twice among its Toffolis; the plain walk's census must split into
+    the same adders and Toffolis plus whole controlled phases, its rotations three per pair phase and five per
+    controlled phase."""
+    k = bill.get("kick") or {}
+    counts = bill.get("counts") or {}
+    g = panel["gateCounts"]
+    base_t = int(panel["tBreakdown"]["tFromToffoliClass"])
+    kick_ands, transient = int(k.get("kick_ands", 0)), int(k.get("transient", 0))
+    walk_tof = int(counts["toffoli"]) - 2 * kick_ands
+    adder_ands = int(counts["and"]) - kick_ands
+    arithmetic = 4 * (walk_tof + adder_ands + 2 * kick_ands)
+    if (bill.get("controlled") or int(counts.get("rotation", 0)) or int(bill["base"]) != arithmetic
+            or walk_tof < 0 or adder_ands < 0 or base_t != 4 * (int(g["toffoli"]) + int(g.get("and", 0)))
+            or adder_ands != int(g.get("and", 0))):
+        raise RuntimeError(f"{backend} {board}/{delta}: the kicked walk's arithmetic is not the plain walk's")
+    if board == "pp":
+        if kick_ands or transient or arithmetic != base_t:
+            raise RuntimeError(f"{backend} {board}/{delta}: the PhaseProduct walk has no controlled tap to kick")
+        return arithmetic, {}
+    ccp2 = int(g["toffoli"]) - walk_tof
+    ccp = ccp2 // 2
+    pair_rotations = int(g["rotation"]) - 5 * ccp
+    if (transient != 1 or kick_ands <= 0 or ccp2 < 0 or ccp2 % 2 or ccp <= 0 or pair_rotations < 0
+            or pair_rotations % 3 or arithmetic != base_t - 8 * ccp + 8 * kick_ands):
+        raise RuntimeError(f"{backend} {board}/{delta}: the kicked slices are not the plain walk's controlled phases")
+    return arithmetic, {"walkToffoli": walk_tof, "controlledPhases": ccp, "kickAnds": kick_ands,
+                        "transientQubits": transient}
+
+
 def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board: str, delta: str) -> dict[str, Any]:
     """`panel.shave.rustPrimitive`: a primitive on an ancilla-free product walk, as ForShor-Rust prices it.
 
@@ -2954,7 +2991,10 @@ def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board:
     and 1 per site, one gradient preparation; deterministic). On an ancilla-free PhaseProduct walk that kick is the walk's
     own B2u kick form (ForShor `KickForm.formOf .catalyticB2 = .b2u`): the plain walk's three rotations per controlled
     phase, merged into one kick per pair parity and one per qubit's merged phase, so its sites are fewer than the walk's
-    rotations. adaptive-b3 is one repeat-until-success probe per site against
+    rotations. The PhaseTripleProduct walk is kicked the same way (ForShor `PTPKick.ptpKick`); its slices are controlled
+    products, each block carried by the `and` form on one clean transient, a fresh qubit on that board: two Toffolis per
+    `and` block replace the plain walk's two per controlled phase, and the kick adds the transient beside its own qubits.
+    adaptive-b3 is one repeat-until-success probe per site against
     the pinned atlas, 114001/100 expected T per site rounded up once over the census, the atlas's certified loss
     1/225000000000 per site within delta / 2, one probe qubit (an expectation). Every figure is re-derived here and again by
     the site's `checkPanel`; a bill that does not add up aborts the export."""
@@ -2973,14 +3013,15 @@ def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board:
             raise RuntimeError("adaptive-b3: the bill's atlas constants are not the pinned atlas's")
         if phase_t != math.ceil(sites * B3_SITE_T) or sites * B3_SITE_ALLOWANCE > half or not 0 < sites <= rotations:
             raise RuntimeError(f"adaptive-b3 {board}/{delta}: probe census does not add up")
-        ranked = base_t + phase_t
-        qubits = q_walk + probe
+        arithmetic, walk = _kicked_walk_arithmetic(panel, bill, board, delta, "adaptive-b3")
+        ranked = arithmetic + phase_t
+        qubits = q_walk + probe + walk.get("transientQubits", 0)
         if str(bill.get("T_kind", "")).lower() != "expected" or ranked != int(bill["T"]) or qubits != int(bill["Q"]):
             raise RuntimeError(f"adaptive-b3 {board}/{delta}: derived ({qubits}, {ranked}) vs forshor ({bill['Q']}, {bill['T']})")
         return {"rule": AF_PRIMITIVE_RULE, "backend": "adaptive-b3", "form": "AF-B3", "tKind": "expected",
-                "sites": sites, "arithmeticT": base_t, "phaseT": phase_t, "probeQubits": probe,
+                "sites": sites, "arithmeticT": arithmetic, "phaseT": phase_t, "probeQubits": probe,
                 "siteExpectedT": format_fraction(B3_SITE_T), "siteAllowance": format_fraction(B3_SITE_ALLOWANCE),
-                "atlasClaim": format_fraction(sites * B3_SITE_ALLOWANCE), "rankedT": ranked, "qubits": qubits}
+                "atlasClaim": format_fraction(sites * B3_SITE_ALLOWANCE), **walk, "rankedT": ranked, "qubits": qubits}
     if bill.get("kick", {}).get("form") == "b2u":
         k = bill["kick"]
         sites, w = int(k["sites"]), int(k["W"])
@@ -2988,14 +3029,11 @@ def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board:
         phase_t, prep_t = int(k["phase_T"]), float(k["prep_T"])
         quarter = DELTA_EXACT[delta] / 4
         rounding = PI_UPPER * sites / (1 << w)
-        ranked = base_t + phase_t + prep_t
-        qubits = q_walk + resident + carries
-        counts = bill.get("counts") or {}
-        if (bill.get("controlled") or int(counts.get("rotation", 0)) or int(bill["base"]) != base_t
-                or 4 * (int(counts["toffoli"]) + int(counts["and"])) != base_t):
-            raise RuntimeError(f"catalytic-b2 {board}/{delta}: the kicked walk's arithmetic is not the plain walk's")
+        arithmetic, walk = _kicked_walk_arithmetic(panel, bill, board, delta, "catalytic-b2")
+        ranked = arithmetic + phase_t + prep_t
+        qubits = q_walk + resident + carries + walk.get("transientQubits", 0)
         if (resident != w - 3 or carries != w - 3 or phase_t != sites * (4 * resident + 1)
-                or not 0 < sites <= rotations or rounding > quarter or 2 * quarter > half):
+                or not 0 < sites < rotations or rounding > quarter or 2 * quarter > half):
             raise RuntimeError(f"catalytic-b2 {board}/{delta}: kick census does not add up")
         if not math.isclose(prep_t, resident * ross_selinger_t(float(quarter) / resident) + 1, rel_tol=0, abs_tol=0.5):
             raise RuntimeError(f"catalytic-b2 {board}/{delta}: the gradient preparation is not its allowance")
@@ -3003,10 +3041,10 @@ def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board:
                 or not math.isclose(ranked, float(bill["T"]), rel_tol=0, abs_tol=1e-6)):
             raise RuntimeError(f"catalytic-b2 {board}/{delta}: derived ({qubits}, {ranked}) vs forshor ({bill['Q']}, {bill['T']})")
         return {"rule": AF_PRIMITIVE_RULE, "backend": "catalytic-b2", "form": "AF-B2u", "tKind": "deterministic",
-                "sites": sites, "arithmeticT": base_t, "phaseT": phase_t, "b": w, "residentSlots": resident,
+                "sites": sites, "arithmeticT": arithmetic, "phaseT": phase_t, "b": w, "residentSlots": resident,
                 "carries": carries, "prepT": prep_t, "roundingShare": format_fraction(quarter),
                 "prepBudget": format_fraction(quarter), "roundingUpper": format_fraction(rounding),
-                "rankedT": ranked, "qubits": qubits}
+                **walk, "rankedT": ranked, "qubits": qubits}
     attr = bill["attribution"]
     if attr.get("method") != "catalytic-b2" or attr.get("overflow") != "shave":
         raise RuntimeError(f"{board}/{delta}: not an ancilla-free primitive bill")
