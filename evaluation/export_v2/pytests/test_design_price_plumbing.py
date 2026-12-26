@@ -51,6 +51,14 @@ POLICY = DATA / "real/1bc92ac6e1e82ba3.policy.json"
 
 HEAD_SHA = "a" * 40
 
+#: The recorded hashes below are of panels priced under Python 3.12, the version the CI and the engine's pinned
+#: requirements run. A panel's usage shares divide each T by a float `sum()`, which Python 3.12 made compensated; an
+#: earlier interpreter's plain `sum()` prices the same policy to other last digits, and so other hashes, though no price
+#: moves. The tests that compare those hashes need Python 3.12 or later; the rest run everywhere.
+PY312_HASHES = pytest.mark.skipif(sys.version_info < (3, 12),
+                                  reason="the recorded panel hashes are Python 3.12's: its compensated float sum() fixes "
+                                         "the shares' last digits, which an earlier sum() does not reproduce")
+
 #: `canon.sha256_hex(mapping.panel_of(pricing.price_views(...)[board], verification={"stoMirror": None,
 #: "forshorPolicy": None}))` for `POLICY` at 792464f, every delta and both boards. The 1e-2 pair is exactly the
 #: recorded number; the other six were measured the same way on 792464f itself.
@@ -218,6 +226,7 @@ def test_a_design_bearing_document_completes_a_four_delta_publish_request(design
 
 
 @pytest.mark.slow
+@PY312_HASHES
 def test_the_three_non_design_deltas_are_byte_identical_to_792464f_with_and_without_a_design(
         design_request, no_design_request):
     """OBSTACLE 1's non-negotiable. The other three deltas are design-free panels of the same policy, so a
@@ -238,6 +247,7 @@ def test_the_three_non_design_deltas_are_byte_identical_to_792464f_with_and_with
 
 
 @pytest.mark.slow
+@PY312_HASHES
 def test_a_request_without_a_design_is_byte_identical_to_792464f_end_to_end(no_design_request):
     """The whole no-design request, every delta and both boards, against the hashes measured on 792464f. This
     is the statement that neither obstacle's fix perturbs a published price: `ranked_price_of` with neither
@@ -255,6 +265,7 @@ def test_a_request_without_a_design_is_byte_identical_to_792464f_end_to_end(no_d
 
 
 @pytest.mark.slow
+@PY312_HASHES
 def test_the_recorded_panel_hashes_still_price_at_792464f(policy, epoch_id):
     """The recorded measurement, re-verified on this branch and extended to all four deltas:
     `price_views` with no design at all, panelled with no mirror evidence. The 1e-2 pair is the recorded
@@ -336,6 +347,7 @@ def _differentiated(factor=0.5):
 
 
 @pytest.mark.slow
+@PY312_HASHES
 def test_a_differentiated_projection_moves_the_ranked_price_and_nothing_else(monkeypatch, policy_json):
     """OBSTACLE 2's real statement, through the seam. The 1e-2 full ROW tracks the projection; the 1e-2
     PANEL's own engine numbers do not move; the three other deltas do not move; the pp board does not move.
