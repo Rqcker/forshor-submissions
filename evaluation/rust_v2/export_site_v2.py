@@ -2530,7 +2530,9 @@ def b3_atlas_figures(exc: Any) -> Optional[dict[str, int]]:
             raise RuntimeError(f"a kick_b3_atlas refusal states several sets of figures: {sorted(found)}")
         return None
     sites, max_sites, required_ppb = (int(x) for x in found.pop())
-    delta = getattr(exc, "delta", None)
+    # A request without a `delta` key is the boards' own preset (`_build_cli_request`: an ancilla-free 1e-2 request
+    # carries none), so a refusal that names no delta is that preset's.
+    delta = getattr(exc, "delta", None) or "1e-2"
     if delta not in DELTA_EXACT:
         raise RuntimeError(f"a kick_b3_atlas refusal is for {delta!r}, which is not a preset of the boards")
     bound = int(B3_SITES_PER_UNIT_LOSS * DELTA_EXACT[delta] / 2)
@@ -2552,7 +2554,7 @@ def b3_atlas_board_skip(board: str, own_board: str, submitted: dict[str, Any], e
     if board == own_board or (submitted.get("submitted_primitive") or {}).get("backend") != "adaptive-b3":
         return None
     figures = b3_atlas_figures(exc)
-    if figures is None or getattr(exc, "delta", None) != "1e-2":
+    if figures is None or (getattr(exc, "delta", None) or "1e-2") != "1e-2":
         return None
     return {"rule": B3_ATLAS_SKIP_RULE, "board": _published_board(board), "reason": "kick_b3_atlas", **figures}
 
