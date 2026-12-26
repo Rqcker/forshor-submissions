@@ -42,6 +42,17 @@ def require_release_pin(pin: dict) -> None:
     for key in ("commitPlaceholder", "editionPlaceholder"):
         if pin.get(key):
             left.append(key)
+    # A value still written as a placeholder counts whether or not `ownerPlaceholders` lists it.
+    def literal(value, where):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                literal(v, f"{where}.{k}" if where else k)
+        elif isinstance(value, list):
+            for i, v in enumerate(value):
+                literal(v, f"{where}[{i}]")
+        elif isinstance(value, str) and "OWNER-PLACEHOLDER" in value and not where.startswith("ownerPlaceholders"):
+            left.append(where)
+    literal(pin, "")
     if left:
         raise PlaceholderPin("the pin still carries owner placeholders (" + ", ".join(sorted(set(left))) + "): fill them "
                              "from the published release and remove `ownerPlaceholders` before migrating")

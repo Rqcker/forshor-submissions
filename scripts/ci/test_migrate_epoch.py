@@ -18,6 +18,7 @@ def released_pin(tmp: Path) -> Path:
     come from the published release)."""
     pin = json.loads((REPO / "evaluation/rust_v2/forshor-rust.pin.json").read_text())
     pin.pop("ownerPlaceholders", None)
+    pin["releaseStatus"] = "synthetic-test-status"
     pin["d1SourcesSha256"] = "d" * 64
     for i, spec in enumerate(pin["targets"].values()):
         spec.pop("sha256Placeholder", None)
@@ -73,6 +74,15 @@ class MigrationRequest(unittest.TestCase):
         self.pin_path.write_text(json.dumps(pin))
         with self.assertRaises(migrate_epoch.PlaceholderPin):
             self.real_build(True, self.pin_path)
+        # A value still written as a placeholder refuses too, even when no list or flag names it.
+        unlisted = json.loads(self.pin_path.read_text())
+        next(iter(unlisted["targets"].values())).pop("sha256Placeholder", None)
+        unlisted["releaseStatus"] = "OWNER-PLACEHOLDER: unreleased"
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "pin.json"
+            path.write_text(json.dumps(unlisted))
+            with self.assertRaisesRegex(migrate_epoch.PlaceholderPin, "releaseStatus"):
+                self.real_build(True, path)
         sent = []
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"PUBLISHER_URL": "https://publisher/", "PUBLISHER_TOKEN": "t",
                                                                           "GITHUB_STEP_SUMMARY": str(Path(d) / "summary.md")}):
