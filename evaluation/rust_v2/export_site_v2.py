@@ -184,6 +184,9 @@ _MULTIPLIER_TAG_TO_TOPO: dict[str, str] = {
     "splitStep2FallbackStep4Kicks": "split_step_compare",
 }
 _SECONDARY_BUDGET_REFUSALS: tuple[str, ...] = (
+    # The adaptive-B3 atlas certifies a fixed loss per probe site, so a tighter preset admits fewer sites: a design
+    # priced at 1e-2 whose sites exceed what delta / 2 certifies at a tighter preset is not funded there.
+    "kick_b3_atlas",
     "oversubscribed_pool",
     "error_limit",
     "unfunded_rotations",
@@ -2874,27 +2877,51 @@ AF_PRIMITIVE_RULE = "shave-rust-primitive/v1"
 AF_WALK_QUBITS = {"pp": 2 * 2048, "ptp": 3 * 2048}
 
 
-def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board: str, delta: str) -> dict[str, Any]:
-    """`panel.shave.rustPrimitive`: catalytic B2 on the ancilla-free walk, as ForShor-Rust prices it.
+B3_SITE_T = Fraction(114001, 100)
+B3_SITE_ALLOWANCE = Fraction(1, 225_000_000_000)
 
-    The panel is the plain walk; the primitive replaces its rotations by the uniform B2 kick at the walk's sites (`b - 3`
-    resident catalyst slots and as many carries beside the walk's operands, 4 T per resident slot and 1 per site, one
-    gradient preparation; deterministic), and its price is the row's. Every figure is re-derived here and again by the
-    site's `checkPanel`; a bill that does not add up aborts the export."""
+
+def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board: str, delta: str) -> dict[str, Any]:
+    """`panel.shave.rustPrimitive`: a primitive on an ancilla-free product walk, as ForShor-Rust prices it.
+
+    The panel is the plain walk; the primitive replaces its rotations by kicks at the walk's sites and its price is the
+    row's. catalytic-b2 is the uniform B2 kick (`b - 3` resident catalyst slots and as many carries, 4 T per resident slot
+    and 1 per site, one gradient preparation; deterministic). adaptive-b3 is one repeat-until-success probe per site against
+    the pinned atlas, 114001/100 expected T per site rounded up once over the census, the atlas's certified loss
+    1/225000000000 per site within delta / 2, one probe qubit (an expectation). Every figure is re-derived here and again by
+    the site's `checkPanel`; a bill that does not add up aborts the export."""
     if board not in AF_WALK_QUBITS:
-        raise RuntimeError(f"an ancilla-free primitive is priced on a product board, not {board}")
+        raise RuntimeError(f"an ancilla-free primitive is priced on a product board's walk, not {board}")
     base_t = int(panel["tBreakdown"]["tFromToffoliClass"])
     rotations = int(panel["gateCounts"]["rotation"])
     half = DELTA_EXACT[delta] / 2
+    q_walk = AF_WALK_QUBITS[board]
+    if bill.get("kick", {}).get("form") == "b3":
+        k = bill["kick"]
+        sites = int(k["sites"])
+        phase_t = int(k["phase_T"])
+        probe = int(k["probe_qubits"])
+        if Fraction(k["per_site_expected_T_exact"]) != B3_SITE_T or Fraction(k["site_allowance"]) != B3_SITE_ALLOWANCE:
+            raise RuntimeError("adaptive-b3: the bill's atlas constants are not the pinned atlas's")
+        if phase_t != math.ceil(sites * B3_SITE_T) or sites * B3_SITE_ALLOWANCE > half or not 0 < sites <= rotations:
+            raise RuntimeError(f"adaptive-b3 {board}/{delta}: probe census does not add up")
+        ranked = base_t + phase_t
+        qubits = q_walk + probe
+        if str(bill.get("T_kind", "")).lower() != "expected" or ranked != int(bill["T"]) or qubits != int(bill["Q"]):
+            raise RuntimeError(f"adaptive-b3 {board}/{delta}: derived ({qubits}, {ranked}) vs forshor ({bill['Q']}, {bill['T']})")
+        return {"rule": AF_PRIMITIVE_RULE, "backend": "adaptive-b3", "form": "AF-B3", "tKind": "expected",
+                "sites": sites, "arithmeticT": base_t, "phaseT": phase_t, "probeQubits": probe,
+                "siteExpectedT": format_fraction(B3_SITE_T), "siteAllowance": format_fraction(B3_SITE_ALLOWANCE),
+                "atlasClaim": format_fraction(sites * B3_SITE_ALLOWANCE), "rankedT": ranked, "qubits": qubits}
     attr = bill["attribution"]
-    if not isinstance(attr, dict) or attr.get("method") != "catalytic-b2" or attr.get("overflow") != "shave":
-        raise RuntimeError(f"{board}/{delta}: not an ancilla-free catalytic-b2 bill")
+    if attr.get("method") != "catalytic-b2" or attr.get("overflow") != "shave":
+        raise RuntimeError(f"{board}/{delta}: not an ancilla-free primitive bill")
     sites, b = int(attr["sites"]), int(attr["bits"])
     resident, carries = int(attr["resident"]), int(attr["carries"])
     phase_t, prep_t = int(attr["phase_T"]), int(attr["prep_T"])
     rounding, prep = Fraction(attr["rounding_share"]), Fraction(attr["prep_budget"])
     ranked = base_t + phase_t + prep_t
-    qubits = AF_WALK_QUBITS[board] + resident + carries
+    qubits = q_walk + resident + carries
     if (sites != rotations or resident != b - 3 or carries != b - 3 or phase_t != sites * (4 * resident + 1)
             or int(attr["arithmetic_T"]) != base_t or PI_UPPER * sites / (1 << b) > rounding or rounding + prep > half):
         raise RuntimeError(f"catalytic-b2 {board}/{delta}: kick census does not add up")
@@ -7265,6 +7292,15 @@ def _has_selective_kick(submitted: dict[str, Any]) -> bool:
     return any(isinstance(v, dict) and v.get("backend") == "selective_kick" for v in pp.values())
 
 
+def _af_primitive_backend(submitted: dict[str, Any]) -> Optional[str]:
+    """The declared primitive's backend ("catalytic-b2" / "adaptive-b3"), or None without one."""
+    prim = submitted.get("submitted_primitive")
+    if not isinstance(prim, dict):
+        return None
+    return {"catalytic-b2": "catalytic-b2", "catalyticB2": "catalytic-b2",
+            "adaptive-b3": "adaptive-b3", "adaptiveB3": "adaptive-b3"}.get(prim.get("backend"))
+
+
 def _has_primitive_b2(submitted: dict[str, Any]) -> bool:
     prim = submitted.get("submitted_primitive")
     if isinstance(prim, dict) and prim.get("backend") == "catalytic-b2":
@@ -8957,6 +8993,11 @@ def export_publish_request(
     is_sliced = bool(request.get("sliced_add", False))
     is_scratch = bool(request.get("scratch_negation", False))
     is_extended_prod = _is_extended_product_request(request)
+    # On the ancilla-free PhaseProduct board a primitive is priced by the binary as its kick form over the walk's sites
+    # (catalytic-b2: the uniform B2 kick; adaptive-b3: the B3 probe, an expected T). The panel stays the plain walk's census
+    # and the priced kick sits beside it as `shave.rustPrimitive`, which is the row's price. On the full board adaptive-b3
+    # kicks no scope of the ancilla-free run (ForShor `KScopes.ofDecl false`), so the full run stays the plain walk.
+    af_primitive = is_shave and _af_primitive_backend(submitted) is not None
     is_hybrid = submitted.get("submitted_comparator") == "HRS-PP-hybrid"
     has_primitive = _has_primitive_b2(submitted)
     has_leaf = _has_non_uniform_leaf(submitted)
@@ -9298,12 +9339,14 @@ def export_publish_request(
                         panel_leaf=panel.get("leaf"),
                         shave_signed_shapes=shave_signed_shapes,
                     )
-                    if b == "ptp" and _af_kick_primitive(submitted):
-                        # catalytic-b2 (or the uniform leaf) on the ancilla-free PhaseTripleProduct walk: the binary prices the
-                        # uniform B2 kick at every site. The panel stays the plain walk's census and the kick sits beside it as
-                        # `shave.rustPrimitive`, the row's price, from the request the intake sealed for this board and delta.
+                    if af_primitive or (b == "ptp" and _af_kick_primitive(submitted)):
+                        # A primitive on the ancilla-free walk (or, on the PhaseTripleProduct walk, the uniform leaf, its kick
+                        # form): the binary prices the kick at the walk's sites. The panel stays the plain walk's census and
+                        # the kick sits beside it as `shave.rustPrimitive`, the row's price, from the request the intake
+                        # sealed for this board and delta.
                         af_req: dict[str, Any] = {"board": b, "request": request,
-                                                  "submitted": submitted_for_board_delta(submitted, b, delta)}
+                                                  "submitted": submitted_for_board_delta(submitted, b, delta) if b == "ptp"
+                                                  else {"submitted_primitive": submitted["submitted_primitive"]}}
                         if delta != "1e-2":
                             af_req["delta"] = delta
                         a_env, a_res = call_cli(binary, af_req, catalog_path)
@@ -9312,6 +9355,7 @@ def export_publish_request(
                         panel["shave"]["rustPrimitive"] = af_prim
                         row_t = float(af_prim["rankedT"])
                         row_q = int(af_prim["qubits"])
+                        row_t_kind = "expected" if af_prim["tKind"] == "expected" else None
 
                 row = {
                     "rowId": eff_head_sha,
