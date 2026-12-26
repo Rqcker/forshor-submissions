@@ -21,6 +21,16 @@ on:
         required: false
         default: true
         type: boolean
+      migrate_input_sha256:
+        description: With migrate_epoch, a re-pricing migration from this staged input (sha256 of forshor.reprice-epoch-input/v2; leave empty for a score-preserving migration)
+        required: false
+        default: ''
+        type: string
+      migrate_legacy_snapshot:
+        description: With migrate_input_sha256, the live snapshot id the input was built from
+        required: false
+        default: ''
+        type: string
       retire_submissions:
         description: Operator retirement of published submissions, comma-separated full 40-hex ids (leave empty otherwise)
         required: false
@@ -358,10 +368,12 @@ jobs:
   # ForShor-Rust model pinned in evaluation/rust_v2/forshor-rust.pin.json on main at run time and checks full parity before any
   # write. dry_run (the default) writes nothing and prints the parity report; the real run moves the pointer once, and a second
   # real run is refused because the live epoch has changed. Same queue as publications, so it never overlaps one.
+  # With migrate_input_sha256 (and migrate_legacy_snapshot) it is a re-pricing migration: the operator has staged the input in the
+  # publisher (POST /v2/migrate-epoch/stage), and the publisher checks every row against it before any write.
   migrate-epoch:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch && inputs.retire_submissions == '' && inputs.reprice_submission == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     concurrency:
       group: forshor-publication
       cancel-in-progress: false
@@ -390,10 +402,12 @@ jobs:
           id_token_include_email: true
           create_credentials_file: false
       - name: Migrate the live epoch inside the publisher
-        timeout-minutes: 8
+        timeout-minutes: 12
         env:
           PUBLISHER_TOKEN: ${{ steps.google.outputs.id_token }}
           DRY_RUN: ${{ inputs.dry_run }}
+          REPRICE_INPUT_SHA256: ${{ inputs.migrate_input_sha256 }}
+          REPRICE_LEGACY_SNAPSHOT: ${{ inputs.migrate_legacy_snapshot }}
         run: |
           if [ "$DRY_RUN" = false ]; then python3 -I scripts/ci/migrate_epoch.py --real; else python3 -I scripts/ci/migrate_epoch.py; fi
       - name: Retain the parity report

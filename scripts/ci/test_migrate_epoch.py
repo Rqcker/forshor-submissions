@@ -97,14 +97,14 @@ class MigrationRequest(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
-    def run_main(self, argv, status, result):
+    def run_main(self, argv, status, result, env=None):
         sent = []
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"PUBLISHER_URL": "https://publisher/", "PUBLISHER_TOKEN": "t",
-                                                                          "GITHUB_STEP_SUMMARY": str(Path(d) / "summary.md")}):
+                                                                          "GITHUB_STEP_SUMMARY": str(Path(d) / "summary.md"), **(env or {})}):
             cwd = os.getcwd()
             os.chdir(d)
             try:
-                with patch.object(migrate_epoch, "post", side_effect=lambda url, token, body: (sent.append(body), (status, result))[1]):
+                with patch.object(migrate_epoch, "post", side_effect=lambda url, token, body, **kw: (sent.append({k: v for k, v in body.items() if not k.startswith("_")}), (status, result))[1]):
                     code = migrate_epoch.main(argv)
                 return code, sent, (Path(d) / "summary.md").read_text(), json.loads((Path(d) / "migration-result.json").read_text())
             finally:
@@ -127,6 +127,31 @@ class MigrationRequest(unittest.TestCase):
         self.assertIs(sent[0]["dryRun"], False)
         self.assertIn("Refused; nothing was changed by this call.", text)
         self.assertIn("current live epoch is", text)
+
+    def test_a_repricing_migration_names_the_staged_input_and_the_live_snapshot(self):
+        env = {"REPRICE_INPUT_SHA256": "c" * 64, "REPRICE_LEGACY_SNAPSHOT": "d" * 64}
+        result = {"dryRun": True, "migrated": False, "uploadedPaths": [], "repricing": {
+            "rows": 1280, "submissions": 285, "pricesChanged": 1279, "archivedPrices": 0, "refused": 0, "stranded": 0}}
+        code, sent, text, saved = self.run_main([], 200, result, env)
+        self.assertEqual(code, 0)
+        body = sent[0]
+        self.assertEqual(body["schema"], "forshor.reprice-epoch/v2")
+        self.assertEqual(body["mode"], "reprice")
+        self.assertEqual((body["inputSha256"], body["expectedLegacySnapshot"], body["expectedLegacyEpoch"]), ("c" * 64, "d" * 64, "ea4e888f79dda488"))
+        self.assertIs(body["dryRun"], True)
+        self.assertNotIn("model", body)   # the publisher's strict re-pricing schema carries no model; the staged input does
+        self.assertEqual(body["expectedTargetEpoch"], migrate_epoch.build_request(True)["expectedTargetEpoch"])
+        self.assertIn("Re-pricing epoch migration (Dry run)", text)
+        self.assertIn("prices changed: 1279", text)
+        self.assertEqual(saved, result)
+        code, sent, _, _ = self.run_main(["--real"], 200, result, env)
+        self.assertIs(sent[0]["dryRun"], False)
+
+    def test_a_repricing_migration_without_both_ids_is_never_sent(self):
+        for env in ({"REPRICE_INPUT_SHA256": "c" * 64}, {"REPRICE_LEGACY_SNAPSHOT": "d" * 64}, {"REPRICE_INPUT_SHA256": "C" * 64, "REPRICE_LEGACY_SNAPSHOT": "d" * 64}):
+            code, sent, text, saved = self.run_main([], 200, {}, env)
+            self.assertEqual((code, sent, saved["sent"]), (1, [], False))
+            self.assertIn("not sent", text)
 
 
 if __name__ == "__main__":

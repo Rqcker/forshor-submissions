@@ -36,7 +36,7 @@ class PublishLane(unittest.TestCase):
         text = code(WORKFLOWS["publish-results.yml"])
         dispatch = text.split("workflow_dispatch:\n", 1)[1].split("\n  workflow_run:\n", 1)[0]
         inputs = re.findall(r"(?m)^      ([a-z0-9_]+):\s*$", dispatch)
-        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run", "retire_submissions", "retire_reason", "reprice_submission", "reprice_reason"])
+        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run", "migrate_input_sha256", "migrate_legacy_snapshot", "retire_submissions", "retire_reason", "reprice_submission", "reprice_reason"])
         block = {name: re.search(rf"(?m)^      {name}:\n((?:        .*\n)+)", dispatch + "\n").group(1) for name in inputs}
         self.assertIn("type: boolean", block["migrate_epoch"])
         self.assertIn("default: false", block["migrate_epoch"])
@@ -64,6 +64,11 @@ class PublishLane(unittest.TestCase):
         self.assertLess(job.index("test_migrate_epoch.py"), job.index("google-github-actions/auth@"))
         # Only an explicit `false` makes it real; anything else is a dry run.
         self.assertIn('if [ "$DRY_RUN" = false ]; then python3 -I scripts/ci/migrate_epoch.py --real; else python3 -I scripts/ci/migrate_epoch.py; fi', job)
+        # A re-pricing migration names its staged input and snapshot; both reach the script as environment values only.
+        self.assertIn("REPRICE_INPUT_SHA256: ${{ inputs.migrate_input_sha256 }}", job)
+        self.assertIn("REPRICE_LEGACY_SNAPSHOT: ${{ inputs.migrate_legacy_snapshot }}", job)
+        self.assertNotIn("inputs.migrate_input_sha256", text.replace("REPRICE_INPUT_SHA256: ${{ inputs.migrate_input_sha256 }}", ""))
+        self.assertNotIn("inputs.migrate_legacy_snapshot", text.replace("REPRICE_LEGACY_SNAPSHOT: ${{ inputs.migrate_legacy_snapshot }}", ""))
 
     def test_the_retirement_is_manual_main_only_queued_with_publications_dry_by_default_and_takes_its_inputs_as_data(self):
         text = code(WORKFLOWS["publish-results.yml"])

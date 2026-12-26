@@ -133,3 +133,14 @@ previous pin) and the epoch the pinned model hashes to.
 gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true -f dry_run=true
 gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true -f dry_run=false
 ```
+
+A release that changes prices moves the board by a **re-pricing migration** instead. Its input
+(`forshor.reprice-epoch-input/v2`: every live row at the pinned release's price, its panel and its submission's new record,
+built from the live snapshot) is staged in the publisher first, in gzip parts (`POST /v2/migrate-epoch/stage`, operator
+identity). Then run the same workflow with the input's sha256 and the live snapshot it was built from; the publisher checks
+every row, submission and attribution against that snapshot before writing anything, and a dry run writes nothing:
+
+```
+gh workflow run publish-results.yml --repo zapatacomputing/forshor-submissions --ref main -f migrate_epoch=true \
+  -f migrate_input_sha256=<sha256> -f migrate_legacy_snapshot=<snapshot id> -f dry_run=true
+```
