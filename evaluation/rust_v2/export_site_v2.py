@@ -2874,9 +2874,8 @@ def _b2_summary_of_slots(bill: dict[str, Any]) -> dict[str, Any]:
 
 
 AF_PRIMITIVE_RULE = "shave-rust-primitive/v1"
+# The ancilla-free walk's operand registers: two (PhaseProduct) or three (PhaseTripleProduct) 2048-bit operands.
 AF_WALK_QUBITS = {"pp": 2 * 2048, "ptp": 3 * 2048}
-
-
 B3_SITE_T = Fraction(114001, 100)
 B3_SITE_ALLOWANCE = Fraction(1, 225_000_000_000)
 
@@ -2933,13 +2932,75 @@ def build_af_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board:
             "roundingUpper": format_fraction(PI_UPPER * sites / (1 << b)), "rankedT": ranked, "qubits": qubits}
 
 
-def _af_kick_primitive(submitted: dict[str, Any]) -> bool:
-    """catalytic-b2 declared, or the uniform leaf (its kick form): the walk's kick at every site."""
-    prim = submitted.get("submitted_primitive")
-    if isinstance(prim, dict) and prim.get("backend") == "catalytic-b2":
-        return True
-    leaf = submitted.get("submitted_phase_leaf")
-    return isinstance(leaf, dict) and leaf.get("form") == "uniform"
+AF_RUN_KICK_RULE = "shave-rust-run-kick/v1"
+# The J5 run's phases: Steps 1, 5, 2 and 4 hold the step parts, the three Fourier phases the data, work and scratch QFTs
+# (`native_borrow` phasePeaks order: step, Fourier, Fourier, step, the template's own adds, Fourier, step, step).
+AF_RUN_STEP_PHASES = (0, 3, 6, 7)
+AF_RUN_FOURIER_PHASES = (1, 2, 5)
+AF_RUN_OWN_PHASE = 4
+
+
+def build_af_run_kick_block(full_run: dict[str, Any], bill: dict[str, Any], delta: str) -> dict[str, Any]:
+    """`fullRun.afPrimitive`: catalytic-b2 (or the uniform leaf) on the full board's ancilla-free J5 run, as ForShor-Rust
+    prices it: the B2u kick form at every tap site of the walk (ForShor `KickForm.formOf .catalyticB2 = .b2u`, the form a
+    uniform leaf selects). `fullRun` stays the plain run's census; this block is the kicked run and the row's price.
+
+    Re-derived here and again by the site's `checkPanel`: the parts are the plain run's parts (same sites, widths and
+    counts) plus the template's own adds and the gradient preparation; the T is the census law
+    `4 (TOF + AND + 2 KICK_AND) + SITE (4 (W - 3) + 1)` over the walk, plus the own adds and the preparation; the gradient
+    is `W - 3` resident catalyst qubits and as many carries, live only inside a kick; the rounding `pi SITE / 2^W` is within
+    its share and share plus preparation within delta / 2; Q is the registers plus the widest phase (each phase holds the
+    carries, the Fourier phases their 2-qubit transient too) plus the resident catalyst. A bill that does not add up aborts
+    the export."""
+    k = bill.get("kick") or {}
+    if k.get("form") != "b2u" or bill.get("circuit") != "j5" or bill.get("borrow") != "internal":
+        raise RuntimeError(f"full/{delta}: not the B2u kick of the ancilla-free J5 run")
+    if (bill.get("primitive") or {}).get("backend") != "catalytic-b2":
+        raise RuntimeError(f"full/{delta}: the bill does not record the catalytic-b2 primitive")
+    W, catalyst, carries = int(k["W"]), int(k["catalyst"]), int(k["carries"])
+    sites, kick_ands, prep_t = int(k["sites"]), int(k["kick_ands"]), int(k["prep_T"])
+    rounding, prep_share = Fraction(k["rounding_share"]), Fraction(k["prep_share"])
+    census = bill["shaveCensus"]
+    tof, ands = int(census["TOF"]), int(census.get("AND", 0))
+    if int(census["SITE"]) != sites or int(census["KICK_AND"]) != kick_ands or int(k.get("external_sites", 0)) != 0:
+        raise RuntimeError(f"full/{delta}: the kick census does not match the walk's")
+    plain_parts = [(p["site"], p["xw"], p["zw"], int(p["count"])) for p in full_run["parts"] if p["site"] != "own"]
+    plain_own = [float(p["T"]) for p in full_run["parts"] if p["site"] == "own"]
+    parts = [{"site": p["site"], "xw": p["xw"], "zw": p["zw"], "count": int(p["count"]), "T": int(p["base"])}
+             for p in bill["parts"]]
+    walk = [p for p in parts if p["site"] not in ("own", "kick_prep")]
+    own = [p for p in parts if p["site"] == "own"]
+    prep = [p for p in parts if p["site"] == "kick_prep"]
+    if [(p["site"], p["xw"], p["zw"], p["count"]) for p in walk] != plain_parts or len(own) != 1 or len(plain_own) != 1:
+        raise RuntimeError(f"full/{delta}: the kicked run's parts are not the plain run's")
+    if own[0]["T"] != plain_own[0] or [p["T"] for p in prep] != ([prep_t] if prep_t else []):
+        raise RuntimeError(f"full/{delta}: the own adds or the gradient preparation differ from the plain run's")
+    law_t = 4 * (tof + ands + 2 * kick_ands) + sites * (4 * catalyst + 1)
+    ranked_t = sum(p["T"] for p in parts)
+    if (catalyst != W - 3 or carries != W - 3 or sum(p["T"] for p in walk) != law_t
+            or ranked_t != int(bill["base_T"]) or not math.isclose(ranked_t, float(bill["T"]), rel_tol=0, abs_tol=0.5)):
+        raise RuntimeError(f"full/{delta}: the B2u kick's T does not follow from its census")
+    rounding_upper = PI_UPPER * sites / (1 << W)
+    if rounding_upper > rounding or rounding + prep_share > DELTA_EXACT[delta] / 2:
+        raise RuntimeError(f"full/{delta}: the B2u kick's rounding and preparation do not fit delta / 2")
+    peaks = [int(x) for x in bill["phasePeaks"]]
+    registers = int(full_run["qubits"]) - int(full_run["peakExtra"])
+    iqft_extra = int(bill["readout_ledger"]["active_iqft_extra"])
+    want = [carries] * 8
+    for i in AF_RUN_FOURIER_PHASES:
+        want[i] = 2 + carries
+    want[AF_RUN_OWN_PHASE] = peaks[AF_RUN_OWN_PHASE]
+    peak_extra = max(max(peaks), iqft_extra) + catalyst
+    if (len(peaks) != 8 or peaks != want or iqft_extra not in (0, 2 + carries) or int(bill["registers"]) != registers
+            or int(bill["peak_extra"]) != peak_extra or int(bill["Q"]) != registers + peak_extra):
+        raise RuntimeError(f"full/{delta}: the B2u kick's qubits do not follow from its phases")
+    return {"rule": AF_RUN_KICK_RULE, "backend": "catalytic-b2", "form": "AF-B2u", "circuit": "j5",
+            "tKind": "deterministic", "W": W, "catalystQubits": catalyst, "carries": carries, "sites": sites,
+            "kickAnds": kick_ands, "toffoli": tof, "ands": ands, "prepT": prep_t,
+            "roundingShare": format_fraction(rounding), "prepShare": format_fraction(prep_share),
+            "roundingUpper": format_fraction(rounding_upper), "parts": parts, "registers": registers,
+            "phasePeaks": peaks, "iqftExtra": iqft_extra, "peakExtra": peak_extra, "rankedT": ranked_t,
+            "qubits": registers + peak_extra}
 
 
 def _build_full_primitive_block(
@@ -7293,10 +7354,13 @@ def _has_selective_kick(submitted: dict[str, Any]) -> bool:
 
 
 def _af_primitive_backend(submitted: dict[str, Any]) -> Optional[str]:
-    """The declared primitive's backend ("catalytic-b2" / "adaptive-b3"), or None without one."""
+    """The declared primitive's backend ("catalytic-b2" / "adaptive-b3"), or None without one. On the ancilla-free walk
+    the uniform leaf is the catalytic-b2 primitive's kick form (ForShor `KickForm.formOf`: both are B2u), and the intake
+    prices it as that primitive, so it is "catalytic-b2" here too."""
     prim = submitted.get("submitted_primitive")
+    leaf = submitted.get("submitted_phase_leaf")
     if not isinstance(prim, dict):
-        return None
+        return "catalytic-b2" if isinstance(leaf, dict) and leaf.get("form") == "uniform" else None
     return {"catalytic-b2": "catalytic-b2", "catalyticB2": "catalytic-b2",
             "adaptive-b3": "adaptive-b3", "adaptiveB3": "adaptive-b3"}.get(prim.get("backend"))
 
@@ -9339,14 +9403,13 @@ def export_publish_request(
                         panel_leaf=panel.get("leaf"),
                         shave_signed_shapes=shave_signed_shapes,
                     )
-                    if af_primitive or (b == "ptp" and _af_kick_primitive(submitted)):
-                        # A primitive on the ancilla-free walk (or, on the PhaseTripleProduct walk, the uniform leaf, its kick
-                        # form): the binary prices the kick at the walk's sites. The panel stays the plain walk's census and
-                        # the kick sits beside it as `shave.rustPrimitive`, the row's price, from the request the intake
-                        # sealed for this board and delta.
+                    if af_primitive:
+                        # The intake's request for this board and delta (the plain one plus the primitive), so the
+                        # binary returns the bill the verification sealed.
+                        af_sel = submitted.get("submitted_primitive") or {
+                            "schema": "forshor.primitive-selection/v1", "scope": b, "backend": "catalytic-b2"}
                         af_req: dict[str, Any] = {"board": b, "request": request,
-                                                  "submitted": submitted_for_board_delta(submitted, b, delta) if b == "ptp"
-                                                  else {"submitted_primitive": submitted["submitted_primitive"]}}
+                                                  "submitted": {"submitted_primitive": af_sel}}
                         if delta != "1e-2":
                             af_req["delta"] = delta
                         a_env, a_res = call_cli(binary, af_req, catalog_path)
@@ -9423,6 +9486,22 @@ def export_publish_request(
                 active_full_bill = semi_res["bill"]
                 row_t = float(readout_blk["T"])
                 row_q = int(readout_blk["qubits"])
+
+            # catalytic-b2 (or the uniform leaf) on the ancilla-free run is the B2u kick at every tap site of the J5 walk; the
+            # plain run stays `fullRun`'s census and the kicked run sits beside it as `fullRun.afPrimitive`, the row's price.
+            # adaptive-b3 kicks no scope of the full run (ForShor `KScopes.ofDecl false`), so its run stays the plain one.
+            if af_primitive and _af_primitive_backend(submitted) == "catalytic-b2":
+                af_full_req: dict[str, Any] = {"board": "full", "request": request, "experiment": True, "submitted": {
+                    "submitted_primitive": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "catalytic-b2"}}}
+                if delta != "1e-2":
+                    af_full_req["delta"] = delta
+                fk_env, fk_res = call_cli(binary, af_full_req, catalog_path)
+                sidecar_entries.append(_sidecar_entry("full", delta, "af_run_kick_overlay", fk_env, fk_res))
+                fk_blk = build_af_run_kick_block(full_run, fk_res["bill"], delta)
+                full_run["afPrimitive"] = fk_blk
+                active_base = fk_blk
+                row_t = float(fk_blk["rankedT"])
+                row_q = int(fk_blk["qubits"])
 
             # The legacy profile qualifies QFT/hybrid/kick/synthesis/leaf at delta == "1e-2";
             # forshor-rust-v1 fans out across all 4 deltas whenever fixed error budgets fit inside delta / 2!
@@ -9891,8 +9970,9 @@ def export_publish_request(
                     panel_eps,
                     full_run,
                     active_full_bill,
-                    row_t,
-                    row_q,
+                    # Beside a kicked run (`fullRun.afPrimitive`) the census is the plain run's, as on the product walk.
+                    float(full_run["T"]) if "afPrimitive" in full_run else row_t,
+                    int(full_run["qubits"]) if "afPrimitive" in full_run else row_q,
                     shave_digest,
                     product_ladder=product_ladder,
                     shave_driver_summary=shave_driver_summary,
