@@ -1315,7 +1315,13 @@ def translate_lean_source(source: str) -> Dict[str, Any]:
                 "scope": "ptp" if is_ptp else "pp",
             }
         elif full_prim == "adaptiveB3":
-            _reject("submittedPrimitive := .adaptiveB3 is not supported on published full runs.")
+            # adaptive-b3 ranks wherever ForShor-Rust builds a circuit for it: its T is the pinned atlas's expected
+            # count, rounded up once, and the row says so (`T_kind: "expected"`).
+            submitted["submitted_primitive"] = {
+                "schema": "forshor.primitive-selection/v1",
+                "backend": "adaptive-b3",
+                "scope": "ptp" if is_ptp else "pp",
+            }
 
     if has_aqft and "submittedAqftDriver" in decls_by_name:
         aqft_obj = _parse_aqft_driver(decls_by_name["submittedAqftDriver"][2])

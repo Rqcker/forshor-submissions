@@ -55,16 +55,18 @@ def test_the_shipped_b2_form_is_recognised_and_nothing_else():
     assert not intake_v2.full_board_primitive_declared(outside)
 
 
-def test_adaptive_b3_on_the_full_board_is_refused_by_name(measured_doc, tmp_path, monkeypatch):
-    # Fails if B3 is admitted on the full board's route (by its source line or its compiled selector).
-    with pytest.raises(intake_v2.Refused) as caught:
-        intake_v2.full_board_primitive_declared(source(MEASURED, B3_LINE))
-    assert (caught.value.stage, caught.value.reason) == ("format", intake_v2.FULL_BOARD_B3_REFUSAL)
-    assert caught.value.reason.startswith("R:exclusive:") and "not built on full runs" in caught.value.reason
+def test_adaptive_b3_on_a_reference_full_run_has_no_circuit_to_rank(measured_doc, tmp_path, monkeypatch):
+    # B3 is a full-board declaration like B2 (the recogniser names it); on a run whose lowering builds no B3
+    # circuit -- anything but `.shave` -- the route says that, and says nothing about the kind of number its T is.
+    assert intake_v2.full_board_primitive_declared(source(MEASURED, B3_LINE)) == "adaptiveB3"
+    assert intake_v2.FULL_BOARD_B3_UNDERIVED.startswith("R:primitive-underived:")
+    assert "ranks on the full order-finding board" in intake_v2.FULL_BOARD_B3_UNDERIVED
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: pytest.fail("built a refused source"))
-    with pytest.raises(intake_v2.Refused, match="R:exclusive"):
+    with pytest.raises(intake_v2.Refused) as caught:
         intake_v2.policy_from_lean(_eng(), source(MEASURED, B3_LINE), Path("/nonexistent"), tmp_path, qualify_readout=True)
-    with pytest.raises(intake_v2.Refused, match="R:exclusive"):
+    assert (caught.value.stage, caught.value.reason) == ("format", intake_v2.FULL_BOARD_B3_UNDERIVED)
+    # a compiled selector that is not the declared primitive's is still a binding mismatch
+    with pytest.raises(intake_v2.Refused, match="does not match the submitted Lean file"):
         intake_v2.check_full_board_primitive_binding({"submitted_primitive": dict(B3)}, "catalyticB2")
 
 
@@ -79,7 +81,7 @@ def test_b2_on_the_readout_route_is_built_and_bound(measured_doc, tmp_path, monk
     assert printed["submitted_primitive"] == B2
     bad = {**copy.deepcopy(measured_doc), "submitted_primitive": dict(B2, backend="adaptive-b3")}
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(bad))
-    with pytest.raises(intake_v2.Refused, match="^format: R:exclusive"):
+    with pytest.raises(intake_v2.Refused, match="does not match the submitted Lean file"):
         intake_v2.policy_from_lean(_eng(), source(MEASURED, B2_LINE), Path("/nonexistent"), tmp_path, qualify_readout=True)
     none = copy.deepcopy(measured_doc)
     monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(none))

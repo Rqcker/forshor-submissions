@@ -1047,10 +1047,15 @@ def test_the_ptp_kick_primitives_are_priced_and_ranked(eng, name, backend):
         assert sh["qubitsBound"]["label"] == f"Lean-certified upper bound: Q \u2264 {q:,} (Shor.PTP.AF.PTPKick.ptpKick_peak)"
     with pytest.raises(ValueError, match="R:shave-primitive"):
         pricing.price_views(pt, "x", "1e-2", ["ptp"], primitive=PRIM[backend], leaf=_mf())
-    # adaptiveB3: Lean's refusal word for word (build 14, `shavePrimitivePTP`; as `.grow`, an expected T is not scored)
-    with pytest.raises(ValueError) as refused:
-        pricing.price_views(pt, "x", "1e-2", ["ptp"], primitive=PRIM["adaptive-b3"])
-    assert str(refused.value) == sp.PTP_B3_REFUSAL
+    # adaptiveB3 ranks on the triple board too: the AF-B3 kick form, priced, with its kind on the row
+    b3 = pricing.price_views(pt, "x", "1e-2", ["ptp"], primitive=PRIM["adaptive-b3"])["ptp"]
+    assert b3["primitive"]["backend"] == "adaptive-b3"
+    assert b3["primitive"]["rankedTKind"] == "expectedAdaptive"
+    assert b3["primitive"]["tExpectedAdaptive"] == b3["primitive"]["rankedT"] > 0
+    assert b3["shave"]["kick"]["form"] == shave_kick.FORM_LABEL["b3"] and b3["shave"]["kick"]["b"] is None
+    # the probe measures and resets, so it keeps no catalyst between sites
+    assert b3["primitive"]["qubits"] < view["primitive"]["qubits"]
+    assert b3["shave"]["tStrict"] == b3["primitive"]["rankedT"]
 
 
 def test_the_driver_beside_the_hybrid_is_bound_as_its_cuts(eng):

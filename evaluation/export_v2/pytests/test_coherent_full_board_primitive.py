@@ -157,8 +157,11 @@ def test_a_policy_without_a_primitive_takes_the_build_it_always_did(tmp_path):
     assert "--qualify-readout" not in argv
 
 
-def test_adaptive_b3_on_the_coherent_run_is_refused_by_name_before_the_build(tmp_path):
+def test_adaptive_b3_on_the_reference_run_says_no_circuit_is_derived(tmp_path):
+    """adaptiveB3 ranks where a circuit is built for it; the reference full run has none, and says so."""
     doc, text = coherent_b2(FBP.B3)
     code, result, receipt, argv, log = verifier_job(tmp_path, doc, text.decode())
     assert "--qualify-readout" in argv and (code, result["status"]) == (1, "failure") and receipt is None
-    assert result["checks"][-1]["details"] == intake_v2.FULL_BOARD_B3_REFUSAL
+    assert result["checks"][-1]["details"].endswith(intake_v2.FULL_BOARD_B3_UNDERIVED)
+    # the cause named is the missing derivation, never the kind of number its T is
+    assert "ranks on the full order-finding board" in intake_v2.FULL_BOARD_B3_UNDERIVED

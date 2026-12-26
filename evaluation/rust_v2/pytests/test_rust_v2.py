@@ -4179,14 +4179,14 @@ def test_compatible_release_reprice_must_land_on_the_reports_new_price():
 
 
 def test_upfront_refusals_batch2_name_their_rule_before_any_work():
-    """Refused up front with one sentence each by the intake and the starter pack: the adaptive-b3 primitive on the product
-    boards, a compose module whose PhaseProduct program differs from the default module's, an ancilla-free compose module,
-    operand widths other than the board's, and merged controlled taps. The per-step tree, kernel and leaf options of a
-    compose module stay free."""
+    """Refused up front with one sentence each by the intake and the starter pack: a compose module whose PhaseProduct
+    program differs from the default module's, an ancilla-free compose module, operand widths other than the board's,
+    and merged controlled taps. The per-step tree, kernel and leaf options of a compose module stay free, and so does
+    the adaptive-b3 primitive on the product boards, which the release prices and the boards rank."""
     sys.path.insert(0, str(EVAL_DIR / "starter" / "pack"))
     import starter
 
-    for name in ("ADAPTIVE_B3_PRIMITIVE_REFUSAL", "COMPOSE_MODULE_PROGRAM_REFUSAL", "TAP_MERGE_REFUSAL", "CATALYTIC_CUTOFF_REFUSAL"):
+    for name in ("COMPOSE_MODULE_PROGRAM_REFUSAL", "TAP_MERGE_REFUSAL", "CATALYTIC_CUTOFF_REFUSAL"):
         assert getattr(starter, name) == getattr(intake_rust, name), name
     assert export_site_v2.CATALYTIC_CUTOFF_REFUSAL == intake_rust.CATALYTIC_CUTOFF_REFUSAL
     tpl_dir = REPO_ROOT / "evaluation/starter/pack/templates"
@@ -4206,11 +4206,14 @@ def test_upfront_refusals_batch2_name_their_rule_before_any_work():
         intake_rust.validate_submission_doc(doc, allow_experiment=False)
         starter.validate_native_submission(doc, allow_experiment=False)
 
-    # 1. adaptive-b3 primitive on pp / ptp
+    # 1. either primitive on pp / ptp: the adaptive probe ranks there, with its T stated as an expectation
     for board, doc in (("pp", pp), ("ptp", ptp)):
         prim = {"schema": "forshor.primitive-selection/v1", "backend": "adaptive-b3", "scope": board}
-        refused({**doc, "submitted": {"submitted_primitive": prim}}, intake_rust.ADAPTIVE_B3_PRIMITIVE_REFUSAL)
+        accepted({**doc, "submitted": {"submitted_primitive": prim}})
         accepted({**doc, "submitted": {"submitted_primitive": {**prim, "backend": "catalytic-b2"}}})
+        # it is still a primitive and never a leaf, and still exclusive with one
+        refused({**doc, "submitted": {"submitted_phase_leaf": {"schema": "forshor.phase-leaf/v1", "form": "adaptive_b3"}}},
+                intake_rust.ADAPTIVE_B3_LEAF_REFUSAL)
 
     # 2. compose modules run one program; kernels and leaf options may differ
     (mid, module), = compose["modules"].items()

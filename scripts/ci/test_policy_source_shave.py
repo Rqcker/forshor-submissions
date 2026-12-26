@@ -173,10 +173,12 @@ class Offered(unittest.TestCase):
         # wait for lane K
         self.assertEqual(ps.declared_overflow(src('def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2\n' + SHAVE,
                                                   head=HEAD + OVF + PRIM, namespace='PTPPolicySubmission')), 'shave')
-        # adaptiveB3: Lean's own refusal, word for word (build 14; as `.grow`, its T is an expected count)
-        with self.assertRaisesRegex(ValueError, re.escape(ps.PTP_B3_REFUSAL)):
-            ps.declared_overflow(src('def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SHAVE,
-                                     head=HEAD + OVF + PRIM, namespace='PTPPolicySubmission'))
+        # adaptiveB3 is the AF-B3 kick form on the triple board, and it ranks there: an expected T is ranked as one
+        self.assertEqual(ps.declared_overflow(src('def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SHAVE,
+                                                  head=HEAD + OVF + PRIM, namespace='PTPPolicySubmission')), 'shave')
+        self.assertEqual(ps.declared_full_board_primitive(
+            src('def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3\n' + SHAVE,
+                head=HEAD + OVF + PRIM, namespace='PTPPolicySubmission')), 'adaptiveB3')
         # K4: on a policy's PhaseProduct and full boards both kick-form primitives are priced beside it (lane K's K2 rules)
         for prim in ('.catalyticB2', '.adaptiveB3'):
             self.assertEqual(ps.declared_overflow(src(f'def submittedPrimitive : Shor.PrimitiveSynthesis := {prim}\n' + SHAVE,

@@ -240,15 +240,16 @@ def test_the_publisher_refuses_an_unqualified_or_unrederived_primitive(ctx, publ
     assert not publisher.sent
 
 
-def test_the_publisher_refuses_a_b3_result_by_name(ctx, publisher, tmp_path):  # noqa: F811
-    """A receipt whose source and export declare .adaptiveB3 is refused `R:exclusive` before any pricing."""
+def test_the_publisher_says_a_reference_run_has_no_b3_circuit(ctx, publisher, tmp_path):  # noqa: F811
+    """A receipt whose source and export declare .adaptiveB3 on a reference run: no B3 circuit is derived there, and
+    that -- not the kind of number its T is -- is what the refusal says."""
     v = full_receipt(ctx, "B")
     v["printed"]["submitted_primitive"] = dict(B3)
     v["leanSource"] = v["leanSource"].replace(LINE["catalytic-b2"], LINE["adaptive-b3"])
     v["leanSha256"] = ap.sha256(v["leanSource"])
-    with pytest.raises(intake_v2.Refused, match="R:exclusive") as caught:
+    with pytest.raises(intake_v2.Refused, match="R:primitive-underived") as caught:
         publisher.publish(v, tmp_path)
-    assert caught.value.reason == intake_v2.FULL_BOARD_B3_REFUSAL and not publisher.sent
+    assert caught.value.reason == intake_v2.FULL_BOARD_B3_UNDERIVED and not publisher.sent
 
 
 # ---------------------------------------------------------------- B2 beside the coherent exponent-only design

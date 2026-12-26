@@ -3311,6 +3311,31 @@
    ],
    "removedIds": [],
    "siteChanges": []
+  },
+  {
+   "row": "B3R",
+   "note": "adaptive-b3 ranks on the ranked boards (owner ruling): the opt-in rule no longer refuses it, and a full run without the ancilla-free lowering, which is where its circuit is built, says so with its own id",
+   "flips": [],
+   "textChanges": [],
+   "newSources": [],
+   "newIds": [
+    "primitive-underived"
+   ],
+   "removedIds": [],
+   "siteChanges": [
+    {
+     "id": "exclusive",
+     "sites": {
+      "evaluation/export_v2/aqft_primitive.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 3,
+      "evaluation/export_v2/hybrid_census.py": 1,
+      "evaluation/export_v2/mapping.py": 1,
+      "evaluation/export_v2/request.py": 3,
+      "evaluation/export_v2/steps_compose.py": 1,
+      "evaluation/intake_v2.py": 5
+     }
+    }
+   ]
   }
  ],
  "schema": "freeing.pre-free-flips/v1"

@@ -96,7 +96,7 @@ A2Z_REFUSAL = (
 # wherever a leaf is declared; the site contract and builder check (`ADAPTIVE_B3_LEAF_REFUSAL`) print the same sentence.
 ADAPTIVE_B3_LEAF_REFUSAL = (
     'adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf; ForShor-Rust offers adaptive-b3 only as a primitive selector (backend "adaptive-b3"), '
-    "and the PhaseProduct and PhaseTripleProduct boards do not price it; remove the adaptive_b3 leaf and choose a leaf the board offers: "
+    "which every board prices as a primitive; remove the adaptive_b3 leaf and choose a leaf the board offers: "
     "rotations, uniform, hwp or load_free_leaf_p on any board, signed_product or cma off the PhaseTripleProduct board"
 )
 # The quotient_stream multiplier topology (`"quotient_stream"`, `"quotientStream"`, a `{"topology": "quotient_stream"}` object
@@ -117,12 +117,10 @@ SPLIT_STEP_COMPARE_REFUSAL = (
     "until ForShor-Rust prices them through its refinement check; "
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
 )
-# The adaptive-b3 primitive is priced inside an order-finding design only: a PhaseProduct or PhaseTripleProduct board
-# submission that selects it has no complete price, so it is refused by name before any work.
-ADAPTIVE_B3_PRIMITIVE_REFUSAL = (
-    'adaptive_b3_order_finding_only: the adaptive-b3 primitive is priced only inside an order-finding design (board "full" or "compose"), '
-    'and the PhaseProduct and PhaseTripleProduct boards do not price it; on board "pp" or "ptp" remove submitted_primitive or choose backend "catalytic-b2"'
-)
+# The adaptive-b3 primitive RANKS on every board whose circuit ForShor-Rust builds: the PhaseProduct and
+# PhaseTripleProduct boards price it at the pinned atlas's expected T over the leaf's probe sites (rounded up once),
+# and so does an order-finding design. The row states that the count is an expectation (`T_kind: "expected"`), so a
+# reader of the ranked T knows which kind of number it got; it is not held off the board for being one.
 # A catalytic step's `max_leaf_bits` keeps the PhaseProduct leaves with lx + lz <= max_leaf_bits. A design whose every
 # catalytic step keeps no leaf at the board's sizes selects no catalytic leaf at all: refused before it is priced
 # (`export_site_v2.catalytic_cutoff_keeps_no_leaf`). The starter pack prints the same sentence.
@@ -1415,8 +1413,6 @@ def _validate_primitive_spec(p: Any, *, where: str, require_schema: bool, board:
     allowed_bk = ("catalytic-b2", "adaptive-b3") if require_schema else ("catalytic-b2", "catalyticB2", "adaptive-b3", "adaptiveB3")
     if bk not in allowed_bk:
         raise StrictSubmissionError(f"{where}.backend: unsupported primitive backend {bk!r}")
-    if board in ("pp", "ptp") and bk in ("adaptive-b3", "adaptiveB3"):
-        raise StrictSubmissionError(ADAPTIVE_B3_PRIMITIVE_REFUSAL)
     if board == "compose":
         if "scope" in obj and obj["scope"] not in ("pp", "ptp", "full"):
             raise StrictSubmissionError(f"{where}.scope: expected 'pp', 'ptp', or 'full'")

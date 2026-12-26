@@ -73,6 +73,22 @@ REFUSALS = {
 }
 
 
+def b3_T(sites: int) -> int:
+    """The atlas's expected T over `sites` probe sites, rounded UP ONCE over the whole census.
+
+    `B3_T` is 114001/100 per site, so the census's expectation is a whole number of T only when the site count is a
+    multiple of 100. A circuit cannot run a fraction of a T gate: the expectation is charged as one ceiling over the
+    census, the way the verifier binary charges it -- never per site (which would overcharge by up to one T a site),
+    and never refused for leaving a remainder."""
+    exact = B3_T * int(sites)
+    return -(-exact.numerator // exact.denominator)
+
+
+def b3_fits(sites: int, delta) -> bool:
+    """Whether the pinned atlas's certified per-site loss over `sites` sites fits the rotation pool (delta / 2)."""
+    return int(sites) * B3_EPS <= Fraction(delta) * ROTATION_FRACTION
+
+
 def refuse(rid: str, detail: str = "") -> None:
     raise ValueError(f"{rid}: {REFUSALS[rid]}" + (f" ({detail})" if detail else ""))
 
@@ -341,7 +357,7 @@ def price_pp(bands, n: int, form: str, *, delta_key: str = SHAVE_DELTA, mstar: O
             ledger = S * B3_EPS
             if ledger > delta / 2:
                 refuse("R:shave-primitive", f"the atlas ledger {float(ledger):.3e} exceeds delta / 2")
-            T = 4 * tof + B3_T * S
+            T = 4 * tof + b3_T(S)
             q = 2 * n + 1
             return {**base, "sites": S, "TOF": tof, "CNOT": c["CNOT"], "T": float(T), "tKind": "expectedAdaptive", "qubits": q,
                     "qubitsStrict": q + 1, "atlasLedger": str(ledger), "probe": 1, "catalystQubits": 0, "carries": 0}
@@ -504,7 +520,7 @@ def price_ptp(tbands, pbands, n: int, form: str, *, delta_key: str = SHAVE_DELTA
         if ledger > delta / 2:
             refuse("R:shave-primitive", f"the atlas ledger {float(ledger):.3e} exceeds delta / 2")
         q = 3 * int(n) + 1
-        return {**out, "T": float(base_T + B3_T * S), "tKind": "expectedAdaptive", "qubits": q, "qubitsStrict": q + 1,
+        return {**out, "T": float(base_T + b3_T(S)), "tKind": "expectedAdaptive", "qubits": q, "qubitsStrict": q + 1,
                 "atlasLedger": str(ledger), "catalystQubits": 0, "carries": 0}
     b = next((b for b in range(4, 65) if PI_UP * S / (1 << b) <= half), None)
     if b is None:
@@ -627,16 +643,19 @@ def windows(circuit: str, carries: int, win: Dict[str, bool], transient: Optiona
 
 
 def price_full(pp, circuit: str, readout: str, form: str, *, delta_key: str = SHAVE_DELTA, mstar: Optional[int] = None,
-               record_b3: bool = False) -> Dict[str, Any]:
+               record_b3: bool = True) -> Dict[str, Any]:
     """The full board's AF row in kick form: J5 (`circuit = "j5"`) or the AF hybrid (`"hybrid"`), coherent or semiclassical.
-    `mstar` 0 or None searches m* by (W, g) (AUTO; the B2B3 rule), a positive int is the declared cma `maxLeafBits`."""
+    `mstar` 0 or None searches m* by (W, g) (AUTO; the B2B3 rule), a positive int is the declared cma `maxLeafBits`.
+
+    b3 (`adaptiveB3`) is a RANKED form here: its T is the atlas's expected count over the run's probe sites, rounded up
+    once (`b3_T`), and it is priced wherever the atlas's certified loss fits the rotation pool (`b3_fits`). An expected
+    count is ranked as what it is -- the row carries `tKind: "expectedAdaptive"` -- not withheld. `record_b3` is kept
+    for callers that pass it and no longer gates the price."""
     from . import full_board_primitive as fbp
     from .mapping import DELTA_VALUES
     check_delta(delta_key)
     if form not in FORMS:
         refuse("R:shave-leaf", repr(form))
-    if form == "b3" and not record_b3:
-        refuse("R:shave-primitive", "not on the full board")
     if circuit == "hybrid" and pp.hybrid_cuts:
         # #17h uses the same single budget and threshold search as the ranked, scoped route.
         from . import shave_kick_scoped as scoped
@@ -683,13 +702,18 @@ def price_full(pp, circuit: str, readout: str, form: str, *, delta_key: str = SH
         tb_lean = 4 * (c_u["TOF"] + 2 * c_u["AND"]) + own_base
         tb_contract = 4 * (c_u["TOF"] + c_u["AND"]) + own_base
         if form == "b3":
-            T = tb_lean + float(B3_T) * S + R_rs * rate
+            # The probe's own certified loss is a claim on the same pool as the feed-forward rotations: a run whose
+            # census does not fit the pinned atlas has no price here, whatever its T would be.
+            if not b3_fits(S, DELTA_VALUES[delta_key]):
+                refuse("R:shave-primitive", f"the pinned atlas's certified loss over {S} probe sites exceeds the "
+                                            f"rotation pool at delta {delta_key}")
+            T = tb_lean + b3_T(S) + R_rs * rate
             w = windows(circuit, 1, win_u)
             q = base_regs + max(w.values())
             return {**out, "sites": S, "AND": c_u["AND"], "TOF": c_u["TOF"], "T": T, "tKind": "expectedAdaptive",
                     "qubits": q, "windows": w,
-                    "atlasLedger": float(S * B3_EPS), "atlasFits": S * B3_EPS <= Fraction(delta_key) / 2,
-                    "leanOffered": False}
+                    "atlasLedger": float(S * B3_EPS), "atlasFits": b3_fits(S, DELTA_VALUES[delta_key]),
+                    "phaseExpectedT": b3_T(S)}
         b = dv["b2"]
         T = tb_lean + S * site_T(b) + R_rs * rate + dv["prepT"]
         w = windows(circuit, b - 3, win_u)

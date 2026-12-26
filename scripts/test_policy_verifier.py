@@ -750,11 +750,11 @@ class ReadoutQualification(unittest.TestCase):
         for text in (PP, with_design(PP, B2), with_design(PP, "  " + B2), PP + B2, with_design(PP, MEASURED + B2)):
             (self.repo / pv.SUBMISSION).write_text(text)
             self.assertEqual(pv.submitted_full_board_primitive(self.repo), intake_v2.full_board_primitive_declared(text) is not None)
+        # `.adaptiveB3` is a full-board declaration too: the recogniser names it, and whether a run has a circuit
+        # for it is decided later, by the route (`intake_v2.FULL_BOARD_B3_UNDERIVED`), not by the recogniser.
         (self.repo / pv.SUBMISSION).write_text(with_design(PP, B3))
         self.assertTrue(pv.submitted_full_board_primitive(self.repo))
-        with self.assertRaises(intake_v2.Refused) as caught:
-            intake_v2.full_board_primitive_declared(with_design(PP, B3))
-        self.assertTrue(caught.exception.reason.startswith("R:exclusive:"))
+        self.assertEqual(intake_v2.full_board_primitive_declared(with_design(PP, B3)), "adaptiveB3")
 
 
 class EveryCheckHasAFault(unittest.TestCase):

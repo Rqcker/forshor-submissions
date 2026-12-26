@@ -237,7 +237,7 @@ class StarterError(ValueError):
 # neither product board prices the primitive. The intake (`intake_rust.ADAPTIVE_B3_LEAF_REFUSAL`) refuses it with this sentence.
 ADAPTIVE_B3_LEAF_REFUSAL = (
     'adaptive_b3_not_a_leaf: adaptive_b3 is not a leaf; ForShor-Rust offers adaptive-b3 only as a primitive selector (backend "adaptive-b3"), '
-    "and the PhaseProduct and PhaseTripleProduct boards do not price it; remove the adaptive_b3 leaf and choose a leaf the board offers: "
+    "which every board prices as a primitive; remove the adaptive_b3 leaf and choose a leaf the board offers: "
     "rotations, uniform, hwp or load_free_leaf_p on any board, signed_product or cma off the PhaseTripleProduct board"
 )
 
@@ -271,14 +271,6 @@ SPLIT_STEP_COMPARE_REFUSAL = (
     "split_step_compare_not_offered: the split_step_compare multiplier topology and its split-* profiles are not offered on any board "
     "until ForShor-Rust prices them through its refinement check; "
     'use the reference multiplier (omit "multiplier" or set it to "reference")'
-)
-
-# The adaptive-b3 primitive is priced only inside an order-finding design; the product boards refuse it
-# (`intake_rust.ADAPTIVE_B3_PRIMITIVE_REFUSAL`).
-ADAPTIVE_B3_PRIMITIVE_REFUSAL = (
-    'adaptive_b3_order_finding_only: the adaptive-b3 primitive is priced only inside an order-finding design (board "full" '
-    'or "compose"), and the PhaseProduct and PhaseTripleProduct boards do not price it; on board "pp" or "ptp" remove '
-    'submitted_primitive or choose backend "catalytic-b2"'
 )
 
 # A design whose every catalytic step's max_leaf_bits keeps no PhaseProduct leaf (`intake_rust.CATALYTIC_CUTOFF_REFUSAL`).
@@ -1292,8 +1284,6 @@ def _validate_submitted(
             raise StarterError("submitted.submitted_primitive.schema must be 'forshor.primitive-selection/v1'")
         if p.get("backend") not in ("catalytic-b2", "adaptive-b3"):
             raise StarterError(f"submitted.submitted_primitive.backend: unsupported {p.get('backend')!r}")
-        if board in ("pp", "ptp") and p.get("backend") == "adaptive-b3":
-            raise StarterError(ADAPTIVE_B3_PRIMITIVE_REFUSAL)
         want_scope = "ptp" if board == "ptp" else "pp"
         if p.get("scope") != want_scope:
             raise StarterError(f"submitted.submitted_primitive.scope: expected {want_scope!r}")

@@ -298,6 +298,10 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
                                          **({"sliced": sliced} if sliced is not None else {}))   # freeing:D3
                 if primitive:
                     from .primitive_overlay import project
+                    if (primitive or {}).get("backend") == "adaptive-b3":
+                        # The adaptive probe's expected T is rounded up ONCE over the census, as the verifier binary
+                        # charges it; the frozen overlay refuses a census that leaves a remainder (`adaptive_b3_overlay`).
+                        from .adaptive_b3_overlay import project
                     view["primitive"] = project(pp, view, primitive, preparation=preparation)
                 if leaf is not None:
                     from .pp_leaf_overlay import project as leaf_project
@@ -352,6 +356,11 @@ def price_views(policy: Any, title: str, delta_key: str, boards: Iterable[str], 
                     # not the standalone layout's own peak. The local qualification route does not pass the flag.
                     from .ptp_primitive_overlay import project
                 # freeing:F3 end
+                if (primitive or {}).get("backend") == "adaptive-b3":
+                    # The adaptive probe: its expected T is rounded up once over the census (`adaptive_b3_overlay`), and
+                    # it keeps no resident catalyst, so a published row's Q is the board's own.
+                    from .adaptive_b3_overlay import project as _b3
+                    project = (lambda *a, **kw: _b3(*a, board_q=True, **kw)) if board_q else _b3
                 view["primitive"] = project(P, view, primitive, preparation=preparation)
                 if sliced is not None:
                     # freeing:D5 begin

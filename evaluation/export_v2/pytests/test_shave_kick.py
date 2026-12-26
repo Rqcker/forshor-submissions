@@ -77,7 +77,10 @@ def test_pp_board_af_pp_2048():
     assert u["T"] == 4 * 246296 + 1012907 * 113 and u["tStrict"] == u["T"] + 1012907
     b3 = K.price_pp(AF, 2048, "b3", prep_T=NOPREP)
     assert b3["qubits"] == 4097 and b3["tKind"] == "expectedAdaptive"
-    assert b3["T"] == float(4 * 246296 + Fraction(114001, 100) * 1012907)
+    # the census's expectation is a number of T only once it is rounded, and it is rounded UP ONCE over the census
+    assert b3["T"] == float(4 * 246296 + K.b3_T(1012907))
+    assert K.b3_T(1012907) == -(-(114001 * 1012907) // 100) == 1154724110
+    assert K.b3_T(100) == 114001 and K.b3_T(1) == 1141
     r = K.price_pp(AF, 2048, "b2r", mstar=13, ceiling=Fraction(25, 100000), prep_T=NOPREP)
     assert (r["W"], r["g"], r["mstar"], r["qubits"], r["sites"]) == (34, 3, 13, 4162, 18415)
     assert Fraction(r["rounding"]) <= Fraction(25, 100000)

@@ -494,8 +494,6 @@ def price_ptp_views(pp: "ShavedPTPProvider", title: str, delta_key: str, boards,
             form = shave_kick.form_of(backend)
         except ValueError as error:
             refuse("R:shave-primitive", str(error))
-        if form is not None and form[0] == "b3":
-            raise ValueError(PTP_B3_REFUSAL)          # as `.grow` (FULL_BOARD_B3_REFUSAL): an expected T is not scored
         if form is None or leaf is not None:
             refuse("R:shave-primitive", "one phase form per rotation: a kick-form primitive, or a rotations leaf")
     if options.pop("measured", False):
@@ -527,7 +525,10 @@ def price_ptp_views(pp: "ShavedPTPProvider", title: str, delta_key: str, boards,
                              "rankedT": k["T"], "rankedTKind": kind,
                              **({"tDeterministic": k["T"]} if kind == "deterministic" else {"tExpectedAdaptive": k["T"]}),
                              "qubits": k["qubits"], "kick": {key: v for key, v in k.items() if key != "T"}}
-        view["shave"].update(tStrict=k["tStrict"], tStrictRule="T + 1 per site kick")
+        # The strict convention charges one T above the B2 kick at every site; the adaptive probe's price is already
+        # an expectation over the whole kick, so its strict T is its T.
+        view["shave"].update(tStrict=k.get("tStrict", k["T"]),
+                             tStrictRule="T + 1 per site kick" if "tStrict" in k else "T (the probe's expectation)")
         view["shave"].update(qubits=k["qubits"], kick={"form": k["form"], "b": k.get("b"), "sites": k["sites"],
                                                        "AND": k["AND"], "qubitsStatus": "derived"})
     finalize_block(view["shave"], circuit="ptp", method=method, qubits_rs=view["qubits"])
@@ -1564,11 +1565,11 @@ def cut_ledger_refusal(per, rounds: int) -> str:
     return CUT_LEDGER_REFUSAL.format(floor=math.floor(rounds * per), rounds=rounds, num=per.numerator, den=per.denominator)
 
 
-#: Lean's `R:shave-primitive` on the PhaseTripleProduct board for adaptiveB3 (lane B, `shavePrimitivePTP`), word for word.
-PTP_B3_REFUSAL = ("submittedOverflow := .shave together with submittedPrimitive := .adaptiveB3 is not accepted on the "
-                  "PhaseTripleProduct board (R:shave-primitive, Shor.ShaveRule.shavePrimitivePTP): its T is an expected count "
-                  "(a repeat-until-success atlas), which the board does not score, as at .grow. Use .catalyticB2 (the "
-                  "kick-form PTP, deterministic T), or remove one of the two declarations.")
+#: The PhaseTripleProduct board ranks `submittedOverflow := .shave` with `submittedPrimitive := .adaptiveB3` (the AF-B3
+#: kick form, `shave_kick.price_ptp`). Its T is an expected count, ranked as one: the row states `rankedTKind`
+#: `expectedAdaptive`, so whatever reads `rankedT` knows which kind of number it got. The price is refused only when the
+#: pinned atlas's certified loss does not fit the rotation pool (`shave_kick.b3_fits`), which is a statement about the
+#: atlas, not about ranking.
 
 
 def cut_allowance_w(cuts, flag: bool, d: int, w: int):

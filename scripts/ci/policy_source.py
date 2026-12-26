@@ -826,9 +826,10 @@ def declared_full_board_primitive(source):
     continued = found[0] + 1 < len(lines) and lines[found[0] + 1][:1].isspace() and lines[found[0] + 1].strip()
     # freeing:F3 begin
     if namespace == ['PTPPolicySubmission'] and not continued:
-        # A PhaseTripleProduct policy's `.catalyticB2` (priced as the triple board's own option, `ptp_primitive_overlay`);
-        # `.adaptiveB3` is no PhaseTripleProduct option here and keeps the standing refusal.
-        return 'catalyticB2' if lines[found[0]].rstrip() == FULL_BOARD_PRIMITIVE_LINES['catalyticB2'] else None
+        # A PhaseTripleProduct policy's `.catalyticB2` (priced as the triple board's own option, `ptp_primitive_overlay`)
+        # and its `.adaptiveB3` (the AF-B3 kick form, `shave_kick.price_ptp`): both rank on the triple board.
+        line = lines[found[0]].rstrip()
+        return next((name for name, form in FULL_BOARD_PRIMITIVE_LINES.items() if line == form), None)
     # freeing:F3 end
     if namespace not in (['PolicySubmission'], ['TreePolicySubmission']) or continued:
         return None
@@ -1803,11 +1804,8 @@ _RS_EXACT_FAMILY = re.compile(r"(?<![\w'])(?:data|work|scratch|exponent|comparat
                               r"\s*(?:\.exact|\.approximate\s*⟨\s*\d+\s*,\s*\d+\s*(?:,\s*by\s+decide\s*){3}⟩)\s*⟩")
 
 
-#: Lean's `R:shave-primitive` for adaptiveB3 on the PhaseTripleProduct board, word for word (`shave_provider.PTP_B3_REFUSAL`).
-PTP_B3_REFUSAL = ("submittedOverflow := .shave together with submittedPrimitive := .adaptiveB3 is not accepted on the "
-                  "PhaseTripleProduct board (R:shave-primitive, Shor.ShaveRule.shavePrimitivePTP): its T is an expected count "
-                  "(a repeat-until-success atlas), which the board does not score, as at .grow. Use .catalyticB2 (the "
-                  "kick-form PTP, deterministic T), or remove one of the two declarations.")
+#: The PhaseTripleProduct board ranks `submittedOverflow := .shave` with `submittedPrimitive := .adaptiveB3` (the AF-B3
+#: kick form; `shave_provider`'s note). An expected T is ranked as an expected T, stated by `rankedTKind`.
 
 
 #: Lean's `leaf_ptp` refusal of the signed-product leaf on a PhaseTripleProduct policy, word for word (af/build15; the
@@ -1875,10 +1873,6 @@ def _shave_beside(text, number):
     # K4: on a policy's and a tree's PhaseProduct and full boards the kick forms Lean admits (lane K's K2 rules, DL14; the
     # tree's blocks `TreeCell.attestKick`, af/build15) are priced beside it (`shave_kick_scoped`)
     tree = re.search(rf'^[ \t]*namespace[ \t]+{TREE_NAMESPACE}[ \t]*$', text, re.M) is not None
-    if ptp and re.search(r"submittedPrimitive[ \t]*:[ \t]*(?:Shor\.)?PrimitiveSynthesis[ \t]*:=[ \t]*(?:\.|(?:Shor\.)?PrimitiveSynthesis\.)adaptiveB3",
-                         residual):
-        # Lean `shavePrimitivePTP` refuses it by name (lane B, build 14), as `.grow`'s scored PTP route does
-        raise ValueError(f'{SHAVE_REFUSAL}: line {number}, {PTP_B3_REFUSAL}')
     leaf = check_leaf_selector(text)
     # every rotations leaf (fallback, mixed fallback, direct) is priced beside it (Lean's `shaveLeaf`: rotations forms only)
     # upstream #101's signed-product leaf is priced beside it too (Lean af/build15: `shaveLeaf` admits it; its clean qubits on

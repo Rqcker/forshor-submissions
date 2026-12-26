@@ -18,7 +18,8 @@ ROWS = {"H3", "SP", "INT", "A1", "A2", "B1", "B2", "B3", "C1", "C2", "C3", "C4",
         "G1", "G2", "G3", "H2", "H4", "H5", "H6", "H7", "I1", "I3", "I6",
         "AF",   # AF: the ancilla-free PhaseProduct (no flip; its new ids only)
         "OR1",  # OR1: owner rulings D1/D4 (2026-12-18), the route refusal's wording (text changes only)
-        "WIN"}  # WIN: Track 2 WindowedSubmission local-only refusal IDs (no flip; new ids only)
+        "WIN",  # WIN: Track 2 WindowedSubmission local-only refusal IDs (no flip; new ids only)
+        "B3R"}  # B3R: adaptive-b3 ranks on the ranked boards (the opt-in rule stops refusing it; one new id)
 
 
 class GateSurface(unittest.TestCase):
