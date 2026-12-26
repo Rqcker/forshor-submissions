@@ -4,7 +4,8 @@ The replies are the verifier's own (`data/af_kick_*_replay.json.gz`, keyed by th
 supplied as in the compose replay):
 
 * the PhaseProduct starter entry at overflow "shave" with the catalytic-b2 primitive: on the PhaseProduct board the
-  primitive is the uniform B2 kick at every rotation of the walk (`shave.rustPrimitive`); on the Order Finding board it is
+  primitive is that walk's own B2u kick form (`shave.rustPrimitive`), one kick on each pair parity and one on each
+  qubit's merged phase where the plain walk spends three rotations on a controlled phase; on the Order Finding board it is
   the B2u kick at every tap site of the ancilla-free J5 run (ForShor `KickForm.formOf .catalyticB2 = .b2u`, the form a
   uniform leaf selects), published beside the plain run as `fullRun.afPrimitive` at the price its verification sealed;
 * the PhaseTripleProduct starter entry at overflow "shave" with the catalytic-b2 primitive: the uniform B2 kick on the
@@ -83,6 +84,7 @@ def test_pp_entry_publishes_the_kicked_full_run_its_verification_sealed(tmp_path
         pp = rows[("pp", d)]
         assert pp["row"]["qubits"] == bills[f"pp/{d}"]["Q"] and pp["row"]["T"] == bills[f"pp/{d}"]["T"]
         assert pp["panel"]["shave"]["rustPrimitive"]["form"] == "AF-B2u"
+        assert pp["panel"]["shave"]["rustPrimitive"]["sites"] < pp["panel"]["gateCounts"]["rotation"]
         full = rows[("full", d)]
         k = full["panel"]["fullRun"]["afPrimitive"]
         assert full["row"]["qubits"] == bills[f"full/{d}"]["Q"] == k["qubits"]

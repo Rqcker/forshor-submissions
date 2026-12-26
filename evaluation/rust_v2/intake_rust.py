@@ -2918,6 +2918,7 @@ def verify_only(
     boards, _ = _resolve_intake_boards(canonical_sub, submitted)
 
     bills: Dict[str, Any] = {}
+    skipped_boards: List[Dict[str, Any]] = []
     first_env: Optional[Dict[str, Any]] = None
     circuit_ir_doc: Optional[Dict[str, Any]] = None
 
@@ -2976,7 +2977,17 @@ def verify_only(
 
         # The board's delta rule (`export_site_v2.fan_out_deltas`, shared with the exporter): all four presets, or 1e-2
         # alone when a tighter one is unfunded, so the sealed bills are exactly the rows the exporter publishes.
-        for delta, (_cli, env, res, bill_rec) in export_site_v2.fan_out_deltas(_deltas_for_intake_board(canonical_sub, b), _price):
+        try:
+            board_priced = export_site_v2.fan_out_deltas(_deltas_for_intake_board(canonical_sub, b), _price)
+        except export_site_v2.ForShorRefusal as exc:
+            # An adaptive-b3 primitive whose sites the pinned atlas certifies on the submission's own board but not over
+            # a whole order-finding run: the boards that price publish and that row does not (`b3_atlas_board_skip`).
+            skip = export_site_v2.b3_atlas_board_skip(b, board, submitted, exc)
+            if skip is None:
+                raise
+            skipped_boards.append(skip)
+            continue
+        for delta, (_cli, env, res, bill_rec) in board_priced:
             if first_env is None:
                 first_env = env
             if circuit_ir_doc is None and isinstance(res.get("circuit_ir"), dict):
@@ -2985,6 +2996,10 @@ def verify_only(
                 circuit_ir_doc = env["circuit_ir"]
             bills[f"{b}/{delta}"] = bill_rec
 
+    if skipped_boards:
+        boards = [b for b in boards if b not in {rec["board"] for rec in skipped_boards}]
+        if not boards:
+            raise RuntimeError("every board was skipped; a submission's own board is never skipped")
     assert first_env is not None
 
     qualtran_check: Dict[str, Any]
@@ -3048,6 +3063,10 @@ def verify_only(
         verification["summarySha256"] = summary_sha
         verification["summaryBytes"] = summary_bytes_len
 
+    if skipped_boards:
+        # The rows this submission does not publish, and why: the exporter drops the same boards and the publish request
+        # carries the record, so the receipt and the published rows name the same set.
+        verification["skippedBoards"] = skipped_boards
     key_bytes = _read_seal_key(seal_key_file)
     verification["seal"] = compute_seal(verification, key_bytes=key_bytes)
 
@@ -3072,6 +3091,8 @@ def verify_only(
         },
         "summarySha256": summary_sha,
     }
+    if skipped_boards:
+        result_doc["policy"]["skippedBoards"] = skipped_boards
     result_out.parent.mkdir(parents=True, exist_ok=True)
     result_out.write_text(json.dumps(result_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return result_doc
@@ -3373,6 +3394,7 @@ def publish_from(
             archive_commit=archive_holder.get("commit"),
             rust_release=rust_release,
             sealed_deltas=sealed_deltas if mode_profile == "rust_v21" else None,
+            skipped_boards=v.get("skippedBoards") or None,
         )
         if mode_profile == "rust_v21":
             require_request_matches_bills(pub_req, v.get("bills") or {})

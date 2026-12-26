@@ -2509,6 +2509,52 @@ class ForShorRefusal(RuntimeError):
 
 
 _REQUIRED_PPB_RE = re.compile(r"required_ppb=(\d+)")
+# The atlas refusal states its own figures in its sentence (the envelope keeps only the sentence).
+_B3_ATLAS_FIGURES_RE = re.compile(r"kick_sites=(\d+), atlas_max_sites=(\d+), required_ppb=(\d+)")
+B3_ATLAS_SKIP_RULE = "b3-atlas-board-skip/v1"
+B3_SITES_PER_UNIT_LOSS = 225_000_000_000
+
+
+def b3_atlas_figures(exc: Any) -> Optional[dict[str, int]]:
+    """The sites, the atlas's bound and the budget the design would need, as a `kick_b3_atlas` refusal states them.
+
+    None for any other refusal, or for one whose sentence does not state them (a release before v1.1.0). The figures
+    are re-derived from the delta the refusal is for: the atlas certifies `1/225000000000` per site, a run's losses add
+    up to at most `delta / 2`, so a run may have at most `floor(225000000000 * delta / 2)` sites and a design above
+    that bound would need `ceil(sites / 225)` parts per billion. Figures that do not follow raise."""
+    if getattr(exc, "reason", None) != "kick_b3_atlas":
+        return None
+    found = {m for m in _B3_ATLAS_FIGURES_RE.findall(exc.detail or "")}
+    if len(found) != 1:
+        if found:
+            raise RuntimeError(f"a kick_b3_atlas refusal states several sets of figures: {sorted(found)}")
+        return None
+    sites, max_sites, required_ppb = (int(x) for x in found.pop())
+    delta = getattr(exc, "delta", None)
+    if delta not in DELTA_EXACT:
+        raise RuntimeError(f"a kick_b3_atlas refusal is for {delta!r}, which is not a preset of the boards")
+    bound = int(B3_SITES_PER_UNIT_LOSS * DELTA_EXACT[delta] / 2)
+    if max_sites != bound or not sites > bound or required_ppb != -(-sites // 225):
+        raise RuntimeError(f"a kick_b3_atlas refusal at delta {delta} states figures that do not follow from the atlas: "
+                           f"sites {sites}, bound {max_sites} (not {bound}), required_ppb {required_ppb}")
+    return {"sites": sites, "atlasMaxSites": max_sites, "requiredPpb": required_ppb}
+
+
+def b3_atlas_board_skip(board: str, own_board: str, submitted: dict[str, Any], exc: Any) -> Optional[dict[str, Any]]:
+    """The record of an order-finding row an adaptive-b3 submission does not publish, or None when the board's refusal
+    is a verdict on the submission.
+
+    A PhaseProduct submission is also ranked on the Order Finding board, which runs its entry inside a full order-finding
+    run: the run has far more phase sites than the entry, so a primitive the atlas certifies over the entry's sites can
+    exceed what it certifies over the run's. That is a statement about the atlas over that many sites, not about the
+    entry, so the boards that price publish and the order-finding row is not published, with the figures the refusal
+    states. The submission's own board is never skipped: there the refusal stands."""
+    if board == own_board or (submitted.get("submitted_primitive") or {}).get("backend") != "adaptive-b3":
+        return None
+    figures = b3_atlas_figures(exc)
+    if figures is None or getattr(exc, "delta", None) != "1e-2":
+        return None
+    return {"rule": B3_ATLAS_SKIP_RULE, "board": _published_board(board), "reason": "kick_b3_atlas", **figures}
 
 
 def parse_required_ppb(reason: Any, detail: Any, field: Any = None) -> Optional[int]:
@@ -2848,6 +2894,47 @@ def _build_pp_primitive_block(
             "halfDiamondUpper": format_fraction(rounding_upper + half_pool),
         },
     }
+
+
+GROW_PRIMITIVE_RULE = "grow-rust-primitive/v1"
+
+
+def build_grow_primitive_block(panel: dict[str, Any], bill: dict[str, Any], board: str, delta: str) -> dict[str, Any]:
+    """`panel.rustPrimitive`: adaptive-b3 on a grow tree's product leaves, as ForShor-Rust prices it.
+
+    The panel is the tree the submission declares; the primitive probes every signed-product leaf rotation (the panel's
+    rotation census) against the pinned atlas and its price is the row's. One repeat-until-success probe costs
+    `114001/100` T in expectation, charged as one ceiling over the whole census and never per site; the probe holds one
+    qubit beside the leaf's product register and is measured and reset, so it raises the tree's peak only where the
+    leaf's own need does not already cover it. The rotations it replaces leave the tree's arithmetic
+    (`leafSavingT`), and the atlas's certified loss `1/225000000000` a site over the census is a claim on the run's
+    error budget, within delta / 2. Every figure is re-derived here and again by the site's `checkPanel`; a bill that
+    does not add up aborts the export."""
+    attr = bill.get("attribution") or {}
+    if attr.get("method") != "adaptive-b3":
+        raise RuntimeError(f"{board}/{delta}: not an adaptive-b3 grow bill")
+    sites, phase_t = int(attr["sites"]), int(attr["phase_T"])
+    arithmetic, saving, probe = int(attr["arithmetic_T"]), int(attr["leaf_saving_T"]), int(attr["probe_qubits"])
+    base_t = int(panel["tBreakdown"]["tFromToffoliClass"])
+    rotations = int(panel["gateCounts"]["rotation"])
+    claim = sites * B3_SITE_ALLOWANCE
+    ranked = arithmetic + phase_t
+    qubits = int(bill["Q"])
+    extra = qubits - int(panel["qubits"])
+    if Fraction(attr["per_site_expected_T"]) != B3_SITE_T or Fraction(attr["site_allowance"]) != B3_SITE_ALLOWANCE:
+        raise RuntimeError("adaptive-b3: the bill's atlas constants are not the pinned atlas's")
+    if (sites != rotations or sites <= 0 or phase_t != math.ceil(sites * B3_SITE_T)
+            or claim > DELTA_EXACT[delta] / 2 or probe != 1 or saving < 0 or arithmetic != base_t - saving):
+        raise RuntimeError(f"adaptive-b3 {board}/{delta}: probe census does not add up")
+    if not 0 <= extra <= probe:
+        raise RuntimeError(f"adaptive-b3 {board}/{delta}: the probe qubit is charged {extra} times beside the tree's peak")
+    if str(bill.get("T_kind", "")).lower() != "expected" or ranked != int(bill["T"]):
+        raise RuntimeError(f"adaptive-b3 {board}/{delta}: derived {ranked} vs forshor ({bill['Q']}, {bill['T']})")
+    return {"rule": GROW_PRIMITIVE_RULE, "backend": "adaptive-b3", "form": "B3", "tKind": "expected",
+            "sites": sites, "arithmeticT": arithmetic, "leafSavingT": saving, "phaseT": phase_t,
+            "probeQubits": probe, "probeExtraQubits": extra, "siteExpectedT": format_fraction(B3_SITE_T),
+            "siteAllowance": format_fraction(B3_SITE_ALLOWANCE), "atlasClaim": format_fraction(claim),
+            "rankedT": ranked, "qubits": qubits}
 
 
 AF_PRIMITIVE_RULE = "shave-rust-primitive/v1"
@@ -8643,6 +8730,7 @@ def export_publish_request(
     forshor_rust_commit: Optional[str] = None,
     rust_release: Optional[dict[str, str]] = None,
     sealed_deltas: Optional[dict[str, list[str]]] = None,
+    skipped_boards: Optional[list[dict[str, Any]]] = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run `forshor --clean --envelope-v2` and produce `(publish_request_v2, signed_sidecar)`.
 
@@ -9094,6 +9182,9 @@ def export_publish_request(
     # and the priced kick sits beside it as `shave.rustPrimitive`, which is the row's price. On the full board adaptive-b3
     # kicks no scope of the ancilla-free run (ForShor `KScopes.ofDecl false`), so the full run stays the plain walk.
     af_primitive = is_shave and _af_primitive_backend(submitted) is not None
+    # On a grow tree adaptive-b3 probes every signed-product leaf rotation; its price sits beside the tree's own census
+    # as `panel.rustPrimitive` and is the row's (`build_grow_primitive_block`).
+    grow_primitive = not is_shave and _af_primitive_backend(submitted) == "adaptive-b3"
     is_hybrid = submitted.get("submitted_comparator") == "HRS-PP-hybrid"
     has_primitive = _has_primitive_b2(submitted)
     has_leaf = _has_non_uniform_leaf(submitted)
@@ -9109,6 +9200,39 @@ def export_publish_request(
         primitive_from=primitive_from,
         boards_override=boards_override,
     )
+    # A row the sealed verification records as not published (`b3_atlas_board_skip`): the boards that price publish and
+    # that board is not among them. The submission's own board is never skipped, and no other board is dropped here.
+    skips = list(skipped_boards or [])
+    for rec in skips:
+        if rec.get("rule") != B3_ATLAS_SKIP_RULE or rec["board"] == _published_board(raw_board) or rec["board"] not in boards:
+            raise RuntimeError(f"not a board this submission skips: {rec}")
+        if (submitted.get("submitted_primitive") or {}).get("backend") != "adaptive-b3":
+            raise RuntimeError("only an adaptive-b3 submission skips a board the pinned atlas does not certify")
+    if skips:
+        boards = [b for b in boards if b not in {rec["board"] for rec in skips}]
+        if not boards:
+            raise RuntimeError("every board was skipped; a submission's own board is never skipped")
+        for rec in skips:
+            # The skipped board is asked again here, as the intake asked it: a row is left out only while the binary
+            # still says the atlas does not certify that many sites, with the same figures.
+            probe: dict[str, Any] = {"board": rec["board"], "request": request,
+                                     "submitted": submitted_for_board_delta(submitted, rec["board"], "1e-2")}
+            if rec["board"] == "full":
+                if eff_primitive_from is not None:
+                    probe["phaseProductEntry"] = eff_primitive_from
+                else:
+                    probe["experiment"] = True
+                if "power_order" in submission_doc:
+                    probe["power_order"] = submission_doc["power_order"]
+            if not is_shave:
+                probe["delta"] = "1e-2"
+            try:
+                call_cli(binary, probe, catalog_path)
+            except ForShorRefusal as exc:
+                if b3_atlas_board_skip(rec["board"], _published_board(raw_board), submitted, exc) != rec:
+                    raise RuntimeError(f"the skipped {rec['board']} board's refusal is not the recorded one: {rec}") from None
+            else:
+                raise RuntimeError(f"the skipped {rec['board']} board prices, so its row is not the atlas's to skip")
 
     title = submission_doc.get("title") or f"ForShor-Rust {req_mode} submission"
     compiled = CompiledPolicy(request, title=title)
@@ -9346,6 +9470,19 @@ def export_publish_request(
                     panel["primitive"] = prim_blk
                     row_t = float(prim_blk["rankedT"])
                     row_q = int(prim_blk["qubits"])
+
+                if grow_primitive:
+                    # adaptive-b3 on a grow tree: the binary's bill for this board and delta, as the intake sealed it.
+                    b3_req: dict[str, Any] = {"board": b, "request": request,
+                                              "submitted": {"submitted_primitive": submitted["submitted_primitive"]},
+                                              "delta": delta}
+                    b3_env, b3_res = call_cli(binary, b3_req, catalog_path)
+                    sidecar_entries.append(_sidecar_entry(b, delta, "primitive_b3_overlay", b3_env, b3_res))
+                    b3_blk = build_grow_primitive_block(panel, b3_res["bill"], b, delta)
+                    panel["rustPrimitive"] = b3_blk
+                    row_t = float(b3_blk["rankedT"])
+                    row_q = int(b3_blk["qubits"])
+                    row_t_kind = "expected"
 
                 if has_leaf:
                     pp_ext72: list[dict[str, Any]] = []
@@ -10100,6 +10237,8 @@ def export_publish_request(
         "boards": boards,
         "verification": verification,
     }
+    if skips:
+        submission_obj["skippedBoards"] = skips
     if eff_primitive_from is not None:
         submission_obj["primitiveFrom"] = eff_primitive_from
     if is_sliced and not is_shave:

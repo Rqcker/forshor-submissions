@@ -58,6 +58,22 @@ DETAIL_CHARS = 900
 NO_RUST_BINARY = "FORSHOR_RUST_BIN must name a verified pinned ForShor-Rust executable"
 
 
+def unpublished_rows(policy_summary: Dict[str, Any]) -> str:
+    """What a verified submission says about a board whose row it does not publish, in the result's own words.
+
+    A PhaseProduct submission is also ranked on the Order Finding board, which runs its entry inside a full
+    order-finding run. The pinned B3 atlas certifies a fixed loss per probe site, and a run's losses add up to at most
+    delta / 2, so a run with more sites than that budget covers has no circuit from this atlas: the boards that price
+    publish and that row does not. Empty when every board priced."""
+    out = ""
+    for rec in policy_summary.get("skippedBoards") or []:
+        if rec.get("board") == "full" and rec.get("reason") == "kick_b3_atlas":
+            out += (f"; order-finding row not published: B3's certified loss over the run's {rec['sites']:,} probe "
+                    f"sites exceeds delta / 2 (the pinned atlas certifies at most {rec['atlasMaxSites']:,} sites at "
+                    f"delta = 1e-2). The boards that price are published as usual")
+    return out
+
+
 def entry_catalog(source_path: Path, rust_bin: str, out_dir: Path, *, legacy_compat: bool, env: Dict[str, str],
                   fetch: Optional[Callable[[str, bool], bytes]] = None) -> Optional[Path]:
     """The `--catalog` overlay for the PhaseProduct entry the verified file itself names, in either format.
@@ -336,14 +352,9 @@ def run(
 
             if got.get("verified"):
                 policy_summary = got["policy"]
-                checks.append(
-                    check(
-                        "rust-policy",
-                        True,
-                        f"ForShor-Rust Verus + Qualtran check accepted ({policy_summary['mode']}, "
-                        f"{policy_summary['bands']} band(s), assurance {policy_summary.get('assuranceGrade', 'S5')})",
-                    )
-                )
+                detail = (f"ForShor-Rust Verus + Qualtran check accepted ({policy_summary['mode']}, "
+                          f"{policy_summary['bands']} band(s), assurance {policy_summary.get('assuranceGrade', 'S5')})")
+                checks.append(check("rust-policy", True, detail + unpublished_rows(policy_summary)))
             elif got.get("refused"):
                 reason = str(got.get("reason") or "refused")
                 if reason.startswith(VERDICT_PREFIX):
