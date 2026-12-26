@@ -350,9 +350,10 @@ print(json.dumps(env, sort_keys=True))
 
 # ---------------------------------------------------------------- 1. Pin & rust_environment
 def test_pin_descriptor_contents_and_s5_modules():
-    """The pin names ForShor-Rust v1.1.0 (c645554, the edition the binary itself reports). Values only the published
-    release can supply are owner placeholders, listed in `ownerPlaceholders`, flagged `sha256Placeholder` per target so
-    the installer refuses to download against them, and refused by the epoch migration (scripts/ci/migrate_epoch.py)."""
+    """The pin names ForShor-Rust v1.1.0: its commit, the edition the binary itself reports (--version, --provenance and
+    every reply) and the build's staged sources, filled from the release build. Values only the published release can
+    supply are owner placeholders, listed in `ownerPlaceholders`, flagged `sha256Placeholder` per target so the installer
+    refuses to download against them, and refused by the epoch migration (scripts/ci/migrate_epoch.py)."""
     pin = epoch_rust.load_pin()
     assert pin["schema"] == "forshor-rust.pin/v1"
     assert pin["repo"] == "https://github.com/zapatacomputing/ForShor-Rust"
@@ -362,8 +363,11 @@ def test_pin_descriptor_contents_and_s5_modules():
     assert pin["verusCrates"] == 16
     assert pin["lean"] == "leanprover/lean4:v4.36.0"
     assert pin["legacyEpoch"] == "ab1f8887b1b50e56"
-    assert pin["commit"] == "c6455549e84d42ca8bc17e30668ae897083b00c1"
-    assert pin["edition"] == "6d264d70349d234c3764ff9982fea4663dbf012f9615b7d873479a2e6c62f6e0"
+    assert re.fullmatch(r"[0-9a-f]{40}", pin["commit"])
+    assert re.fullmatch(r"[0-9a-f]{64}", pin["edition"]) and re.fullmatch(r"[0-9a-f]{64}", pin["d1SourcesSha256"])
+    assert pin["edition"] != pin["d1SourcesSha256"]
+    # v1.1.0 descends from v1.0.3 and keeps quotient_stream's verified lowering: its edition is in the priced set.
+    assert pin["edition"] in epoch_rust.QUOTIENT_STREAM_PRICED_EDITIONS
     assert pin["provenanceCheck"]["expectedVersion"] == "1.1.0"
     # v1.1.0 re-prices the board (the adder law and the one-qubit negation table), so it is the epoch-defining release,
     # not a compatible verifier of the v1.0.1 epoch.
