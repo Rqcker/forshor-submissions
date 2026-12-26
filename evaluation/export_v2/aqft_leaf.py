@@ -16,8 +16,13 @@ a driver role builds is NOT a leaf site: its transforms are the driver's direct 
 `aqft_overlay`), so its rotations are with the rest of the run (the feed-forward phases and those), priced by the global
 method. A per-site field still overrides the leaf at its site; a method on a driver-built family is `R:aqft-synthesis`.
 
-Only the rotations form is composed. The cma form and the uniform form (catalyticB2) beside a driver, and a leaf beside a
-driver and a full-run QFT design, are refused by name (`R:leaf-aqft`).
+An arithmeticCT role is a driver-built family like the others (its table's middles are its own transforms' rotations, with
+the rest of the run). Beside a full-run QFT design the base is the joint block and a designed family's band is a leaf site
+as it is without the driver (`full_leaf_overlay`); on the coherent run the base is the driver's coherent block, the exponent
+IQFT a native family (leaf sites) and there are no feed-forward phases; a method on the exponent IQFT beside the leaf is
+refused there as without the driver (`coherent_leaf_overlay.EXPONENT_REFUSAL`).
+The cma form and the uniform form (catalyticB2) beside a driver are refused by name (`R:leaf-aqft`): the uniform leaf is
+catalyticB2, priced as the full-board primitive beside the driver (`aqft_primitive`).
 """
 from __future__ import annotations
 
@@ -47,23 +52,28 @@ def project(P, full, view_full, leaf, *, design=None, measured: bool = True, fal
         _refuse(f"a {lf['form']} PhaseProduct leaf beside an approximate-QFT driver on the reference multiplication is not "
                 "priced; the rotations leaf is")
     block = view_full.get("aqft")
-    if block is None or not measured or block.get("mode") != aqft_overlay.MODE:
-        _refuse("a rotations leaf beside the driver is priced on the semiclassical reference run's driver block")
-    if design is not None or "design" in block:
-        _refuse("a rotations leaf beside a driver and a full-run QFT design is not priced")
+    if block is None or block.get("mode") not in (aqft_overlay.MODE, aqft_overlay.COHERENT_MODE) \
+            or (block.get("mode") == aqft_overlay.MODE) != bool(measured):
+        _refuse("a rotations leaf beside the driver is priced on the driver's reference block (measured or coherent)")
+    measured = block["mode"] == aqft_overlay.MODE
     if any(k in view_full for k in ("primitive", "hybrid", "readoutQft", "qft")):
         _refuse("a rotations leaf beside the driver is priced on the driver block alone")
+    if block.get("phaseSteps") or (block.get("design") or {}).get("phaseSteps"):
+        _refuse("a rotations leaf beside the driver and a catalytic phase-product step is not priced: the step's leaves are "
+                "the step's, not rotations a leaf can take")
     families_named, steps_named, glob = fl._split_fallback(fallback)
+    if not measured and "exponent" in (fallback or {}):
+        from .coherent_synthesis import EXPONENT
+        from .coherent_leaf_overlay import EXPONENT_REFUSAL
+        fl.need(EXPONENT not in (fallback or {}), *EXPONENT_REFUSAL.split(": ", 1))
     built = set(ae.driver_families(block))
     ae.check_methods(built, {**families_named, **steps_named, fo.GLOBAL: glob})
     shielded = sorted(f for f in families_named if f in built)         # explicit Ross-Selinger (methods were refused above)
     families_named = {f: m for f, m in families_named.items() if f not in built}
-    for role in block["roles"]:                                       # arithmeticCT middles are twiddle products: not priced here
-        if block["roles"][role]["choice"] == "arithmeticCT":
-            _refuse("a rotations leaf beside an arithmeticCT driver role is not priced: the table's middles are twiddle "
-                    "phase products (leaf sites) that the driver block does not separate from its other rotations")
+    designed = {f: e for f, e in ((block.get("design") or {}).get("families") or {}).items()
+                if e.get("construction") != "native"}
     base = dict(ae.base_of(block), budget={**block["budget"], "allowances": block["budget"]["allowance"]})
-    fams = fl._reference_family_rotations(full, {}, True)
+    fams = fl._reference_family_rotations(full, designed, measured)
     step_rot = fo._step_parts(full)
     scopes: Dict[str, Dict[str, Any]] = {}
     leaf_keys, classes = [], {}
@@ -82,7 +92,7 @@ def project(P, full, view_full, leaf, *, design=None, measured: bool = True, fal
             scopes[s + ":leaf"] = {"rotations": step_rot[s], "method": lf["method"], "construction": "coherent part"}
             leaf_keys.append(s + ":leaf")
     driver_rot = sum(int(r["rotations"]) * int(r["calls"]) for r in block["roles"].values())
-    other = int(full["widths"]["xW"]) - 1 + driver_rot
+    other = (int(full["widths"]["xW"]) - 1 if measured else 0) + driver_rot
     for f in shielded:                        # an explicit Ross-Selinger keeps the driver's rotations at the run's rate
         n = ae.family_rotations(block, f)
         scopes[f] = {"rotations": n, "method": fo.DEFAULT, "construction": "driver"}

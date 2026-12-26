@@ -892,13 +892,12 @@ def check_driver_composed(printed: Any) -> None:
     its cuts, ruled on by `aqft_overlay.fold_into_hybrid` and the hybrid's own checks). Both the verifier and the publisher call this
     through `compiled_aqft_composed`. Raises `Refused`.
 
-    * Beside the COHERENT readout the driver is priced with the exponent design this route has always priced (or none, which the
-      verifier's readout flag refuses), and with nothing else: no other full-run design, no catalyticB2 or uniform leaf, no leaf
-      (`R:semiclassical`, `R:exclusive`, `R:leaf-aqft`). Lean offers the designs of `coherentOffered` beside the coherent readout, but
-      no board prices them beside a driver.
-    * On the semiclassical reference run either primitive (catalyticB2, the uniform leaf, or adaptiveB3) beside a driver is priced with no QFT design and no catalytic step
-      (`R:exclusive`) and no synthesis method (`R:aqft-synthesis`); a rotations leaf beside a driver is priced with no QFT design and no
-      catalytic step (`R:leaf-aqft`)."""
+    * Beside the COHERENT readout the driver is priced with the full-run QFT families of `coherentOffered`, either primitive
+      (catalyticB2, the uniform leaf, or adaptiveB3) and a rotations leaf; a catalytic phase-product step is priced on the
+      semiclassical readout only (`R:semiclassical`), and so is a synthesis method beside the driver without a leaf.
+    * On the semiclassical reference run either primitive beside a driver is priced with QFT families and synthesis methods
+      and catalytic phase-product steps (`export_v2.aqft_primitive`); a method on a family a driver role builds is
+      `R:aqft-synthesis`. A rotations leaf is priced with QFT families; beside a catalytic step it is not (`R:leaf-aqft`)."""
     if not isinstance(printed, dict) or AQFT_KEY not in printed or printed.get(COMPARATOR_KEY) == COMPARATOR_LABEL:
         return
     from export_v2 import fallback_overlay, full_run_design, steps_compose
@@ -909,27 +908,23 @@ def check_driver_composed(printed: Any) -> None:
     name = {"catalytic-b2": "catalyticB2", "adaptive-b3": "adaptiveB3"}.get(sel.get("backend") if isinstance(sel, dict) else None,
                                                                           "the primitive")
     try:
+        if FULL_RUN_KEY not in printed:
+            return
+        steps = bool(steps_compose._document_steps(printed))
         if printed.get("submitted_readout") != "semiclassical":
-            if FULL_RUN_KEY in printed and not _coherent_exponent_design_only(printed):
+            if _coherent_exponent_design_only(printed):
+                return
+            selection = full_run_design.selection_of(printed)
+            _rest, methods = fallback_overlay.split_rotations(selection)
+            if steps or (methods and not rotations_leaf):
                 raise ValueError("R:semiclassical: an approximate-QFT driver on the reference multiplication is priced beside the "
-                                 "coherent readout with the exponent design alone, and the full-run design names more (a family, a "
-                                 "catalytic step or a synthesis method); declare the semiclassical readout for them")
-            if b2:
-                raise ValueError(f"R:exclusive: {name} beside the driver is priced on the semiclassical reference run only")
-            if rotations_leaf:
-                raise ValueError("R:leaf-aqft: a rotations leaf beside the driver is priced on the semiclassical reference run's driver block")
+                                 "coherent readout with QFT families, a primitive or a rotations leaf, and the full-run design names "
+                                 "a catalytic step or a synthesis method; declare the semiclassical readout for them")
             return
-        if not (b2 or rotations_leaf) or FULL_RUN_KEY not in printed:
+        if not (b2 or rotations_leaf):
             return
-        selection = full_run_design.selection_of(printed)
-        rest, methods = fallback_overlay.split_rotations(selection)
-        designed = bool(full_run_design.design_of(rest)) or bool(steps_compose._document_steps(printed))
-        if b2 and designed:
-            raise ValueError(f"R:exclusive: {name} beside a driver and a full-run QFT design is not priced")
-        if b2 and methods:
-            raise ValueError(f"R:aqft-synthesis: a synthesis method beside a driver and {name} is not priced")
-        if rotations_leaf and designed:
-            raise ValueError("R:leaf-aqft: a rotations leaf beside a driver and a full-run QFT design is not priced")
+        if rotations_leaf and steps:
+            raise ValueError("R:leaf-aqft: a rotations leaf beside a driver and a catalytic phase-product step is not priced")
     except ValueError as error:
         raise Refused("format", str(error)) from error
 # freeing:integration end
@@ -981,7 +976,8 @@ def sliced_binding(source: str) -> Optional[Dict[str, Any]]:
 
 def check_sliced_beside(printed: Any) -> None:
     """What a compiled export may not carry beside a bit-sliced adder, by the same `R:sliced-*` ids the source gate uses: the
-    hybrid's keys, a driver, a primitive, a synthesis method on any site and a catalytic phase-product step. Defence in
+    hybrid's keys, a driver, a primitive, a leaf other than rotations / uniform / cma, a synthesis method on any site and a
+    catalytic phase-product step. Defence in
     depth after the lexical gate (a declaration that passed it cannot compile to one of these unless the two disagree).
     Raises `Refused`."""
     if not isinstance(printed, dict):
@@ -992,7 +988,8 @@ def check_sliced_beside(printed: Any) -> None:
     def refuse(key):
         raise Refused("format", f"R:sliced-{key}: a sliced adder is not priced beside {SLICED_BESIDE[key]}; the compiled "
                                 "export carries one")
-    if LEAF_KEY in printed:
+    from export_v2.sliced_v2 import leaf_priced
+    if LEAF_KEY in printed and not leaf_priced(printed[LEAF_KEY]):          # a rotations or cma leaf is priced under the option
         refuse("leaf")
     # freeing:D1 begin
     # (the hybrid's export keys are priced under the option)
@@ -3157,7 +3154,9 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
                                    ("synthesis", synthesis_key is not None, "a synthesis method")):
             # freeing:D1 begin
             # The hybrid, the driver, catalyticB2 and a tree are priced under the option (rows D1, D2, D5, D3).
-            if present and not (key in ("hybrid", "aqft", "tree") or (key == "full-primitive" and full_primitive.get("backend") == "catalytic-b2")):
+            if present and not (key in ("hybrid", "aqft", "tree") or (key == "full-primitive" and full_primitive.get("backend") == "catalytic-b2")
+                                or (key == "leaf" and (leaf.get("form") if isinstance(leaf, dict) else getattr(leaf, "form", None))
+                                    in ("rotations", "uniform", "cma"))):
             # freeing:D1 end
                 raise Refused("format", f"R:sliced-{key}: a sliced adder is not priced beside {what}")
         check_sliced_beside(printed)
@@ -3414,10 +3413,11 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         if full_primitive is not None:
             # The coherent reference run with a full-board primitive (no hybrid), priced by the same builder with the
             # selector threaded to the full board, and with the coherent exponent design when one is declared
-            # (`full_board_primitive.project_reference` prices both in one census and one division of the pool). It
-            # fails closed: anything else the document names that this call would not pass on is refused by name.
+            # (`full_board_primitive.project_reference` prices both in one census and one division of the pool), and with the
+            # approximate-QFT driver when one is declared (`aqft_primitive`'s coherent projection). It fails closed: anything
+            # else the document names that this call would not pass on is refused by name.
             unpassed = [what for what, present in (
-                ("an approximate-QFT driver", aqft is not None), ("a synthesis method", synthesis_key is not None),
+                ("a synthesis method", synthesis_key is not None),
                 ("a full-run selection other than the coherent exponent design", selection is not None and not coherent_design))
                 if present]
             if unpassed:
@@ -3430,6 +3430,8 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
                                           number=0, evaluation_key=evaluation_key, base_generation="", forshor=forshor,
                                           primitive_from=primitive_from, full_primitive=full_primitive, **({"pp_preparation": pp_preparation} if pp_preparation is not None else {}),
                                           **({"full_run": selection} if coherent_design else {}),
+                                          # the driver beside the primitive on the coherent run (`aqft_primitive`'s coherent projection)
+                                          **({"aqft": request.aqft_of(printed)} if aqft is not None else {}),
                                           # freeing:D5 begin
                                           **({"sliced": sliced} if sliced is not None else {}),
                                           # freeing:D5 end

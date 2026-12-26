@@ -73,7 +73,8 @@ def _step(step, value=STEP2):
 def test_a_primitive_beside_a_catalytic_step_is_left_to_the_steps_composition():
     """Lean's `Shor.OptIn.catalyticStepPrimitive` is discharged for every pair. Fails if the composed check refuses either
     priced primitive beside a catalytic step on the reference run, if the base check (which runs no composition) admits
-    the pair, or if the pair beside the HRS-PP-hybrid or a driver is admitted."""
+    the pair. Beside the HRS-PP-hybrid or a driver the triple is priced too (`steps_compose.project_primitive_hybrid`,
+    `aqft_primitive.project`): the composed check admits it."""
     b3 = {**B2, "backend": "adaptive-b3"}
     for sel in (B2, b3):
         doc = {**_measured(), "submitted_primitive": dict(sel)}
@@ -82,15 +83,11 @@ def test_a_primitive_beside_a_catalytic_step_is_left_to_the_steps_composition():
             with pytest.raises(intake_v2.Refused) as caught:
                 intake_v2.check_full_board_primitive_beside({**doc, **_step(step)})
             assert (caught.value.stage, caught.value.reason) == ("format", intake_v2.PRIMITIVE_CATALYTIC_STEP_REFUSAL)
-            with pytest.raises(intake_v2.Refused) as caught:
-                intake_v2.check_full_board_primitive_beside_composed(
-                    {**doc, "submitted_comparator": intake_v2.COMPARATOR_LABEL, **_step(step)})
-            assert caught.value.reason == C.PRIMITIVE_STEP_HYBRID_REFUSAL
-            with pytest.raises(intake_v2.Refused) as caught:
-                intake_v2.check_full_board_primitive_beside_composed(
-                    {**doc, "submitted_aqft_driver": {"schema": "forshor.aqft-driver/v1", "work": {"choice": "directCT", "t": 85}},
-                     **_step(step)})
-            assert caught.value.reason == C.PRIMITIVE_STEP_DRIVER_REFUSAL
+            intake_v2.check_full_board_primitive_beside_composed(
+                {**doc, "submitted_comparator": intake_v2.COMPARATOR_LABEL, **_step(step)})
+            intake_v2.check_full_board_primitive_beside_composed(
+                {**doc, "submitted_aqft_driver": {"schema": "forshor.aqft-driver/v1", "work": {"choice": "directCT", "t": 85}},
+                 **_step(step)})
         intake_v2.check_full_board_primitive_beside({**doc, **_step("step2", {"backend": "ross_selinger"})})
     intake_v2.check_full_board_primitive_beside({**_measured(), **_step("step2")})
 
@@ -98,8 +95,9 @@ def test_a_primitive_beside_a_catalytic_step_is_left_to_the_steps_composition():
 def test_the_verifier_route_admits_the_pair_on_the_reference_run_and_refuses_the_rest(tmp_path, monkeypatch):
     """freeing:C3. The compiled document ForShor prints for a file that declares catalyticB2 beside a catalytic step passes the
     verifier route now (the step wins its sites, B2 owns the rest: `steps_compose.project_primitive`); the same file without the
-    primitive passes as before; so does adaptiveB3 beside the step. Still refused by name through the same route: the pair beside the
-    HRS-PP-hybrid. Fails if `policy_from_lean` goes back to the unmodified `check_full_board_primitive_beside`."""
+    primitive passes as before; so does adaptiveB3 beside the step, and the pair beside the HRS-PP-hybrid (priced by
+    `steps_compose.project_primitive_hybrid`). Fails if `policy_from_lean` goes back to the unmodified
+    `check_full_board_primitive_beside`."""
     head = ("import ForShor.ShorVerification.Framework.Policy\nimport ForShor.ShorVerification.Framework.PrimitiveSynthesis\n"
             "import ForShor.ShorVerification.Framework.FullRunDesign\nnamespace PolicySubmission\n")
     design = f"def submittedFullRunDesign : Shor.FullRunDesign := {{ step2 := some (.catalytic {CEILING}) }}\n"
@@ -111,11 +109,11 @@ def test_the_verifier_route_admits_the_pair_on_the_reference_run_and_refuses_the
         monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: json_copy(doc))
         text = source if primitive else source.replace(B2_LINE, "")
         intake_v2.policy_from_lean(engine.load(), text, tmp_path, tmp_path / "w", qualify_readout=True)
-    # negative controls: the old refusal, by name, beside the hybrid and beside another primitive
-    with pytest.raises(intake_v2.Refused) as caught:
-        intake_v2.check_full_board_primitive_beside_composed({**_measured(), "submitted_primitive": dict(B2),
-                                                              "submitted_comparator": intake_v2.COMPARATOR_LABEL, **_step("step2")})
-    assert caught.value.reason.startswith("R:")
+    intake_v2.check_full_board_primitive_beside_composed({**_measured(), "submitted_primitive": dict(B2),
+                                                          "submitted_comparator": intake_v2.COMPARATOR_LABEL, **_step("step2")})
+    # negative control: the base check (no composition) still refuses the pair by name
+    with pytest.raises(intake_v2.Refused):
+        intake_v2.check_full_board_primitive_beside({**_measured(), "submitted_primitive": dict(B2), **_step("step2")})
     intake_v2.check_full_board_primitive_beside_composed(
         {**_measured(), "submitted_primitive": {**B2, "backend": "adaptive-b3"}, **_step("step2")})
 

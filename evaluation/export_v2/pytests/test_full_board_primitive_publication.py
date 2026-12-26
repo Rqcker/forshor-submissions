@@ -316,15 +316,30 @@ def test_b2_beside_the_coherent_exponent_design_prices_both(ctx, publisher, tmp_
         assert delta == mapping.DESIGN_DELTA or "qft" not in p["panel"]["fullRun"]
 
 
-def test_b2_on_the_coherent_run_fails_closed_on_what_it_does_not_price(ctx, publisher, tmp_path):  # noqa: F811
-    """A driver beside B2 on the coherent run is refused by name before anything is priced: this harness prices the pair on
-    the semiclassical reference run only (`aqft_primitive`)."""
+def test_b2_beside_a_driver_on_the_coherent_run_is_priced(ctx, publisher, tmp_path):  # noqa: F811
+    """A driver beside B2 on the coherent run is priced (`aqft_primitive`'s coherent projection on the driver's coherent block):
+    the panel's primitive is the driver's own coherent projection and the row ranks its T. Negative control: the same panel
+    with a readout block beside it is not one this pipeline builds."""
+    import hashlib
     v, _doc = coherent_design_receipt(ctx)
     v["printed"]["submitted_aqft_driver"] = {"schema": "forshor.aqft-driver/v1", "work": {"choice": "directCT", "t": 85}}
     v["localAqftQualification"] = {"driver": v["printed"]["submitted_aqft_driver"], "multiplication": "reference"}
-    with pytest.raises(intake_v2.Refused, match="R:exclusive"):
-        publisher.publish(v, tmp_path)
-    assert not publisher.sent
+    text = v["leanSource"]
+    first = text.index("import ")
+    text = text[:first] + "import ForShor.ShorVerification.Framework.AqftDriver\n" + text[first:]
+    body, tail = text.rsplit("\n\nend PolicySubmission", 1)
+    text = body + "\ndef submittedAqftDriver : Shor.AqftDriver := { work := .directCT 85 }\n\nend PolicySubmission" + tail
+    v["leanSource"], v["leanSha256"] = text, hashlib.sha256(text.encode()).hexdigest()
+    v["localFullBoardPrimitiveQualification"] = intake_v2.bind_full_board_primitive(v["printed"], text)
+    publisher.publish(v, tmp_path)
+    payload = json.loads(json.dumps(publisher.sent[-1]))
+    full = {p["delta"]: p for p in payload["priced"] if p["board"] == "full"}
+    at = full[mapping.DESIGN_DELTA]["panel"]["fullRun"]
+    assert at["aqft"]["mode"] == "coherent-with-aqft-driver" and "readout" not in at
+    assert at["primitive"]["mode"] == "full-board-primitive-aqft-reference-coherent"
+    assert full[mapping.DESIGN_DELTA]["row"]["T"] == at["primitive"]["T"]
+    with pytest.raises(ValueError, match="never on one panel"):
+        mapping.ranked_price_of(dict(at, readout={}))
 
 
 def test_a_hybrid_driver_beside_b2_is_no_longer_refused_on_the_request(ctx):  # noqa: F811

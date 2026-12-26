@@ -21,7 +21,8 @@ ROWS = {"H3", "SP", "INT", "A1", "A2", "B1", "B2", "B3", "C1", "C2", "C3", "C4",
         "WIN",  # WIN: Track 2 WindowedSubmission local-only refusal IDs (no flip; new ids only)
         "B3R",  # B3R: adaptive-b3 ranks on the ranked boards (the opt-in rule stops refusing it; one new id)
         "FB3",  # FB3: adaptive-b3 priced on the full board by its own rule (one id retired, one new)
-        "S2B3"}  # S2B3: a primitive beside a catalytic step, the driver or the sliced adder (K-SLICED's adaptiveB3 control flips)
+        "S2B3",  # S2B3: a primitive beside a catalytic step, the driver or the sliced adder (K-SLICED's adaptiveB3 control flips)
+        "PRICED"}  # PRICED: every circuit priced beside the driver, the hybrid's steps and the sliced adder (K-SLICED's leaf controls flip)
 
 
 class GateSurface(unittest.TestCase):

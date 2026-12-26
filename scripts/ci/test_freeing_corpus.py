@@ -475,8 +475,9 @@ class Data(unittest.TestCase):
                 # and declare their ids only
                 self.assertEqual((r["flips"], r["textChanges"], r["newSources"]), ([], [], []))
                 continue
-            if r["row"] == "S2B3":      # a primitive beside a step, the driver or the sliced adder: the lift flips another row's keep
-                # control (K-SLICED's adaptiveB3 beside the sliced adder), so each flip names a registered keep shape
+            if r["row"] in ("S2B3", "PRICED"):      # a primitive beside a step, the driver or the sliced adder (S2B3), a priced leaf
+                # beside the sliced adder (PRICED): the lift flips another row's keep control (K-SLICED's adaptiveB3 / leaf controls
+                # beside the sliced adder), so each flip names a registered keep shape
                 keeps = {f"extra|{t.id}|*" for t in fc.load_registry()[0] if t.role == "keep"}
                 for d in r["flips"]:
                     self.assertIn(d["source"], keeps, d)

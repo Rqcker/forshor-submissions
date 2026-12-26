@@ -55,6 +55,7 @@ SELECTION = {"schema": fbp.SELECTION_SCHEMA, "scope": "pp", "backend": BACKEND}
 B2_SELECTION = dict(SELECTION, backend="catalytic-b2")
 SITE_DEN = 225_000_000_000
 AQFT_MODE = "full-board-primitive-b3-aqft-reference-measured"
+AQFT_COHERENT_MODE = "full-board-primitive-b3-aqft-reference-coherent"
 QUBIT_RULE = "base + max(native peak + design excess, every B3-bearing timeline term + 1) + b_f"
 POOL_RULE = ("atlas = S / 225000000000 after the claims; prep = min(pool/10, (pool - claimed - atlas)/2) only beside a "
              "catalytic family's gradient; the rest is the synthesis budget")
@@ -191,14 +192,15 @@ def project_reference(policy, coherent, selection, *, design=None, measured: boo
     return _from_reference_b2(b2, "full-board-primitive-b3-reference-" + ("measured" if measured else "coherent"))
 
 
-def project_aqft(policy, coherent, aqft_block, selection, *, design=None, fallback=None) -> Dict[str, Any]:
-    """adaptiveB3 beside forshor_aqft's driver on the semiclassical reference run: the census is catalyticB2's beside the
+def project_aqft(policy, coherent, aqft_block, selection, *, design=None, fallback=None, keep_rs=()) -> Dict[str, Any]:
+    """adaptiveB3 beside forshor_aqft's driver on the reference run (measured or coherent): the census is catalyticB2's beside the
     same driver (`aqft_primitive.project`, which refuses by name what it does not price), re-divided for the atlas, the
     probe where B2 held its carries."""
     _check_selection(selection)
     from . import aqft_primitive
-    b2 = aqft_primitive.project(policy, coherent, aqft_block, B2_SELECTION, design=design, fallback=fallback)
-    block = _from_reference_b2(b2, AQFT_MODE)
+    b2 = aqft_primitive.project(policy, coherent, aqft_block, B2_SELECTION, design=design, fallback=fallback,
+                                keep_rs=keep_rs)
+    block = _from_reference_b2(b2, AQFT_MODE if b2["mode"] == aqft_primitive.MODE else AQFT_COHERENT_MODE)
     block["driverFamilies"] = b2["driverFamilies"]
     return block
 
@@ -207,8 +209,12 @@ def project_hybrid(policy, coherent, bound, selection, *, design=None, scaled_ro
     """adaptiveB3 on the HRS-PP-hybrid run: the frozen catalyticB2 hybrid projection's census, re-divided for the atlas,
     the probe on every B3-bearing slot's term."""
     _check_selection(selection)
-    b2 = fbp.project_hybrid(policy, coherent, bound, B2_SELECTION, design=design, scaled_route=scaled_route,
-                            keep_rs=keep_rs)
+    if getattr(bound, "phase_steps", None):
+        from . import steps_compose          # catalytic Steps 1/2/5 beside the hybrid: catalyticB2's composed census
+        b2 = steps_compose.project_primitive_hybrid(policy, coherent, bound, B2_SELECTION, keep_rs=keep_rs)
+    else:
+        b2 = fbp.project_hybrid(policy, coherent, bound, B2_SELECTION, design=design, scaled_route=scaled_route,
+                                keep_rs=keep_rs)
     sites, rs = int(b2["b2Sites"]), int(b2["rsRotations"])
     b_f = int(b2["catalyst"]["bFamilies"] or 0)
     d = _divide(fbp._fa(), b2["budget"], sites, rs, b_f)
@@ -227,6 +233,8 @@ def project_hybrid(policy, coherent, bound, selection, *, design=None, scaled_ro
                    int(bound.base) + new_peak + b_f, new_peak - int(bound.peak_extra), b_f, terms, bearing, with_probe,
                    new_peak)
     block["hybridWithoutPrimitive"] = b2["hybridWithoutPrimitive"]
+    if "phaseSteps" in b2:
+        block["phaseSteps"] = b2["phaseSteps"]
     return block
 
 

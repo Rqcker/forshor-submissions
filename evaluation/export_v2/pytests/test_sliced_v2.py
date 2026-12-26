@@ -497,3 +497,32 @@ def test_the_request_guard_takes_a_ptp_policy_alone(eng):
     for kw in (dict(aqft=object()), dict(hybrid=object()), dict(full_primitive=B2)):
         with pytest.raises(ValueError, match="^R:sliced-ptp"):
             sliced_v2.check_sliced_request(**_req(eng, eng.tables.TRIPLE, **kw))
+
+
+# ----------------------------------------------------------------------------------------------- a PhaseProduct leaf beside it
+@pytest.mark.slow
+@pytest.mark.parametrize("form,extra", [("rotations", {"method": "fallback"}), ("cma", {"max_error": "25e-5"})])
+def test_a_rotations_or_cma_leaf_is_priced_beside_the_option_with_the_saving_once(form, extra):
+    """A rotations or cma leaf beside the option (`PRICED_LEAF_FORMS`): the leaf prices rotation sites the option does not touch,
+    so on the PhaseProduct board the leaf's ranked T falls by the view's saving exactly, and on the full board by the measured
+    run's own saving (recomputed without the leaf). Qubits are the leaf's own. Negative control: a malformed leaf is refused."""
+    import gzip
+    from export_v2 import mapping, phase_leaf, pricing
+    from intake_v2 import policy_from_document
+    eng_ = engine.load()
+    compiled = json.loads(gzip.decompress((Path(__file__).parent / "data" / "readout_submitted_931bbf1.json.gz").read_bytes()))
+    policy = policy_from_document(eng_, compiled["document"])
+    leaf = {"schema": phase_leaf.SCHEMA, "form": form, **extra}
+    a = pricing.price_views(policy, "t", "1e-2", ["pp"], leaf=leaf)["pp"]
+    c = pricing.price_views(policy, "t", "1e-2", ["pp"], leaf=leaf, sliced=DECL)["pp"]
+    assert a["leaf"]["rankedT"] - c["leaf"]["rankedT"] == c["slicedAdd"]["savedT"] > 0
+    assert a["leaf"]["qubits"] == c["leaf"]["qubits"]
+    fa = pricing.price_views(policy, "t", "1e-2", ["full"], leaf=leaf, measured=True)["full"]["full"]
+    fc = pricing.price_views(policy, "t", "1e-2", ["full"], leaf=leaf, measured=True, sliced=DECL)["full"]["full"]
+    plain = pricing.price_views(policy, "t", "1e-2", ["full"], measured=True)["full"]["full"]
+    plain_s = pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, sliced=DECL)["full"]["full"]
+    run_saving = mapping.ranked_price_of(plain)["T"] - mapping.ranked_price_of(plain_s)["T"]
+    assert run_saving > 0
+    assert mapping.ranked_price_of(fa)["T"] - mapping.ranked_price_of(fc)["T"] == pytest.approx(run_saving, abs=1)
+    with pytest.raises(ValueError, match=r"R:(?:sliced-)?leaf"):
+        pricing.price_views(policy, "t", "1e-2", ["pp"], leaf={"schema": phase_leaf.SCHEMA, "form": "cma"}, sliced=DECL)

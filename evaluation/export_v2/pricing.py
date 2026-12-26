@@ -521,9 +521,9 @@ def full_hooks(P: Any, full: Dict[str, Any], view_full: Dict[str, Any], delta_ke
         # module's own for every shape the old module accepts)
         from . import steps_compose
         if getattr(hybrid, "phase_steps", None):
-            if full_primitive is not None or leaf is not None:
+            if leaf is not None:
                 raise ValueError("R:cmp-catalytic-step: a catalytic phase-product step beside the HRS-PP-hybrid is not priced "
-                                 "beside a full-board primitive or a PhaseProduct leaf")
+                                 "beside a PhaseProduct leaf")
             _fork_project = project
             project = lambda P_, full_, bound_: steps_compose.hybrid_project(P_, full_, bound_, project_fn=_fork_project)   # freeing:integration
         # freeing:A1 end
@@ -586,17 +586,29 @@ def full_hooks(P: Any, full: Dict[str, Any], view_full: Dict[str, Any], delta_ke
         b3 = fb3.is_b3(dict(full_primitive))
         # freeing:C5 begin
         if aqft is not None:       # either primitive beside the driver: adaptiveB3 re-divides catalyticB2's census
-            from .aqft_primitive import project as _aqft_primitive_project
-            project = fb3.project_aqft if b3 else _aqft_primitive_project
+            from . import aqft_primitive
+            project = fb3.project_aqft if b3 else aqft_primitive.project
             view_full["primitive"] = json.loads(json.dumps(project(
                 P, full, view_full["aqft"], dict(full_primitive) if b3 else full_primitive, design=design,
-                fallback=fallback)))
+                fallback=fallback, keep_rs=keep)))
+            if fallback:
+                # the methods on this projection (`aqft_primitive.expected_with`), at DESIGN_DELTA on the measured run
+                if delta_key != DESIGN_DELTA or not measured:
+                    raise ValueError(f"a synthesis-method design is priced beside the semiclassical readout at delta "
+                                     f"{DESIGN_DELTA} only, not {delta_key}")
+                expected, synthesis = aqft_primitive.expected_with(P, full, view_full, fallback)
+                view_full["expected"] = json.loads(json.dumps(expected))
+                view_full["synthesis"] = json.loads(json.dumps(synthesis))
             return
         # freeing:C5 end
         # freeing:C3 freeing:H6 begin
         from . import steps_compose
         keep = sorted(set(keep) | set(getattr(full_primitive, "rs_steps", ())))
-        if b3:
+        if hybrid is not None and getattr(hybrid, "phase_steps", None) and not b3:
+            # catalytic Steps 1/2/5 beside the hybrid: the steps win their slots, B2 owns the rest (one division)
+            view_full["primitive"] = json.loads(json.dumps(
+                steps_compose.project_primitive_hybrid(P, full, hybrid, full_primitive, keep_rs=keep)))
+        elif b3:
             view_full["primitive"] = json.loads(json.dumps(
                 fb3.project_hybrid(P, full, hybrid, dict(full_primitive), keep_rs=keep) if hybrid is not None else
                 fb3.project_reference(P, full, dict(full_primitive), design=design, measured=measured, keep_rs=keep)))

@@ -105,32 +105,37 @@ def refused(document, cls):
         intake_v2.check_driver_composed(document)
 
 
-def test_b2_beside_a_driver_and_a_design_or_a_method(measured):
-    """The publisher's `aqft_primitive.project` refusals, now at verification (aqft_primitive.py: R:exclusive, R:aqft-synthesis)."""
-    base = {**measured, "submitted_primitive": B2}
-    intake_v2.check_driver_composed(base)                                        # control: B2 beside a driver alone is priced
-    intake_v2.check_driver_composed({**base, "submitted_full_run": design(**{"phase_product": {"step2": {"backend": "ross_selinger"}}})})
-    refused({**base, "submitted_full_run": design(**FAMILY)}, "R:exclusive")
-    refused({**base, "submitted_full_run": design(**STEP)}, "R:exclusive")
-    refused({**base, "submitted_full_run": design(**METHOD)}, "R:aqft-synthesis")
+def test_b2_beside_a_driver_and_a_design_a_step_or_a_method(measured):
+    """Either primitive beside a driver is priced with QFT families, catalytic steps and synthesis methods
+    (`aqft_primitive.project`, `aqft_primitive.expected_with`): the gate admits each. A method on the family a driver role
+    builds is refused by the pricer (`R:aqft-synthesis`, `test_aqft_expected`)."""
+    for sel in (B2, {**B2, "backend": "adaptive-b3"}):
+        base = {**measured, "submitted_primitive": sel}
+        intake_v2.check_driver_composed(base)
+        intake_v2.check_driver_composed({**base, "submitted_full_run": design(**{"phase_product": {"step2": {"backend": "ross_selinger"}}})})
+        for body in (FAMILY, STEP, METHOD):
+            intake_v2.check_driver_composed({**base, "submitted_full_run": design(**body)})
 
 
 def test_a_rotations_leaf_beside_a_driver_and_a_design(measured):
-    """`aqft_leaf.project`: a rotations leaf beside a driver takes no QFT design and no catalytic step (R:leaf-aqft)."""
+    """`aqft_leaf.project`: a rotations leaf beside a driver takes QFT families; a catalytic step stays refused (R:leaf-aqft)."""
     base = {**measured, "submitted_phase_leaf": ROT_LEAF}
     intake_v2.check_driver_composed(base)                                        # control: the leaf beside a driver alone is priced
-    refused({**base, "submitted_full_run": design(**FAMILY)}, "R:leaf-aqft")
+    intake_v2.check_driver_composed({**base, "submitted_full_run": design(**FAMILY)})
     refused({**base, "submitted_full_run": design(**STEP)}, "R:leaf-aqft")
 
 
-def test_a_driver_beside_the_coherent_readout_keeps_the_exponent_design_and_nothing_more(coherent):
-    """Base prices a driver beside the coherent readout with the exponent design alone (3.5722e12 at base 4c43af5); every other
-    design, a primitive or a leaf beside it is met at verification with the publisher's own name."""
+def test_a_driver_beside_the_coherent_readout_takes_families_a_primitive_and_a_leaf(coherent):
+    """A driver beside the coherent readout is priced with the QFT families (`aqft_overlay.project`, measured=False), either
+    primitive (`aqft_primitive`'s coherent projection) and a rotations leaf; a catalytic step, and a method without a leaf,
+    are priced on the semiclassical readout only (R:semiclassical)."""
     intake_v2.check_driver_composed({**coherent, "submitted_full_run": design(**EXPONENT)})      # control: the base-priced pair
-    refused({**coherent, "submitted_full_run": design(**FAMILY)}, "R:semiclassical")
+    intake_v2.check_driver_composed({**coherent, "submitted_full_run": design(**FAMILY)})
+    intake_v2.check_driver_composed({**coherent, "submitted_full_run": design(**EXPONENT), "submitted_primitive": B2})
+    intake_v2.check_driver_composed({**coherent, "submitted_full_run": design(**EXPONENT), "submitted_phase_leaf": ROT_LEAF})
+    intake_v2.check_driver_composed({**coherent, "submitted_full_run": design(**METHOD), "submitted_phase_leaf": ROT_LEAF})
     refused({**coherent, "submitted_full_run": design(**METHOD)}, "R:semiclassical")
-    refused({**coherent, "submitted_full_run": design(**EXPONENT), "submitted_primitive": B2}, "R:exclusive")
-    refused({**coherent, "submitted_full_run": design(**EXPONENT), "submitted_phase_leaf": ROT_LEAF}, "R:leaf-aqft")
+    refused({**coherent, "submitted_full_run": design(**STEP)}, "R:semiclassical")
 
 
 def test_the_hybrid_driver_is_not_this_rules_business(measured):

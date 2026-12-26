@@ -165,6 +165,9 @@ SLICED_REFUSED_BLOCKS = tuple(entry for entry in SLICED_REFUSED_BLOCKS if entry[
 # freeing:D5 begin
 SLICED_REFUSED_BLOCKS = tuple(entry for entry in SLICED_REFUSED_BLOCKS if entry[0] != "primitive")
 # freeing:D5 end
+# A PhaseProduct leaf (rotations, cma) beside the option: the leaf block prices its sites on the full run the option has
+# corrected, through the sliced provider, so its T carries the option's saving once.
+SLICED_REFUSED_BLOCKS = tuple(entry for entry in SLICED_REFUSED_BLOCKS if entry[0] != "leaf")
 
 
 def check_sliced_blocks(full: Raw) -> None:
@@ -498,11 +501,14 @@ def ranked_price_of(full: Raw) -> Raw:
         return _leaf_price_of(full["leaf"], {k: v for k, v in full.items() if k != "leaf"}, full)
     # freeing:C4 begin
     # freeing:C5 begin
-    if "aqft" in full and "primitive" in full and (full["primitive"].get("mode") not in (
-            "full-board-primitive-aqft-reference-measured", "full-board-primitive-b3-aqft-reference-measured")
-                                                    or "expected" in full or "readout" not in full):
-        raise ValueError("an aqft driver price is never on one panel with a full-board primitive or an expected price (a "
-                         "synthesis method): no route of this pipeline composes them")
+    if "aqft" in full and "primitive" in full:
+        mode = full["primitive"].get("mode")
+        coherent = mode in ("full-board-primitive-aqft-reference-coherent", "full-board-primitive-b3-aqft-reference-coherent")
+        if mode not in ("full-board-primitive-aqft-reference-measured", "full-board-primitive-b3-aqft-reference-measured") \
+                and not coherent or coherent == ("readout" in full) or (coherent and "expected" in full):
+            raise ValueError("an aqft driver price is never on one panel with a full-board primitive other than the driver's "
+                             "own projection (beside the readout it starts from, measured; beside none, coherent; an "
+                             "expected price only on the measured run)")
     # freeing:C5 end
     # freeing:C4 end
     if "aqft" in full and _aqft_phase_steps(full):

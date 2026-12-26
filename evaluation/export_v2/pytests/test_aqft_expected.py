@@ -306,7 +306,7 @@ def test_b2_beside_the_driver_negative_controls(run):
     with pytest.raises(ValueError, match=r"^R:kick-b3-atlas"):
         b2_priced(run, WORK, selection=B3)
     with pytest.raises(ValueError, match=r"R:aqft-synthesis"):
-        b2_priced(run, WORK, fallback={"global": "fallback"})
+        b2_priced(run, WORK, fallback={"work": "fallback"})       # a method on the family the driver builds
     full = b2_priced(run, WORK)
     bad = json.loads(json.dumps(full))
     bad["primitive"]["mode"] = "full-board-primitive-reference-measured"
@@ -314,27 +314,176 @@ def test_b2_beside_the_driver_negative_controls(run):
         mapping.ranked_price_of(bad)
 
 
+ARITH = {"schema": ao.SCHEMA, "work": {"choice": "arithmeticCT", "t": 38}}
+LEAF = {"form": "rotations", "method": "fallback"}
+
+
+def _sites_from_parts(coherent, built, designed=(), skip=None):
+    """B2's sites recounted from the frozen parts: the four steps' products and every native transform no driver role builds,
+    no design substitutes and, on the measured run, not the exponent IQFT the readout replaced."""
+    from export_v2 import full_board_primitive as fbp, qft_overlay as qo
+    w = coherent["widths"]
+    out = {int(qo.FAMILY_WIDTH[f](w)) for f in set(built) | set(designed)}
+    return sum(int(q["rotations"]) for q in coherent["parts"]
+               if q["site"] in fbp.REFERENCE_PP_SITES or (q["site"] == "qft" and int(q["xw"]) not in out and int(q["xw"]) != skip))
+
+
+def _ledger_closes(p):
+    from fractions import Fraction
+    led = p["budget"]["ledger"]
+    assert Fraction(led["total"]) <= Fraction(p["budget"]["pool"])
+    assert Fraction(led["total"]) == Fraction(p["budget"]["claimed"]) + Fraction(led["b2Rounding"]) \
+        + Fraction(led["gradientPrepare"]) + Fraction(led["synthesis"])
+
+
 @pytest.mark.slow
-def test_leaf_and_b2_refuse_arithmetic_driver_design_and_coherent_run(run):
-    """Fail-closed controls: the table middles of an arithmeticCT role, a QFT design beside the pair, and the coherent run
-    are refused by name, never priced."""
-    from export_v2 import phase_leaf
+def test_b2_beside_an_arithmetic_driver_role_keeps_the_table_as_rotations(run):
+    """The arithmeticCT role builds its family: its table's middles are its transforms' rotations, Ross-Selinger with the
+    feed-forward phases. Recounted from the frozen parts; negative control: the family's native part is not a site."""
+    from export_v2 import aqft_primitive as ap, mapping
+    _, _, _, coherent = run
+    full = b2_priced(run, ARITH)
+    a, p = full["aqft"], full["primitive"]
+    assert p["mode"] == ap.MODE and p["driverFamilies"] == ["work"]
+    assert p["b2Sites"] == _sites_from_parts(coherent, ["work"], skip=a["rounds"])
+    assert p["b2Sites"] != _sites_from_parts(coherent, [], skip=a["rounds"])
+    drv = sum(r["rotations"] * r["calls"] for r in a["roles"].values())
+    assert p["rsRotations"] == a["rounds"] - 1 + drv
+    assert p["T"] == pytest.approx(p["TBase"] + p["b2Sites"] * p["b2SiteT"] + p["rsRotations"] * p["tPerRotation"]
+                                   + p["catalyst"]["prepT"])
+    assert p["TBase"] == a["TBase"]
+    _ledger_closes(p)
+    # the table's family holds no B2 carries: it is the driver's, not a site
+    assert "work" not in p["timeline"]["b2Bearing"] and p["timeline"]["withB2"]["work"] >= 1
+    assert mapping.ranked_price_of(full)["T"] == p["T"]
+
+
+@pytest.mark.slow
+def test_b2_beside_the_driver_on_the_coherent_run(run):
+    """The coherent driver block: no feed-forward phases, the exponent IQFT a native family (B2 sites). The panel carries no
+    readout block, and a coherent projection beside one is refused."""
+    from export_v2 import aqft_primitive as ap, mapping
+    pricing, policy, _, coherent = run
+    full = pricing.price_views(policy, "t", "1e-2", ["full"], measured=False, aqft=WORK, full_primitive=B2)["full"]["full"]
+    a, p = full["aqft"], full["primitive"]
+    assert a["mode"] == ao.COHERENT_MODE and p["mode"] == ap.COHERENT_MODE and "readout" not in full
+    assert p["b2Sites"] == _sites_from_parts(coherent, ["work"])
+    assert p["b2Sites"] > _sites_from_parts(coherent, ["work"], skip=coherent["widths"]["xW"])   # the exponent IQFT is in
+    assert p["rsRotations"] == sum(r["rotations"] * r["calls"] for r in a["roles"].values())
+    assert p["qubits"] == a["readoutQubits"] + p["catalystQubits"] + p["workspaceQubits"]
+    _ledger_closes(p)
+    assert mapping.ranked_price_of(full)["T"] == p["T"]
+    with pytest.raises(ValueError, match="never on one panel"):
+        mapping.ranked_price_of(dict(full, readout={}))
+    measured = b2_priced(run, WORK)["primitive"]
+    assert p["b2Sites"] > measured["b2Sites"] and p["qubits"] > measured["qubits"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("design", DESIGNS)
+def test_b2_beside_the_driver_and_a_design_is_one_division(run, design):
+    """A designed family is not a site (its band stays rotations), its allowance is a claim beside the driver's, and a
+    catalytic family's gradient is the one register."""
+    from fractions import Fraction
+    pricing, policy, _, coherent = run
+    full = pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, aqft=WORK, design=design,
+                               full_primitive=B2)["full"]["full"]
+    a, p = full["aqft"], full["primitive"]
+    fams = {f: e for f, e in a["design"]["families"].items() if e["construction"] != "native"}
+    assert sorted(fams) == p["substituted"] and fams
+    assert p["b2Sites"] == _sites_from_parts(coherent, ["work"], fams, skip=a["rounds"])
+    banded = sum(int(e.get("bandedRotations", 0)) * int(e["count"]) for e in fams.values() if e["construction"] == "banded")
+    drv = sum(r["rotations"] * r["calls"] for r in a["roles"].values())
+    assert p["rsRotations"] == a["rounds"] - 1 + drv + banded
+    assert Fraction(p["budget"]["claimed"]) == Fraction(a["budget"]["allowance"]) + sum(Fraction(e["allowance"]) for e in fams.values())
+    merged = [e["b"] for e in fams.values() if e["construction"] == "bandedMerged"]
+    assert (p["catalyst"]["bFamilies"] or 0) == max(merged, default=0)
+    assert p["TBase"] == a["TBase"]
+    _ledger_closes(p)
+
+
+@pytest.mark.slow
+def test_methods_beside_the_driver_and_b2_are_priced_on_the_projection(run):
+    """The global method takes the feed-forward phases and the driver's rotations at the projection's eps; a step method
+    keeps its step's parts as rotations (not B2 sites); the ledger is the projection's. Negative controls: the method on a
+    driver-built family, and an explicit Ross-Selinger on it shields its rotations from the global method."""
+    from export_v2 import mapping
+    _, _, _, coherent = run
+    glob = b2_priced(run, WORK, fallback={"global": "fallback"})
+    p, a, e = glob["primitive"], glob["aqft"], glob["expected"]
+    drv = sum(r["rotations"] * r["calls"] for r in a["roles"].values())
+    assert e["T"] == pytest.approx(p["T"] + (a["rounds"] - 1 + drv) * (fb(p["eps"]) - p["tPerRotation"]), rel=1e-9)
+    assert mapping.ranked_price_of(glob)["T"] == e["T"]
+    shielded = b2_priced(run, WORK, fallback={"global": "fallback", "work": "ross_selinger"})["expected"]
+    assert shielded["T"] == pytest.approx(p["T"] + (a["rounds"] - 1) * (fb(p["eps"]) - p["tPerRotation"]), rel=1e-9)
+    step = b2_priced(run, WORK, fallback={"step2": "fallback"})
+    sp = step["primitive"]
+    n2 = fo._step_parts(coherent)["step2"]
+    assert sp["keptScopes"] == ["step2"] and sp["b2Sites"] == p["b2Sites"] - n2 and sp["rsRotations"] == p["rsRotations"] + n2
+    assert step["expected"]["T"] == pytest.approx(sp["T"] + n2 * (fb(sp["eps"]) - sp["tPerRotation"]), rel=1e-9)
+    with pytest.raises(ValueError, match=r"R:aqft-synthesis"):
+        b2_priced(run, WORK, fallback={"global": "fallback", "work": "mixed_fallback"})
+
+
+@pytest.mark.slow
+def test_b3_beside_the_new_driver_shapes_re_divides_b2s_census(run):
+    """adaptiveB3 takes catalyticB2's census beside the driver in every new shape; on this census it exceeds the atlas at
+    1e-2, so the one refusal is the mathematical one, for the coherent run and the arithmetic role alike."""
     pricing, policy, *_ = run
-    arith = {"schema": ao.SCHEMA, "work": {"choice": "arithmeticCT", "t": 38}}
-    leaf = {"schema": phase_leaf.SCHEMA, "form": "rotations", "method": "fallback"}
-    with pytest.raises(ValueError, match="arithmeticCT"):
-        b2_priced(run, arith)
-    with pytest.raises(ValueError, match="arithmeticCT"):
-        leaf_priced(run, arith)
-    design = {"data": {"backend": "catalytic", "target": "exact"}}
-    with pytest.raises(ValueError, match="R:"):
-        pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, aqft=WORK, design=design, leaf=leaf)
-    with pytest.raises(ValueError, match="R:"):
-        pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, aqft=WORK, design=design, full_primitive=B2)
-    with pytest.raises(ValueError):
-        pricing.price_views(policy, "t", "1e-2", ["full"], measured=False, aqft=WORK, full_primitive=B2)
-    with pytest.raises(ValueError):
-        pricing.price_views(policy, "t", "1e-2", ["full"], measured=False, aqft=WORK, leaf=leaf)
+    with pytest.raises(ValueError, match=r"^R:kick-b3-atlas"):
+        pricing.price_views(policy, "t", "1e-2", ["full"], measured=False, aqft=WORK, full_primitive=B3)
+    with pytest.raises(ValueError, match=r"^R:kick-b3-atlas"):
+        b2_priced(run, ARITH, selection=B3)
+
+
+@pytest.mark.slow
+def test_rotations_leaf_beside_an_arithmetic_role_a_design_and_the_coherent_run(run):
+    """The rotations leaf beside the driver in the shapes it refused: the arithmetic role (the family is the driver's), a
+    design (the joint block is the base; a banded family's band is a leaf site as without the driver) and the coherent run
+    (the exponent IQFT is a leaf site, no feed-forward). Each partitions the base's rotations."""
+    from export_v2 import mapping, phase_leaf
+    pricing, policy, _, coherent = run
+    leaf = {"schema": phase_leaf.SCHEMA, **LEAF}
+    w = coherent["widths"]
+    qft = {p["xw"]: int(p["rotations"]) for p in coherent["parts"] if p["site"] == "qft"}
+    steps = sum(int(p["rotations"]) for p in coherent["parts"] if fo.reference_step_of(coherent, p))
+    arith = leaf_priced(run, ARITH)["leaf"]
+    assert sum(v["sites"] for v in arith["sites"].values()) == qft[w["yW"] + 1] + qft[w["scratchW"]] + steps
+    coh = pricing.price_views(policy, "t", "1e-2", ["full"], measured=False, aqft=WORK, leaf=leaf)["full"]["full"]
+    n = sum(v["sites"] for v in coh["leaf"]["sites"].values())
+    assert n == qft[w["yW"] + 1] + qft[w["scratchW"]] + qft[w["xW"]] + steps
+    assert mapping.ranked_price_of(coh)["T"] == coh["leaf"]["rankedT"]
+    des = pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, aqft=WORK, design=DESIGNS[1],
+                              leaf=leaf)["full"]["full"]
+    assert des["leaf"]["rankedT"] < des["aqft"]["T"]
+    with pytest.raises(ValueError, match=r"R:leaf-aqft"):
+        pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, aqft=WORK,
+                            design={"step2": {"backend": "catalytic", "max_error": "1e-4"}}, leaf=leaf)
+
+
+STEP2 = {"step2": {"backend": "catalytic", "max_error": "1e-4"}}
+
+
+@pytest.mark.slow
+def test_b2_beside_the_driver_and_a_catalytic_step(run):
+    """The step wins its sites (its leaves are additions in the driver block's census), B2 owns every other leaf rotation;
+    the step's allowance is a claim beside the driver's and the gradient is at least the step's W. Negative control: B2
+    without the step on the same driver has the step's sites."""
+    from fractions import Fraction
+    from export_v2 import steps_compose as sc
+    pricing, policy, _, coherent = run
+    full = pricing.price_views(policy, "t", "1e-2", ["full"], measured=True, aqft=WORK, design=STEP2,
+                               full_primitive=B2)["full"]["full"]
+    a, p = full["aqft"], full["primitive"]
+    plan = sc.plan_steps(run[2], coherent, STEP2)
+    removed = int(plan["step2"]["sitesRemoved"])
+    plain = b2_priced(run, WORK)["primitive"]
+    assert p["b2Sites"] == plain["b2Sites"] - removed and p["rsRotations"] == plain["rsRotations"]
+    assert Fraction(p["budget"]["claimed"]) == Fraction(a["budget"]["allowance"]) + Fraction(plan["step2"]["allowance"])
+    assert p["catalyst"]["bFamilies"] >= plan["step2"]["W"] and p["catalyst"]["phaseSteps"] == ["step2"]
+    assert p["phaseSteps"] and p["TBase"] == a["TBase"]
+    _ledger_closes(p)
+    assert sc.ranked_price_of(full)["T"] == p["T"]
 
 
 # ------------------------------------------------------------------------------------- the request builder end to end

@@ -631,3 +631,46 @@ def test_e3_controls_a_real_method_on_a_catalytic_family_and_the_neighbours_are_
     coherent, native = _hybrid_base(None)
     r = {"comparator": "ross_selinger", "global": "fallback"}
     assert sc.sites_of(coherent, native, r, route="hybrid-measured") == fo.sites_of(coherent, native, r, route="hybrid-measured")
+
+
+# --------------------------------------------------------------------------- a primitive beside the hybrid's steps
+@pytest.mark.slow
+def test_primitive_beside_the_hybrid_and_a_catalytic_step_is_one_division(hybrid):
+    """catalyticB2 beside the HRS-PP-hybrid and a catalytic step: the step wins its slot's sites (its census patch is the
+    hybrid-with-steps one), B2 owns the rest, the step's allowance is a claim and the gradient at least its W. Recomputed from
+    the hybrid without the step and the step's plan. Negative controls: Step 4 names a product the hybrid removes, the coherent
+    readout, and a step kept as rotations."""
+    import copy
+    from export_v2 import full_board_primitive as fbp, full_board_b3 as fb3
+    P, coh, measured, coherent = hybrid
+    B2 = {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "catalytic-b2"}
+    bound = copy.copy(measured)
+    bound.phase_steps = {"step2": st("75e-5")}
+    x = sc.project_primitive_hybrid(P, coh, bound, B2)
+    plain = fbp.project_hybrid(P, coh, measured, B2)
+    plan = sc.plan_steps(P, coh, bound.phase_steps)
+    removed = int(plan["step2"]["sitesRemoved"])
+    d_base, d_rot = sc.census_delta(plan)
+    assert x["b2Sites"] == plain["b2Sites"] - removed and x["rsRotations"] == plain["rsRotations"]
+    assert x["TBase"] == plain["TBase"] + d_base and x["rotations"] == plain["rotations"] - d_rot
+    assert Fraction(x["budget"]["claimed"]) == Fraction(plain["budget"]["claimed"]) + plan["step2"]["allowance"]
+    assert x["catalyst"]["bResolution"] >= plan["step2"]["W"] and x["catalyst"]["phaseSteps"] == ["step2"]
+    assert x["T"] == pytest.approx(x["TBase"] + x["b2Sites"] * x["b2SiteT"] + x["rsRotations"] * x["tPerRotation"]
+                                   + x["catalyst"]["prepT"])
+    led = x["budget"]["ledger"]
+    assert Fraction(led["total"]) <= Fraction(x["budget"]["pool"])
+    assert x["timeline"]["designedTerms"]["subtract"] == plain["timeline"]["designedTerms"]["subtract"] + plan["step2"]["leafQubits"]
+    assert x["T"] < plain["T"]
+    b3 = {**B2, "backend": "adaptive-b3"}
+    with pytest.raises(fbp.PrimitiveRefused, match=r"^R:kick-b3-atlas"):           # B3 on B2's composed census: the atlas
+        fb3.project_hybrid(P, coh, bound, b3)
+    bad = copy.copy(measured)
+    bad.phase_steps = {"step4": st("75e-5")}
+    with pytest.raises(sc.StepsRefused, match="R:cmp-step4-method"):
+        sc.project_primitive_hybrid(P, coh, bad, B2)
+    cbound = copy.copy(coherent)
+    cbound.phase_steps = {"step2": st("75e-5")}
+    with pytest.raises(sc.StepsRefused, match="R:semiclassical"):
+        sc.project_primitive_hybrid(P, coh, cbound, B2)
+    with pytest.raises(sc.StepsRefused, match="R:fallback-catalytic-step"):
+        sc.project_primitive_hybrid(P, coh, bound, B2, keep_rs=("step2",))

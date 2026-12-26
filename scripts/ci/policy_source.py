@@ -195,8 +195,8 @@ SLICED_BESIDE = {
     'full-primitive': 'the full-board primitive (`submittedPrimitive := .catalyticB2`)',
     'synthesis': 'a synthesis method (`fallback`, `mixedFallback`, `direct`) on a QFT family, a site or a phase-product step',
     'phase-step': 'a catalytic phase-product step (`stepN := some (.catalytic ..)`)',
-    'leaf': ('a PhaseProduct leaf (`submittedPhaseLeaf` in any form but the explicit default; `starter.py template` writes the '
-             '`slicedAdd` line by default, so delete it to declare a leaf)'),
+    'leaf': ('a PhaseProduct leaf of a form the option does not price (`submittedPhaseLeaf` in a form other than '
+             '`.rotations`, `.uniform` or `.cma`)'),
     'kick': 'a selective kick (`stepN := some .selectiveKick`)',      # freeing:int (H3 x sliced add: one named refusal at the gate)
 }
 # The PhaseProduct-board entry an order-finding submission takes as its input: one public `def` at column 0 directly
@@ -1670,7 +1670,9 @@ def _sliced_beside(text, number):
     def refuse(key):
         raise ValueError(f'{SLICED_REFUSAL}: line {number}, a sliced adder is not priced beside {SLICED_BESIDE[key]} '
                          f'(R:sliced-{key}); remove one of them')
-    if check_leaf_selector(text) is not None:
+    leaf = check_leaf_selector(text)
+    # A rotations or cma leaf (and the uniform leaf, which is catalyticB2) is priced under the option; any other form is not.
+    if leaf is not None and leaf.get('form') not in ('rotations', 'uniform', 'cma'):
         refuse('leaf')
     # freeing:D3 begin
     if _TREE_NAMESPACE_LINE.search(text):      # a tree is priced beside the coherent run, the readout and the QFT design only

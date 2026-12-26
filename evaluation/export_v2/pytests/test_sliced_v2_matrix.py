@@ -3,7 +3,8 @@
 The expected outcome of each combination is written down here from the rule (the option is priced beside the coherent run, the
 semiclassical readout, the QFT design, the composed design, the HRS-PP-hybrid comparator, an approximate-QFT driver, the
 catalyticB2 primitive on a band policy, a PhaseTripleProduct policy on its own board and a tree beside the coherent/readout/design
-routes; it is refused by `R:sliced-<kind>` beside a leaf, a synthesis method, any other primitive, a primitive on the
+routes, and a rotations or cma PhaseProduct leaf on a band policy; it is refused by `R:sliced-<kind>` beside a malformed leaf
+or one on the PhaseTripleProduct board or a tree, a synthesis method, any other primitive, a primitive on the
 PhaseTripleProduct board and a tree beside anything else), and compared with the guards of every layer that decides it:
 the overlay guard (`sliced_v2.check_request`), the request guard (`sliced_v2.check_sliced_request`) and the compiled-export guard
 (`intake_v2.check_sliced_beside`). The claim is about this menu and its refusals, not about every legal policy. The source gate's
@@ -23,6 +24,8 @@ DECL = {"declaration": "slicedAdd", "sourceSha256": "ab" * 32}
 B2 = {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "catalytic-b2"}
 B3 = {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "adaptive-b3"}
 OK = None
+ROT = {"schema": "forshor.phase-leaf/v1", "form": "rotations", "method": "fallback"}
+CMA = {"schema": "forshor.phase-leaf/v1", "form": "cma", "max_error": "25e-5"}
 #: (case, overlay-guard kwargs, expected refusal id or None)
 OVERLAY = [
     ("alone", {}, OK),
@@ -36,6 +39,10 @@ OVERLAY = [
     ("B3 primitive", dict(primitive=B3), OK),
     ("unscoped primitive", dict(primitive={"backend": "x"}), "R:sliced-primitive"),
     ("leaf", dict(leaf={}), "R:sliced-leaf"),
+    ("rotations leaf", dict(leaf=ROT), OK),
+    ("cma leaf", dict(leaf=CMA), OK),
+    ("ptp+rotations leaf", dict(boards=["ptp"], leaf=ROT), "R:sliced-leaf"),
+    ("tree+rotations leaf", dict(tree=True, leaf=ROT), "R:sliced-leaf"),
     ("synthesis", dict(fallback={"x": 1}), "R:sliced-synthesis"),
     ("ptp", dict(boards=["ptp"]), OK),
     ("ptp+hybrid", dict(boards=["ptp"], hybrid={}), "R:sliced-ptp"),
@@ -64,6 +71,9 @@ REQUEST = [
     ("B3 full-board", dict(full_primitive=B3), OK),
     ("standalone primitive", dict(primitive=B2), "R:sliced-primitive"),
     ("leaf", dict(leaf={}), "R:sliced-leaf"),
+    ("rotations leaf", dict(leaf=ROT), OK),
+    ("cma leaf", dict(leaf=CMA), OK),
+    ("ptp+rotations leaf", dict(policy=PTP, leaf=ROT), "R:sliced-ptp"),
     ("synthesis", dict(fallback={"x": 1}), "R:sliced-synthesis"),
     ("ptp", dict(policy=PTP), OK),
     ("ptp+hybrid", dict(policy=PTP, hybrid={}), "R:sliced-ptp"),
@@ -86,6 +96,8 @@ EXPORT = [
     ("B3 primitive", lambda m: {m.PRIMITIVE_KEY: B3}, OK),
     ("unscoped primitive", lambda m: {m.PRIMITIVE_KEY: {"backend": "catalytic-b2"}}, "R:sliced-primitive"),
     ("leaf", lambda m: {m.LEAF_KEY: {}}, "R:sliced-leaf"),
+    ("rotations leaf", lambda m: {m.LEAF_KEY: ROT}, OK),
+    ("cma leaf", lambda m: {m.LEAF_KEY: CMA}, OK),
 ]
 
 
@@ -126,7 +138,8 @@ def test_the_compiled_export_guard_serves_exactly_the_menu():
 
 
 def test_the_freed_pairs_of_the_menu_were_refused_by_the_frozen_guards():
-    """The pairs this menu accepts beyond the frozen v1 guard are exactly the freed ones: hybrid, aqft, B2, ptp, tree (the rest
+    """The pairs this menu accepts beyond the frozen v1 guard are exactly the freed ones: hybrid, aqft, B2, ptp, tree, a rotations
+    or cma leaf (the rest
     of the table is accepted by v1 as well, and every refusal above is still v1's own refusal), and adaptiveB3 beside B2."""
     freed = []
     for case, kw, want in OVERLAY:
@@ -134,7 +147,7 @@ def test_the_freed_pairs_of_the_menu_were_refused_by_the_frozen_guards():
         if want is None and v1 is not None:
             freed.append(case)
     assert set(freed) == {"hybrid", "aqft", "hybrid+aqft", "B2 full-board", "B2 primitive", "hybrid+B2", "B3 full-board",
-                          "B3 primitive", "ptp", "tree", "tree+design"}
+                          "B3 primitive", "ptp", "tree", "tree+design", "rotations leaf", "cma leaf"}
 
 
 def test_a_leaking_guard_is_caught_by_the_matrix(monkeypatch):
@@ -142,4 +155,5 @@ def test_a_leaking_guard_is_caught_by_the_matrix(monkeypatch):
     which `sliced_v2` refuses itself) fails the table."""
     monkeypatch.setattr(sao, "check_request", lambda *a, **k: None)
     bad = mismatches(OVERLAY, lambda **kw: sliced_v2.check_request(DECL, **kw), BASE)
-    assert {c for c, _w, _g in bad} == {c for c, _k, w in OVERLAY if w} - {"ptp+primitive", "ptp+hybrid", "ptp+aqft", "ptp+B2 full-board"}
+    assert {c for c, _w, _g in bad} == {c for c, _k, w in OVERLAY if w} - {"ptp+primitive", "ptp+hybrid", "ptp+aqft", "ptp+B2 full-board",
+                                                                       "ptp+leaf", "ptp+rotations leaf"}

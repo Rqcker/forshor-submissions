@@ -586,6 +586,87 @@ def project_hybrid(policy, coherent, bound, design, *, project_fn=None) -> Dict[
     return out
 
 
+def project_primitive_hybrid(policy, coherent, bound, selection, *, keep_rs=()) -> Dict[str, Any]:
+    """catalyticB2 on the HRS-PP-hybrid run beside catalytic Steps 1, 2 and 5 (`bound.phase_steps`): a step wins its slot's
+    sites (its leaves become additions into the shared gradient, `project_hybrid`'s patch) and B2 owns the step's residual
+    leaves and every other PhaseProduct-leaf rotation of the hybrid. It starts from `full_board_primitive.project_hybrid`
+    on the same run without the steps (called, not restated): the steps' removed sites leave B2's census, their census
+    patch joins the base, their allowances join the claims and the gradient is sized once (`max(b_f, b2)`, b_f at least
+    every step's W); each step's CMA leaf is charged on its slot's term. Semiclassical only, at DESIGN_DELTA, as the
+    steps beside the hybrid without a primitive."""
+    from . import comparator_overlay as co, full_board_primitive as fbp
+    design = getattr(bound, "phase_steps", None) or {}
+    steps = phase_overlay.parse_phase(design) if design else {}
+    need(steps, "R:primitive-sites", "no catalytic phase-product step beside the hybrid")
+    need(bound.readout == "measured", "R:semiclassical",
+         "a catalytic phase-product step is priced beside the semiclassical readout only")
+    for step in steps:
+        need(step in HYBRID_STEP_SLOT, "R:cmp-step4-method",
+             f"a catalytic {step} names the scratch comparator's work x scratch product, which the hybrid removes; beside "
+             "the hybrid catalytic steps take Steps 1, 2 and 5")
+    need(not (set(keep_rs) & set(steps)), "R:fallback-catalytic-step",
+         f"the phase-product step(s) {sorted(set(keep_rs) & set(steps))} are catalytic and also kept as rotations")
+    b2 = fbp.project_hybrid(policy, coherent, bound, selection, keep_rs=keep_rs)
+    need(b2["budget"]["delta"] == DESIGN_DELTA, "R:design-delta",
+         f"a catalytic step is qualified at delta {DESIGN_DELTA} only, not {b2['budget']['delta']}")
+    h = co.project(policy, coherent, bound)
+    phase_plan = plan_steps(policy, coherent, design)
+    check_hybrid_slots(h, phase_plan)
+    bearing = list(b2["timeline"]["b2Bearing"])
+    for step in phase_plan:
+        need(HYBRID_STEP_SLOT[step] in bearing, "R:primitive-sites",
+             f"the hybrid's {step} slot holds no catalyticB2 site, so the step has nothing to win from it")
+    removed = sum(int(p["sitesRemoved"]) for p in phase_plan.values())
+    d_base, d_rot = census_delta(phase_plan)
+    need(d_rot == removed, "R:primitive-sites", "the steps' census patch is not the sites they remove")
+    sites = int(b2["b2Sites"]) - removed
+    rotations = int(b2["rotations"]) - d_rot
+    rs = rotations - sites
+    need(rs == int(b2["rsRotations"]) and sites >= 1, "R:primitive-sites",
+         "the steps moved rotations the primitive does not kick")
+    st_claimed, st_bounds, st_w = step_claims(phase_plan)
+    claimed = Fraction(b2["budget"]["claimed"]) + st_claimed
+    b_f = max(int(b2["catalyst"]["bFamilies"] or 0), st_w)
+    d = fbp.divide(coherent["delta"], sites=sites, rs_rotations=rs, claimed=claimed, b_f=b_f)
+    base = int(b2["TBase"]) + d_base
+    T = base + sites * d["perSiteT"] + rs * d["rate"] + d["prepT"]
+    terms = dict(b2["timeline"]["designedTerms"])
+    for step, p in phase_plan.items():
+        slot = HYBRID_STEP_SLOT[step]
+        need(slot in terms, "R:qubits", f"the hybrid's timeline has no term {slot!r}")
+        terms[slot] = int(terms[slot]) + int(p["leafQubits"])
+        p["phase"], p["phaseExtra"] = slot, int(h["timeline"]["terms"][slot])
+    full_slots = {HYBRID_STEP_SLOT[s] for s, p in phase_plan.items() if not int(p.get("rotationSites", 0))}
+    bearing = [k for k in bearing if k not in full_slots]
+    with_carries = {k: int(v) + (d["carries"] if k in bearing else 0) for k, v in terms.items()}
+    new_peak = max([int(bound.peak_extra) + int(h["workspaceQubits"]), *with_carries.values()])
+    qubits = int(bound.base) + new_peak + d["registerQubits"]
+    layout = dict(b2["layout"])
+    layout["registers"] = dict(layout["registers"], catalyst=d["registerQubits"])
+    layout["total"] = layout["staticTotal"] + d["registerQubits"] + int(h["workspaceQubits"])
+    catalyst = fbp._catalyst_json(d, b_f, list(b2["catalyst"]["users"]) + sorted(phase_plan))
+    catalyst["phaseSteps"] = sorted(phase_plan)
+    ledger = {k: v for k, v in b2["budget"]["ledger"].items()
+              if k in ("hybridCT", "comparator", "qftFamilies")}
+    ledger.update(phaseApproximation=str(st_bounds), phaseAllowances=str(st_claimed))
+    rows = [dict(r) for r in b2["sites"]]
+    out = dict(b2)
+    out.update({
+        "componentRules": {**b2["componentRules"], "steps": rule_fingerprint(), "phase": phase_overlay.rule_fingerprint()},
+        "T": T, "rankedT": T, "tDeterministic": T, "TBase": base, "rotations": rotations, "b2Sites": sites,
+        "b2SiteT": d["perSiteT"], "b2T": sites * d["perSiteT"], "rsRotations": rs, "tPerRotation": d["rate"],
+        "eps": d["eps"], "sites": rows, "catalyst": catalyst, "budget": fbp._budget_json(d, ledger),
+        "timeline": {**b2["timeline"], "designedTerms": terms, "withB2": with_carries, "b2Bearing": bearing,
+                     "newPeakExtra": new_peak},
+        "workspaceQubits": new_peak - int(bound.peak_extra), "catalystQubits": d["registerQubits"], "qubits": qubits,
+        "layout": layout, "phaseSteps": phase_overlay.block_of(phase_plan, qft_overlay._upper_float),
+        "stepsRemovedSites": removed,
+        "tNote": "T = TBase + b2Sites * b2SiteT + rsRotations * tPerRotation + catalyst.prepT; the catalytic steps' leaves are "
+                 "additions into the shared gradient (TBase), B2 owns every other PhaseProduct-leaf rotation of the hybrid",
+    })
+    return out
+
+
 # ============================================================================ the document's steps (hybrid, B2)
 class StrippedDocument(dict):
     """A compiled export without its catalytic steps (the hybrid binder reads QFT families only), carrying the steps it set
@@ -1049,10 +1130,9 @@ def compiled_aqft(printed):
     return printed[intake_v2.AQFT_KEY]
 
 
-#: A primitive beside a catalytic phase-product step AND the HRS-PP-hybrid or the approximate-QFT driver: each pair of
-#: the three is priced here (`project_primitive`, `project_driver`, the hybrid's own steps), the triple is not; and
-#: ForShor's own rules (`Shor.OptIn.comparatorCatalyticStep`, `Shor.OptIn.aqftCatalyticStep`) refuse the step beside the
-#: hybrid's or the driver's transforms.
+#: A primitive beside a catalytic phase-product step AND the HRS-PP-hybrid or the approximate-QFT driver is priced
+#: (`project_primitive_hybrid`; `aqft_primitive.project` on `project_driver`'s block). Both sentences are kept for the
+#: freed-shape corpus.
 PRIMITIVE_STEP_HYBRID_REFUSAL = (
     "R:cmp-catalytic-step: submittedPrimitive beside the HRS-PP-hybrid and a catalytic phase-product step is not priced "
     "(Shor.OptIn.comparatorCatalyticStep): remove submittedPrimitive, or the catalytic step")
@@ -1065,16 +1145,12 @@ def check_full_board_primitive_beside(document) -> None:
     """`intake_v2.check_full_board_primitive_beside` with a catalytic step admitted beside either priced primitive on the
     reference run (C3: the step wins its sites, the primitive owns the rest: `project_primitive`, and adaptiveB3's re-division
     of it, `full_board_b3.project_reference`); the base check alone, which runs no composition, refuses the pair
-    (`R:catalytic-step-primitive`). A primitive beside a catalytic step and the HRS-PP-hybrid or a driver is refused by
-    ForShor's rule for the step beside those transforms. Raises `Refused`."""
+    (`R:catalytic-step-primitive`). Beside a catalytic step and a driver the primitive is priced on the driver's block
+    (`aqft_primitive`), beside a step and the HRS-PP-hybrid on the hybrid's (`project_primitive_hybrid`). Raises `Refused`."""
     import intake_v2
     if not isinstance(document, dict) or intake_v2.PRIMITIVE_KEY not in document or not _document_steps(document):
         return intake_v2.check_full_board_primitive_beside(document)
     sel = document[intake_v2.PRIMITIVE_KEY]
-    if document.get(intake_v2.COMPARATOR_KEY) == intake_v2.COMPARATOR_LABEL:
-        raise intake_v2.Refused("format", PRIMITIVE_STEP_HYBRID_REFUSAL)
-    if intake_v2.AQFT_KEY in document:
-        raise intake_v2.Refused("format", PRIMITIVE_STEP_DRIVER_REFUSAL)
     if isinstance(sel, dict) and sel.get("backend") in intake_v2.PRIMED_BACKENDS:
         return None
     return intake_v2.check_full_board_primitive_beside(document)
@@ -1111,7 +1187,11 @@ def ranked_price_of(full):
     design = block.get("design") or {}
     need(block.get("pricingRule") == RULE and design.get("phaseSteps") and block.get("T") == design.get("T"),
          "R:aqft-catalytic-step", "an aqft driver panel carries catalytic phase-product steps that this pipeline did not compose")
-    need("primitive" not in full and "expected" not in full, "R:aqft-catalytic-step",
-         "an aqft driver price is never on one panel with a full-board primitive or an expected price")
+    prim = full.get("primitive")
+    need(prim is None or (prim.get("phaseSteps") and str(prim.get("mode", "")).endswith("-aqft-reference-measured")),
+         "R:aqft-catalytic-step", "beside a driver and catalytic steps a full-board primitive is the driver's own projection "
+         "(`aqft_primitive.project`), which carries the steps")
+    need(prim is not None or "expected" not in full, "R:aqft-catalytic-step",
+         "an aqft driver price with catalytic steps carries an expected price only on its full-board primitive")
     view = dict(full, aqft={k: v for k, v in block.items() if k != "design"})
     return mapping.ranked_price_of(view)

@@ -15,6 +15,8 @@ circuits (`sliced_add_overlay.op_saving`). What changes is WHERE the saving is r
     currency, so they subtract in the same currency as the coherent run. Nothing is re-derived: the pair is allowed.
   * the catalyticB2 PhaseProduct board (D5): `primitive_overlay` prices the block from its own schedule, so the block's
     arithmetic is corrected by the same board saving the single-product view was (T and the measurement channel).
+  * a PhaseProduct leaf (rotations, cma; the uniform leaf is catalyticB2, above): the leaf prices rotation sites, which
+    the option does not touch, on a view and a full run the option has already corrected, so its T carries the saving once.
   * the PhaseTripleProduct board (D4): `sliced_add_overlay.adjust_view` guards on the mode only because the saving was not
     qualified on three sides; the sides come from `tcost.bloqs.arity(P.mode)` in `board_levels`, so the view is corrected through
     a proxy that presents the single-product mode to the guard, and the two figures v1 never corrected on a triple view
@@ -55,14 +57,34 @@ def is_priced(primitive: Any) -> bool:
     return isinstance(primitive, dict) and primitive.get("backend") in PRICED_BACKENDS and primitive.get("scope") == "pp"
 
 
+#: The PhaseProduct leaf forms the option prices beside: the leaf prices rotation sites (or, uniform, catalyticB2's kick
+#: at each leaf site), the option the table adders; neither reads the other's currency, and every overlay reads the
+#: sliced arithmetic through the provider and the corrected view it is handed (`correct_leaf` on the board's own block).
+PRICED_LEAF_FORMS = ("rotations", "uniform", "cma")
+
+
+def leaf_priced(leaf: Any) -> bool:
+    """Whether `leaf` (a `phase_leaf.Leaf` or a compiled selection) is a well-formed leaf of a form the option prices beside;
+    anything else, malformed included, keeps the v1 refusal by name."""
+    if leaf is None:
+        return False
+    from .signed_product_leaf import leaf_of_selection
+    from .phase_leaf import Leaf
+    try:
+        form = leaf.form if isinstance(leaf, Leaf) else getattr(leaf_of_selection(leaf), "form", None)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return False
+    return form in PRICED_LEAF_FORMS
+
+
 def check_request(sliced: Any, *, boards=(), tree: bool = False, hybrid: Any = None, aqft: Any = None, primitive: Any = None,
                   full_primitive: Any = None, fallback: Any = None, design: Any = None, leaf: Any = None) -> None:
     """`sliced_add_overlay.check_request` for every shape it refuses today less the pairs of `FREED`.
 
     Priced here: a hybrid, a driver or either PhaseProduct primitive (catalyticB2, adaptiveB3) on a PhaseProduct band
     policy, and a PhaseTripleProduct policy on its own board. A tree is passed on to v1 unchanged unless `TREE_PRICED`. Any
-    other primitive (an unscoped one), a primitive on the PhaseTripleProduct board, a leaf, a synthesis method and a phase
-    step keep their v1 refusal."""
+    other primitive (an unscoped one), a primitive on the PhaseTripleProduct board, a leaf of a form outside
+    `PRICED_LEAF_FORMS`, a synthesis method and a phase step keep their v1 refusal."""
     boards_in = list(boards)
     boards = [b for b in boards_in if b != "ptp"] if not tree else boards_in
     if tree:
@@ -76,17 +98,20 @@ def check_request(sliced: Any, *, boards=(), tree: bool = False, hybrid: Any = N
         sao._refuse("R:sliced-ptp", "a PhaseTripleProduct policy takes the option alone")
     if primitive and "ptp" in boards_in:
         sao._refuse("R:sliced-primitive", "a primitive is not priced on the PhaseTripleProduct board under the option")
+    if leaf is not None and "ptp" in boards_in:
+        sao._refuse("R:sliced-leaf", "a PhaseProduct leaf is not priced on the PhaseTripleProduct board under the option")
     sao.check_request(sliced, boards=boards, tree=False, hybrid=None, aqft=None,
                       primitive=None if is_priced(primitive) else primitive,
                       full_primitive=None if is_priced(full_primitive) else full_primitive,
-                      fallback=fallback, design=design, leaf=leaf)
+                      fallback=fallback, design=design, leaf=None if leaf_priced(leaf) else leaf)
 
 
 def check_sliced_request(sliced: Any, *, policy: Any, pair: Any, hybrid: Any, primitive: Any, full_primitive: Any, aqft: Any,
                          aqft_hybrid: Any, fallback: Any, provider: Any, leaf: Any = None) -> None:
     """`request.check_sliced_request` less the pairs of `FREED`: a PhaseTripleProduct policy, the hybrid (with its cuts), the
     driver and either full-board primitive (catalyticB2, adaptiveB3). The standalone `primitive` (no catalyst-preparation words, never
-    published), a leaf, a synthesis method and a tree (unless `TREE_PRICED`) are refused by the v1 guard, by name."""
+    published), a leaf of a form the option does not price (`PRICED_LEAF_FORMS`), a synthesis method and a tree (unless
+    `TREE_PRICED`) are refused by the v1 guard, by name."""
     from types import SimpleNamespace
     from . import request
     ptp = getattr(policy, "mode", pair) != pair
@@ -94,7 +119,7 @@ def check_sliced_request(sliced: Any, *, policy: Any, pair: Any, hybrid: Any, pr
         sliced, policy=SimpleNamespace(mode=pair) if ptp else policy, pair=pair, hybrid=None if provider is None else hybrid,
         primitive=primitive, full_primitive=None if (provider is None and is_priced(full_primitive)) else full_primitive,
         aqft=None if provider is None else aqft, aqft_hybrid=None if provider is None else aqft_hybrid, fallback=fallback,
-        provider=provider if provider is not None and not TREE_PRICED else None, leaf=leaf)
+        provider=provider if provider is not None and not TREE_PRICED else None, leaf=None if leaf_priced(leaf) else leaf)
     if ptp and (hybrid is not None or aqft is not None or aqft_hybrid is not None or primitive or full_primitive is not None
                 or fallback or leaf is not None):
         sao._refuse("R:sliced-ptp", "a PhaseTripleProduct policy takes the option alone")

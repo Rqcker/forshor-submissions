@@ -141,7 +141,7 @@ def test_the_refusals_stop_the_request_before_anything_is_priced(policy, monkeyp
 
 def test_mapping_refuses_the_blocks_the_option_does_not_compose_with():
     base = {"T": 1.0, "slicedAdd": {}}
-    assert [k for k, _ in mapping.SLICED_REFUSED_BLOCKS] == ["leaf", "expected", "synthesis", "kick"]      # freeing:D1, D2, D5, H3
+    assert [k for k, _ in mapping.SLICED_REFUSED_BLOCKS] == ["expected", "synthesis", "kick"]      # freeing:D1, D2, D5, H3; leaf priced
     for key, name in mapping.SLICED_REFUSED_BLOCKS:
         with pytest.raises(ValueError, match="^" + re.escape(name)):
             mapping.ranked_price_of({**base, key: {}})

@@ -827,8 +827,8 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
         pp_primitive = full_primitive
     # freeing:C4 begin
     # freeing:C5 begin
-    if aqft is not None and (hybrid is not None or primitive or (full_primitive is not None
-                                                                  and full_primitive.get("backend") != "catalytic-b2")):
+    if aqft is not None and (hybrid is not None or primitive or (full_primitive is not None and full_primitive.get("backend")
+                                                                  not in ("catalytic-b2", "adaptive-b3"))):
         raise ValueError("an aqft driver on the reference multiplication is priced without a hybrid, a primitive (standalone or "
                          "full-board) or a fallback (on the "
                          "hybrid it is the hybrid's cuts); beside a full-run QFT design both are priced in its block")

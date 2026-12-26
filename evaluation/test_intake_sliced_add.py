@@ -118,17 +118,18 @@ def test_the_freed_pairs_are_read_as_declared_with_the_option(body, head):
 
 
 @pytest.mark.parametrize("value", [".rotations .fallback", ".uniform", ".cma ⟨25, 5, by decide, by decide, by decide⟩"])
-def test_it_is_refused_beside_every_phase_product_leaf_form(value):
+def test_it_is_admitted_beside_every_priced_phase_product_leaf_form(value):
+    """A rotations or cma leaf is priced under the option (`sliced_v2.PRICED_LEAF_FORMS`: the leaf's sites are rotations the
+    option does not touch), and the uniform leaf is catalyticB2, priced beside it (freeing:D5)."""
     text = source(SLICED + MEASURED + f"def submittedPhaseLeaf : Shor.PhaseLeaf := {value}\n",
                   head=HEAD + "import ForShor.ShorVerification.Framework.PhaseLeaf\n")
-    with pytest.raises(intake_v2.Refused, match="R:sliced-leaf"):
-        intake_v2.sliced_declared(text)
+    assert intake_v2.sliced_declared(text) is True
 
 
-def test_verification_refuses_a_leaf_beside_a_sliced_adder_before_any_build(tmp_path):
+def test_verification_takes_a_leaf_beside_a_sliced_adder_to_the_build(tmp_path):
     text = source(SLICED + MEASURED + "def submittedPhaseLeaf : Shor.PhaseLeaf := .rotations .fallback\n",
                   head=HEAD + "import ForShor.ShorVerification.Framework.PhaseLeaf\n")
-    with pytest.raises(intake_v2.Refused, match="R:sliced-leaf"):
+    with pytest.raises(RuntimeError, match="needs ForShor's build"):       # accepted by the source reading: the build is next
         intake_v2.policy_from_lean(None, text, None, tmp_path, qualify_readout=True)
 
 
@@ -158,8 +159,12 @@ def test_a_compiled_export_that_names_a_refused_option_is_refused_by_name():
         intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "pp", "backend": "kitaev"}})
     with pytest.raises(intake_v2.Refused, match="R:sliced-primitive"):
         intake_v2.check_sliced_beside({intake_v2.PRIMITIVE_KEY: {"scope": "ptp"}})
-    with pytest.raises(intake_v2.Refused, match="R:sliced-leaf"):
+    with pytest.raises(intake_v2.Refused, match="R:sliced-leaf"):            # malformed: no ceiling
         intake_v2.check_sliced_beside({intake_v2.LEAF_KEY: {"form": "cma"}})
+    with pytest.raises(intake_v2.Refused, match="R:sliced-leaf"):            # the signed-product leaf is not priced under it
+        intake_v2.check_sliced_beside({intake_v2.LEAF_KEY: {"schema": "forshor.phase-leaf/v1", "form": "signed_product"}})
+    intake_v2.check_sliced_beside({intake_v2.LEAF_KEY: {"schema": "forshor.phase-leaf/v1", "form": "rotations", "method": "fallback"}})
+    intake_v2.check_sliced_beside({intake_v2.LEAF_KEY: {"schema": "forshor.phase-leaf/v1", "form": "cma", "max_error": "25e-5"}})
     step = {"schema": "forshor.full-run-selection/v1", "design": {"schema": "forshor.design-local/v1",
                                                                   "phase_product": {"step2": {"backend": "catalytic"}}}}
     with pytest.raises(intake_v2.Refused, match="R:sliced-phase-step"):

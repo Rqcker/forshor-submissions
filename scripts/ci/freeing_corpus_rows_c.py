@@ -210,7 +210,7 @@ _K = "K-SLICED"
 _LEAF_FREED = r"R:sliced-leaf"
 TEXT_SHAPES += [
     keep(f"{_K}/leaf-rotations", _K, _MEASURED + leaf('.rotations .fallback') + SLICED, _LEAF_FREED,
-         note="a PhaseProduct leaf beside the sliced adder stays refused (lane D adjacent, not in the freed list)"),
+         note="a PhaseProduct leaf beside the sliced adder (refused at the base; priced since, the flip list declares it)"),
     keep(f"{_K}/leaf-uniform", _K, _MEASURED + leaf('.uniform') + SLICED, _LEAF_FREED, note="the uniform leaf is catalyticB2 priced by the leaf"),
     keep(f"{_K}/leaf-cma", _K,
          _MEASURED + leaf('.cma ⟨25, 5, by decide, by decide, by decide⟩ (some 24) .mixedFallback') + SLICED, _LEAF_FREED,
