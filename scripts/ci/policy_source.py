@@ -791,8 +791,8 @@ def full_board_b2_declared(text):
     return _FULL_BOARD_B2.search(text) is not None
 
 
-#: The full-board primitive's shipped declaration line (`intake_v2.FULL_BOARD_PRIMITIVE_FORMS`), and adaptiveB3 written
-#: the same way, which the readout route refuses by name (it is not built on full runs).
+#: The full-board primitives' shipped declaration lines (`intake_v2.FULL_BOARD_PRIMITIVE_FORMS`): catalyticB2, priced by
+#: `export_v2.full_board_primitive`, and adaptiveB3, priced by `export_v2.full_board_b3`.
 FULL_BOARD_PRIMITIVE_LINES = {
     'catalyticB2': 'def submittedPrimitive : Shor.PrimitiveSynthesis := .catalyticB2',
     'adaptiveB3': 'def submittedPrimitive : Shor.PrimitiveSynthesis := .adaptiveB3',

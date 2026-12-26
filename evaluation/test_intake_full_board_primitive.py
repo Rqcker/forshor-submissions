@@ -1,5 +1,5 @@
 """The intake admits `submittedPrimitive := .catalyticB2` on the readout route (the full board's) and binds it for
-`export_v2.full_board_primitive`; `.adaptiveB3` there is refused by name (it is not built on full runs); every other route
+`export_v2.full_board_primitive`, `.adaptiveB3` by `export_v2.full_board_b3`; every other route
 keeps the standing primitive refusals byte-identical. No Lean runs: the compiled selector is
 written exactly as ForShor prints it (`PrimitiveSynthesis.attest .catalyticB2 .pp`). Each test names the production
 change that would fail it.
@@ -55,16 +55,21 @@ def test_the_shipped_b2_form_is_recognised_and_nothing_else():
     assert not intake_v2.full_board_primitive_declared(outside)
 
 
-def test_adaptive_b3_on_a_reference_full_run_has_no_circuit_to_rank(measured_doc, tmp_path, monkeypatch):
-    # B3 is a full-board declaration like B2 (the recogniser names it); on a run whose lowering builds no B3
-    # circuit -- anything but `.shave` -- the route says that, and says nothing about the kind of number its T is.
+def test_adaptive_b3_on_a_reference_full_run_is_built_and_bound(measured_doc, tmp_path, monkeypatch):
+    # B3 is a full-board declaration like B2 (the recogniser names it), and the reference run is a route that prices it
+    # (`export_v2.full_board_b3`): the source is built and its compiled selector bound, as B2's is. Fails if the route
+    # refuses it before the build, or binds it to another rule than its own.
+    from export_v2 import full_board_b3 as fb3
     assert intake_v2.full_board_primitive_declared(source(MEASURED, B3_LINE)) == "adaptiveB3"
-    assert intake_v2.FULL_BOARD_B3_UNDERIVED.startswith("R:primitive-underived:")
-    assert "ranks on the full order-finding board" in intake_v2.FULL_BOARD_B3_UNDERIVED
-    monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: pytest.fail("built a refused source"))
-    with pytest.raises(intake_v2.Refused) as caught:
-        intake_v2.policy_from_lean(_eng(), source(MEASURED, B3_LINE), Path("/nonexistent"), tmp_path, qualify_readout=True)
-    assert (caught.value.stage, caught.value.reason) == ("format", intake_v2.FULL_BOARD_B3_UNDERIVED)
+    assert not hasattr(intake_v2, "FULL_BOARD_B3_UNDERIVED")
+    doc = {**copy.deepcopy(measured_doc), "submitted_primitive": dict(B3)}
+    monkeypatch.setattr(intake_v2, "forshor_build", lambda *a, **k: copy.deepcopy(doc))
+    _policy, printed = intake_v2.policy_from_lean(_eng(), source(MEASURED, B3_LINE), Path("/nonexistent"), tmp_path,
+                                                  qualify_readout=True)
+    assert printed["submitted_primitive"] == B3
+    bound = intake_v2.bind_full_board_primitive(printed, source(MEASURED, B3_LINE))
+    assert (bound["primitive"], bound["pricingRule"], bound["ruleSha256"]) == ("adaptiveB3", fb3.RULE,
+                                                                                fb3.rule_fingerprint())
     # a compiled selector that is not the declared primitive's is still a binding mismatch
     with pytest.raises(intake_v2.Refused, match="does not match the submitted Lean file"):
         intake_v2.check_full_board_primitive_binding({"submitted_primitive": dict(B3)}, "catalyticB2")

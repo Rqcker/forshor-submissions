@@ -3336,6 +3336,91 @@
      }
     }
    ]
+  },
+  {
+   "row": "FB3",
+   "note": "adaptive-b3 on the full board's reference run and hybrid is priced by its own rule (full_board_b3, a fork beside the frozen catalytic module): the underived refusal is gone, and a census the atlas cannot certify within delta/2 says so with its own id",
+   "flips": [],
+   "textChanges": [],
+   "newSources": [],
+   "newIds": [
+    "kick-b3-atlas"
+   ],
+   "removedIds": [
+    "primitive-underived"
+   ],
+   "siteChanges": [
+    {
+     "id": "budget",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 2,
+      "evaluation/export_v2/full_board_b3.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 3,
+      "evaluation/export_v2/full_leaf_overlay.py": 2,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/steps_compose.py": 2,
+      "evaluation/intake_v2.py": 1
+     }
+    },
+    {
+     "id": "catalyst",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 1,
+      "evaluation/export_v2/full_board_b3.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 1,
+      "evaluation/export_v2/full_leaf_overlay.py": 1,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/steps_compose.py": 4
+     }
+    },
+    {
+     "id": "exclusive",
+     "sites": {
+      "evaluation/export_v2/aqft_primitive.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 3,
+      "evaluation/export_v2/hybrid_census.py": 1,
+      "evaluation/export_v2/request.py": 1,
+      "evaluation/export_v2/steps_compose.py": 1,
+      "evaluation/intake_v2.py": 5
+     }
+    },
+    {
+     "id": "ledger",
+     "sites": {
+      "evaluation/export_v2/comparator_overlay.py": 3,
+      "evaluation/export_v2/full_board_b3.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 1,
+      "evaluation/export_v2/full_leaf_overlay.py": 5,
+      "evaluation/export_v2/hybrid_compose.py": 1,
+      "evaluation/export_v2/steps_compose.py": 5
+     }
+    },
+    {
+     "id": "primitive-expected",
+     "sites": {
+      "evaluation/export_v2/full_board_b3.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 5,
+      "evaluation/export_v2/full_leaf_overlay.py": 3,
+      "evaluation/export_v2/steps_compose.py": 8
+     }
+    },
+    {
+     "id": "primitive-selector",
+     "sites": {
+      "evaluation/export_v2/full_board_b3.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 2
+     }
+    },
+    {
+     "id": "primitive-sites",
+     "sites": {
+      "evaluation/export_v2/aqft_primitive.py": 1,
+      "evaluation/export_v2/full_board_b3.py": 1,
+      "evaluation/export_v2/full_board_primitive.py": 3,
+      "evaluation/export_v2/steps_compose.py": 2
+     }
+    }
+   ]
   }
  ],
  "schema": "freeing.pre-free-flips/v1"

@@ -417,17 +417,11 @@ FULL_BOARD_PRIMITIVE_SELECTIONS = {
     "catalyticB2": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "catalytic-b2"},
     "adaptiveB3": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "adaptive-b3"}}
 FULL_BOARD_PRIMITIVE_SELECTION = FULL_BOARD_PRIMITIVE_SELECTIONS["catalyticB2"]
-#: adaptiveB3 (a repeat-until-success probe atlas) RANKS on the full order-finding board wherever a circuit is built
-#: for it: the ancilla-free lowering builds one (`submittedOverflow := .shave`, the AF-B3 kick form priced by
-#: `export_v2.shave_kick.price_full`), and the row carries `rankedTKind: "expectedAdaptive"` so whatever reads
-#: `rankedT` knows it got an expected count. An expected T is ranked as what it is, not withheld.
-#: On the reference (`.grow`) full run no B3 projection is derived yet -- the probe replaces every phase-product leaf
-#: rotation there, and its division of the rotation pool and its live-qubit timeline have not been built -- so that
-#: pairing is refused for want of a derived price, and for nothing else.
-FULL_BOARD_B3_UNDERIVED = ("R:primitive-underived: submittedPrimitive := .adaptiveB3 ranks on the full order-finding "
-                           "board with the ancilla-free lowering (`submittedOverflow := .shave`), which builds the "
-                           "AF-B3 kick form. On the reference run no B3 circuit is derived, so there is no price to "
-                           "rank: declare `.shave` beside it, or use .catalyticB2")
+#: adaptiveB3 (a repeat-until-success probe atlas) RANKS on the full order-finding board: on the reference run
+#: (`export_v2.full_board_b3`, the probe at every phase site catalyticB2 kicks) and with the ancilla-free lowering
+#: (`submittedOverflow := .shave`, the AF-B3 kick form priced by `export_v2.shave_kick.price_full`). Its row carries
+#: `rankedTKind: "expectedAdaptive"`, so whatever reads `rankedT` knows it got an expected count. Where the atlas cannot
+#: certify the run's sites within the rotation pool, the price says so (`R:kick-b3-atlas`).
 #: The binding mismatch, as for the comparator and the full-run design.
 FULL_BOARD_PRIMITIVE_MISMATCH = "the compiled full-board primitive does not match the submitted Lean file"
 
@@ -437,7 +431,7 @@ def full_board_primitive_declared(source: str) -> Optional[str]:
     (`FULL_BOARD_PRIMITIVE_FORMS`) as its only mention of `submittedPrimitive`, directly inside
     `namespace PolicySubmission` (a tree's `TreePolicySubmission`), or None: omission, the explicit default (consumed first), or any other mention, which
     is left to `refuse_unqualified_primitive`'s three cause classes. `.adaptiveB3` in the same form is a full-board
-    form too (`FULL_BOARD_B3_UNDERIVED` states where it has a circuit). The uniform PhaseProduct leaf (`submittedPhaseLeaf := .uniform`) is catalyticB2 and
+    form too (on the reference run by `export_v2.full_board_b3`). The uniform PhaseProduct leaf (`submittedPhaseLeaf := .uniform`) is catalyticB2 and
     prints its selector, so it is `"catalyticB2"` here too (`leaf_declared`). Raises `Refused`.
 
     The recogniser is the CI source gate's (`policy_source.declared_full_board_primitive`), the same one the verifier
@@ -705,8 +699,9 @@ def bind_full_board_primitive(printed: Dict[str, Any], lean_source: str) -> Dict
     """full-board catalyticB2 evidence: the bound selector, the rule that prices it and the source it was compiled from. The price itself is
     `export_v2.full_board_primitive.price_run` on the same document. Raises `Refused`."""
     try:
-        from export_v2 import full_board_primitive as fbp
-        primitive = fbp.primitive_of(printed[PRIMITIVE_KEY])
+        from export_v2 import full_board_b3 as fb3, full_board_primitive as fbp
+        b3 = fb3.is_b3(printed[PRIMITIVE_KEY])
+        primitive = "adaptiveB3" if b3 else fbp.primitive_of(printed[PRIMITIVE_KEY])
     except ValueError as error:
         raise Refused("forshor", str(error)) from error
     if shave_readout(printed):
@@ -718,7 +713,7 @@ def bind_full_board_primitive(printed: Dict[str, Any], lean_source: str) -> Dict
                 "productSha256": sha256_hex(printed["shave_kick"]),
                 "sourceSha256": hashlib.sha256(lean_source.encode("utf-8")).hexdigest()}
     return {"primitive": primitive, "board": "full", "selection": dict(printed[PRIMITIVE_KEY]),
-            "pricingRule": fbp.RULE, "ruleSha256": fbp.rule_fingerprint(),
+            "pricingRule": fb3.RULE if b3 else fbp.RULE, "ruleSha256": fb3.rule_fingerprint() if b3 else fbp.rule_fingerprint(),
             "sourceSha256": hashlib.sha256(lean_source.encode("utf-8")).hexdigest()}
 
 
@@ -2340,9 +2335,6 @@ def policy_from_lean(eng, lean_text: str, forshor_tree: Optional[Path], workdir:
     # full board, and `.adaptiveB3` is admitted and ranked where the ancilla-free lowering builds it; everything
     # else keeps the standing refusal.
     full_primitive = qualify_readout and not qualify_primitive and full_board_primitive_declared(lean_text)
-    if full_primitive == "adaptiveB3" and overflow != "shave":
-        # the AF-B3 kick form is the full board's B3 circuit; the reference run has none (`FULL_BOARD_B3_UNDERIVED`)
-        raise Refused("format", FULL_BOARD_B3_UNDERIVED)
     # freeing:F3 begin
     if full_primitive and kind == "ptp":
         from export_v2 import ptp_route
@@ -3082,9 +3074,6 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         declared = full_board_primitive_declared(v["leanSource"])
         if declared is None:
             raise Refused("format", "primitive qualification is local only; publishing is not enabled")
-        if declared == "adaptiveB3" and overflow != "shave":
-            # the run's lowering derives no B3 circuit to price -- the same cause, and the same sentence, as intake
-            raise Refused("format", FULL_BOARD_B3_UNDERIVED)
         check_full_board_primitive_binding(printed, declared)
         check_full_board_primitive_beside_composed(printed)  # freeing:C3
         if bind_full_board_primitive(printed, v["leanSource"]) != qualification:
@@ -3524,7 +3513,10 @@ def publish_verification(v: Dict[str, Any], *, login: str, pull: int, url: str, 
         archived = archive_write(v, readout="semiclassical" if measured else "coherent",
                                  # freeing:F3 begin
                                  primitive="catalyticB2" if pp_preparation is not None or ptp_selection is not None
-                                 or (overflow == "shave" and full_primitive is not None) else None, design=design,
+                                 or (overflow == "shave" and full_primitive is not None) else
+                                 # the probe reprices the PhaseProduct row too, with no preparation words
+                                 "adaptiveB3" if (full_primitive or {}).get("backend") == "adaptive-b3" else None,
+                                 design=design,
                                  # freeing:F3 end
                                  **({"comparator": comparator} if comparator is not None else {}),
                                  **({"synthesis": synthesis_key} if synthesis_key is not None else {}),

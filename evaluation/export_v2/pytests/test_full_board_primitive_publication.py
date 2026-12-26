@@ -1,7 +1,7 @@
 """catalyticB2 on the full board publication: a full-board catalyticB2 result is published as `fullRun.primitive` (ranked first, fixed T) with
 `archive.primitive`; the archive records its `fullPrimitive` axis with its T kind; the publisher publishes a qualified
-receipt and refuses an unqualified or un-rederived one; adaptiveB3 is not built on full runs, so its
-request and its publication are refused by name (`R:exclusive`).
+receipt and refuses an unqualified or un-rederived one; adaptiveB3 is priced by its own rule (`full_board_b3`),
+and where its sites exceed what the atlas certifies its request and publication name that bound (`R:kick-b3-atlas`).
 
 WHAT IS REAL: the recorded compiled hybrid exports and the Lean sources ForShor compiled to print them (T1's fixtures,
 `test_hybrid_publication`), the engine and every overlay. ADDED: the `submitted_primitive` key and the
@@ -111,16 +111,17 @@ def test_a_b2_reference_measured_request_is_published_too(ctx):  # noqa: F811
             assert p["row"]["T"] == block["T"]
 
 
-def test_b3_is_refused_by_name_on_the_request(ctx):  # noqa: F811
-    """A full-board adaptiveB3 request prices nothing; it is refused `R:exclusive`, with or without words."""
+def test_b3_on_a_hybrid_request_is_priced_by_its_own_rule(ctx):  # noqa: F811
+    """A full-board adaptiveB3 request is priced by `full_board_b3`: on this hybrid census the probe sites exceed what the
+    atlas certifies within delta/2, so the request names that bound; B2's preparation words are not B3's; the archive key
+    of a B3 panel set is B3's selector."""
     doc, text = with_primitive("B", B3)
-    with pytest.raises(ValueError, match="^R:exclusive"):
+    with pytest.raises(ValueError, match="^R:kick-b3-atlas"):
         H.hybrid_request(ctx, "B", doc=doc, text=text)
-    with pytest.raises(ValueError, match="^R:exclusive"):
+    with pytest.raises(ValueError, match="reprice the PhaseProduct row of a catalyticB2 submission only"):
         H.hybrid_request(ctx, "B", doc=doc, text=text, pp_preparation=words(ctx))
-    with pytest.raises(KeyError):
-        request.archive_primitive_of([{"board": "full", "panel": {"fullRun": {"primitive": {
-            "primitive": "adaptiveB3", "backend": "adaptive-b3"}}}}])
+    assert request.archive_primitive_of([{"board": "full", "panel": {"fullRun": {"primitive": {
+        "primitive": "adaptiveB3", "backend": "adaptive-b3"}}}}]) == B3
 
 
 def test_b2_without_its_preparation_words_is_refused(ctx):  # noqa: F811
@@ -146,8 +147,10 @@ def test_the_archive_records_the_full_primitive_axis_with_its_kind(tmp_path):
     assert ap.check_entry(dict(entry)) == entry
     with pytest.raises(ap.ArchiveRefused, match="never the same claim"):
         ap.check_entry({**entry, "fullPrimitiveTKind": "expectedAdaptive"})
-    with pytest.raises(ap.ArchiveRefused):          # No full-board adaptiveB3 entry
-        ap.check_entry({"policy_id": "a" * 40, "fullPrimitive": "adaptiveB3", "fullPrimitiveTKind": "expectedAdaptive"})
+    b3 = {"policy_id": "a" * 40, "fullPrimitive": "adaptiveB3", "fullPrimitiveTKind": "expectedAdaptive"}
+    assert ap.check_entry(dict(b3)) == b3               # adaptiveB3's full-board T is an expectation, and says so
+    with pytest.raises(ap.ArchiveRefused, match="never the same claim"):
+        ap.check_entry({**b3, "fullPrimitiveTKind": "deterministic"})
     # catalyticB2 re-prices the PhaseProduct row at every delta as well as the full run: its axis is both boards.
     assert ap.KIND_DEFAULT["fullPrimitive"] is None and ap.AXIS_BOARD["fullPrimitive"] == "both"
     assert ap._kind_text(dict(ap.KIND_DEFAULT)) == str({"readout": "coherent", "primitive": None, "design": None})
@@ -240,16 +243,27 @@ def test_the_publisher_refuses_an_unqualified_or_unrederived_primitive(ctx, publ
     assert not publisher.sent
 
 
-def test_the_publisher_says_a_reference_run_has_no_b3_circuit(ctx, publisher, tmp_path):  # noqa: F811
-    """A receipt whose source and export declare .adaptiveB3 on a reference run: no B3 circuit is derived there, and
-    that -- not the kind of number its T is -- is what the refusal says."""
-    v = full_receipt(ctx, "B")
-    v["printed"]["submitted_primitive"] = dict(B3)
-    v["leanSource"] = v["leanSource"].replace(LINE["catalytic-b2"], LINE["adaptive-b3"])
-    v["leanSha256"] = ap.sha256(v["leanSource"])
-    with pytest.raises(intake_v2.Refused, match="R:primitive-underived") as caught:
+@pytest.mark.parametrize("case", ["reference", "hybrid"])
+def test_the_publisher_prices_b3_with_its_own_rule_and_names_the_atlas_bound(ctx, publisher, monkeypatch, tmp_path,
+                                                                            case):  # noqa: F811
+    """.adaptiveB3 on a reference or hybrid run is priced by its own rule (`full_board_b3`), not refused for want of a
+    derivation: the reference receipt binds that rule and is priced at publication, the hybrid's selection is priced at
+    verification. These runs have more phase sites than the atlas certifies within delta/2, so the price is the atlas's
+    refusal with its figures, and nothing is sent."""
+    from export_v2 import full_board_b3 as fb3
+    doc, text = MEASURED_B2[case]()
+    doc = dict(doc, submitted_primitive=dict(B3))
+    text = text.replace(LINE["catalytic-b2"].encode(), LINE["adaptive-b3"].encode())
+    atlas = "R:kick-b3-atlas: [0-9]+ kick sites; the B3 atlas certifies at most"
+    if case == "hybrid":        # the hybrid's selection is priced at verification (its one full row, at 1e-2)
+        with pytest.raises(intake_v2.Refused, match=atlas):
+            verified(ctx, monkeypatch, tmp_path, doc, text)
+        return
+    v = verified(ctx, monkeypatch, tmp_path, doc, text)
+    assert v["localFullBoardPrimitiveQualification"]["pricingRule"] == fb3.RULE
+    with pytest.raises(Exception, match=atlas):
         publisher.publish(v, tmp_path)
-    assert caught.value.reason == intake_v2.FULL_BOARD_B3_UNDERIVED and not publisher.sent
+    assert not publisher.sent
 
 
 # ---------------------------------------------------------------- B2 beside the coherent exponent-only design

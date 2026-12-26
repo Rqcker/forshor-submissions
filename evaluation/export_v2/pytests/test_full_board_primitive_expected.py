@@ -9,7 +9,7 @@ THE COMPOSITION UNDER TEST (`full_board_primitive.expected_with`):
     rate being the engine's KLMPP law (`fair.fb_site_t`, `fair.mf_site_t`) or the pinned table (direct); one measured
     ancilla while a channel method is in flight.
 A Step 4 method beside the hybrid is refused by name (the global method is priced, `full_leaf_overlay`); adaptiveB3
-is not built on full runs.
+is priced by its own rule (`full_board_b3`).
 
 WHAT IS REAL: the engine, the shipped template policy and the recorded compiled hybrid export B (`_hybrid_support`).
 NOT REAL: the one-panel mixture of methods is priced at the pricing layer (no Lean export declares all of them together).
@@ -127,8 +127,9 @@ def test_b2_on_the_hybrid_with_a_family_and_steps_1_2_5_is_one_composition(tpl):
         fbp.project_hybrid(P, coh, bound, B2, keep_rs=["step4"])
 
 
-def test_b3_beside_a_method_is_refused_by_name(tpl):
-    """adaptiveB3 is not built on full runs, with or without a synthesis method."""
+def test_b3_beside_a_method_is_priced_by_its_own_rule(tpl):
+    """adaptiveB3 beside a synthesis method is priced by `full_board_b3` (the composition is tested there); on this census
+    its sites exceed what the atlas certifies, and the price says so. Fails if it is refused for want of a rule."""
     P, _full = tpl
-    with pytest.raises(fbp.PrimitiveRefused, match="^R:exclusive"):
+    with pytest.raises(fbp.PrimitiveRefused, match="^R:kick-b3-atlas"):
         pricing.price_views(P, "t", "1e-2", ["full"], measured=True, full_primitive=B3, fallback={"step2": "fallback"})

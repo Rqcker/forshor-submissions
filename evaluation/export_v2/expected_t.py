@@ -3,7 +3,7 @@
 Expected-T results are published, labelled "expected T" and ranked by expected T. The methods
 are the synthesis methods (`fallback_overlay`: KLMPP fallback and mixed fallback by the engine's laws, and certified
 Ross-Selinger words priced by their measured mean, at a site's rotations), the phase-step fallback (fallback words at a
-modular-multiplication step's phase sites). adaptiveB3 is not built on full runs and is not one of them. Each producer
+modular-multiplication step's phase sites). adaptiveB3 is not one of them: on the full board it is the projection itself (`full_board_b3`), not a term. Each producer
 hands this module
 its TERMS; `compose` adds them to the deterministic price the panel would otherwise rank and returns the block the panel
 carries as `fullRun.expected`. The site's contract (`results-v2.ts` `expectedTSchema`, `checkPanel`) is the same shape,

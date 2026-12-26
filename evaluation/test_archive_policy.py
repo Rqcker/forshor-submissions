@@ -1001,14 +1001,17 @@ def test_catalytic_b2_beside_a_synthesis_method_is_archived_with_the_mixed_t_kin
     assert entry_of(only, HEAD)["tKind"] == "expected"
 
 
-def test_the_mixed_t_kind_is_for_the_pair_alone_and_the_other_primitive_keeps_its_refusal():
+def test_the_mixed_t_kind_is_for_the_b2_pair_alone_and_the_b3_pair_is_an_expectation():
     pair = {"policy_id": HEAD, "primitive": B2, "synthesis": FALLBACK_ALL}
     assert ap.check_entry({**pair, "tKind": ap.MIXED_T_KIND})["tKind"] == ap.MIXED_T_KIND
     for kind in ("deterministic", "expected", "expectedAdaptive", None):
         with pytest.raises(ap.ArchiveRefused, match="deterministicPlusExpected"):
             ap.check_entry({**pair, **({"tKind": kind} if kind else {})})
-    with pytest.raises(ap.ArchiveRefused, match="only `catalyticB2` has such a base"):
-        ap.check_entry({**pair, "primitive": B3, "tKind": ap.MIXED_T_KIND})
+    # adaptiveB3's expected base plus the method's expectation is an expectation, and records that kind only
+    assert ap.check_entry({**pair, "primitive": B3, "tKind": "expected"})["tKind"] == "expected"
+    for kind in (ap.MIXED_T_KIND, "expectedAdaptive", "deterministic"):
+        with pytest.raises(ap.ArchiveRefused, match="beside adaptiveB3 an 'expected' one"):
+            ap.check_entry({**pair, "primitive": B3, "tKind": kind})
     for alone in ({"policy_id": HEAD, "primitive": B2}, {"policy_id": HEAD, "synthesis": FALLBACK_ALL}, {"policy_id": HEAD}):
         with pytest.raises(ap.ArchiveRefused):
             ap.check_entry({**alone, "tKind": ap.MIXED_T_KIND})

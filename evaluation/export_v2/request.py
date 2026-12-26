@@ -291,18 +291,20 @@ def check_archive_comparator(request: Dict[str, Any]) -> None:
 
 #: The compiled selector of each full-board primitive (`PrimitiveSynthesis.attest _ .pp`).
 FULL_PRIMITIVE_SELECTIONS = {
-    "catalyticB2": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "catalytic-b2"}}
+    "catalyticB2": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "catalytic-b2"},
+    "adaptiveB3": {"schema": "forshor.primitive-selection/v1", "scope": "pp", "backend": "adaptive-b3"}}
 
 
 def full_primitive_of(compiled: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The full-board primitive selector a readout-route export carries, or None: catalyticB2 (a fixed T). An
-    adaptiveB3 selector is refused by name (`R:exclusive`, it is not built on full runs); anything else by the
-    overlay's own selector rule."""
-    from . import full_board_primitive as fbp
+    """The full-board primitive selector a readout-route export carries, or None: catalyticB2 (a fixed T, priced by
+    `full_board_primitive`) or adaptiveB3 (an expected T, priced by `full_board_b3`); anything else by the overlay's own
+    selector rule."""
+    from . import full_board_b3 as fb3, full_board_primitive as fbp
     if not isinstance(compiled, dict) or fbp.PRIMITIVE_KEY not in compiled:
         return None
     selection = compiled[fbp.PRIMITIVE_KEY]
-    fbp.primitive_of(selection)     # catalyticB2; adaptiveB3 refused by name (R:exclusive)
+    if not fb3.is_b3(selection):
+        fbp.primitive_of(selection)     # catalyticB2, or the selector rule's refusal
     # freeing:H6 begin
     from . import steps_compose
     return steps_compose.carry_rs_steps(json.loads(json.dumps(selection)), compiled)
@@ -818,6 +820,11 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
           and getattr(provider, "route", None) != SHAVE_OVERFLOW):
         raise ValueError("a catalyticB2 full-run submission reprices its PhaseProduct row: its catalyst "
                          "preparation words are required")
+    elif (full_primitive is not None and full_primitive.get("backend") == "adaptive-b3"
+          and getattr(provider, "route", None) != SHAVE_OVERFLOW):
+        # The same declaration selects the probe for the PhaseProduct row (`adaptive_b3_overlay`); it keeps no resident
+        # catalyst, so it needs no preparation words.
+        pp_primitive = full_primitive
     # freeing:C4 begin
     # freeing:C5 begin
     if aqft is not None and (hybrid is not None or primitive or (full_primitive is not None
@@ -935,7 +942,7 @@ def _build_request(policy_json, *, model, store, head_sha, pull_number, github_l
                                     # hybrid of the same call. Without one no keyword is passed.
                                     **({"full_primitive": full_primitive} if full_primitive is not None and full_here and not af_uniform_leaf
                                        else {}),
-                                    **({"primitive": pp_primitive, "preparation": pp_preparation[delta]}
+                                    **({"primitive": pp_primitive, "preparation": (pp_preparation or {}).get(delta)}
                                        if pp_primitive is not None else {}),
                                        **({"aqft": aqft} if aqft is not None else {}),
                                     # The selective kick on the full board at `mapping.DESIGN_DELTA` only; without one no keyword.

@@ -251,7 +251,8 @@ def diff(baseline: dict, now: dict, flips: dict, ids_before: dict, ids_now: dict
         if before[i] != after[i] and site_decl.get(i) != after[i]:
             moved = sorted(f for f in set(before[i]) | set(after[i]) if before[i].get(f) != after[i].get(f))
             out["siteChanges"].append(f"{i}: {moved}" + (" (differs from the declared sites)" if i in site_decl else ""))
-    out["declaredNotHappened"] += [f"newId {i} declared but not emitted" for i in sorted(new_ids - set(after))]
+    # an id one row introduced and a later row retired (`removedIds`) is declared gone, not missing
+    out["declaredNotHappened"] += [f"newId {i} declared but not emitted" for i in sorted(new_ids - set(after) - gone_ids)]
     out["declaredNotHappened"] += [f"removedId {i} declared but still emitted" for i in sorted(gone_ids & set(after))]
     out["declaredNotHappened"] += [f"siteChange {i} declared but its sites did not change" for i in sorted(site_decl)
                                    if i in before and i in after and before[i] == after[i]]

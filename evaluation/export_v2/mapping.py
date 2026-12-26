@@ -123,7 +123,10 @@ def ptp_lean_rule(engine_rule: str, row_id: str) -> str:
 
 
 def _full_primitive_block(result: Raw) -> Raw:
+    from . import full_board_b3
     from .full_board_primitive import panel_block
+    if result.get("pricingRule") == full_board_b3.RULE:
+        return full_board_b3.panel_block(result)
     return panel_block(result)
 
 
@@ -512,13 +515,13 @@ def ranked_price_of(full: Raw) -> Raw:
 
 
 def _deterministic_price_of(full: Raw, *, ranked: bool = False) -> Raw:
-    """The deterministic price a full run ranks without `fullRun.expected`: the full-board primitive (catalyticB2, the
-    only one built on full runs) first, then the hybrid, the composed readout + design, the readout, the
+    """The price a full run ranks without `fullRun.expected`: the full-board primitive (catalyticB2's deterministic T, or
+    adaptiveB3's expected one, which says so by its `rankedTKind`) first, then the hybrid, the composed readout + design, the readout, the
     design, the run's own."""
     if "primitive" in full:
         # The full-board primitive projection composes the readout, the design and the hybrid (one census, one
         # division of the pool, one gradient). Its T says which kind of number it is: `tDeterministic`, equal to T,
-        # named by `rankedTKind`; an expected T is never a full-board primitive (adaptiveB3 is refused).
+        # named by `rankedTKind`: catalyticB2's deterministic, adaptiveB3's an expectation (`full_board_b3`).
         result = full["primitive"]
         kind = result.get("rankedTKind")
         priced = {"deterministic": result.get("tDeterministic"), "expectedAdaptive": result.get("tExpectedAdaptive")}
@@ -526,9 +529,12 @@ def _deterministic_price_of(full: Raw, *, ranked: bool = False) -> Raw:
                 or any(v is not None for k, v in priced.items() if k != kind):
             raise ValueError("a full-board primitive price must name its T's kind and price exactly that one: a "
                              "deterministic T and an expected T are never read as the same number")
-        if kind != "deterministic" or result.get("primitive", "catalyticB2") != "catalyticB2":
-            raise ValueError("R:exclusive: an expected-T primitive (adaptiveB3) is not built on full runs; "
-                             "only catalyticB2's deterministic T is a full-board primitive price")
+        from . import full_board_b3 as fb3
+        b3 = result.get("primitive") == "adaptiveB3"
+        if (kind == "expectedAdaptive") != b3 or (b3 and result.get("pricingRule") != fb3.RULE) \
+                or result.get("primitive", "catalyticB2") not in ("catalyticB2", "adaptiveB3"):
+            raise ValueError("a full-board primitive is catalyticB2 with a deterministic T or adaptiveB3 with an expected "
+                             f"one, priced by its own rule ({fb3.RULE} for adaptiveB3)")
         if "hybrid" in full and not str(result.get("mode", "")).startswith("full-board-primitive-hybrid-"):
             raise ValueError("a full-board primitive beside a hybrid must be the hybrid's own projection")
         return result
@@ -882,6 +888,7 @@ def row_of(panel: Raw, *, origin: str, name: str, created_at: str, pull_request_
         # or a PhaseProduct leaf (on either board) whose T is an expectation.
         **({"tKind": "expected"} if (full and "expected" in full) or leaf_t_kind(panel) == "expected"
            or ((full or panel).get("afKick") or {}).get("rankedTKind") == "expectedAdaptive"
+           or ((full or {}).get("primitive") or {}).get("rankedTKind") == "expectedAdaptive"
            or ((full or {}).get("quotient") or {}).get("tKind") == "expected" else {}),
         "qubits": price["qubits"], "ladder": ladder_of(label), "ladderLabel": label,
         "createdAt": created_at, "pullRequestUrl": pull_request_url, "submissionId": submission_id,

@@ -157,11 +157,13 @@ def test_a_policy_without_a_primitive_takes_the_build_it_always_did(tmp_path):
     assert "--qualify-readout" not in argv
 
 
-def test_adaptive_b3_on_the_reference_run_says_no_circuit_is_derived(tmp_path):
-    """adaptiveB3 ranks where a circuit is built for it; the reference full run has none, and says so."""
+def test_adaptive_b3_on_the_reference_run_is_verified_and_bound_to_its_own_rule(tmp_path):
+    """adaptiveB3 on the reference full run takes the readout route's build and the verifier job binds it to its own
+    pricing rule (`full_board_b3`); the price itself is the publisher's (the atlas bound is checked there,
+    `test_full_board_primitive_publication`). Fails if the job refuses it for want of a derivation."""
+    from export_v2 import full_board_b3 as fb3
     doc, text = coherent_b2(FBP.B3)
     code, result, receipt, argv, log = verifier_job(tmp_path, doc, text.decode())
-    assert "--qualify-readout" in argv and (code, result["status"]) == (1, "failure") and receipt is None
-    assert result["checks"][-1]["details"].endswith(intake_v2.FULL_BOARD_B3_UNDERIVED)
-    # the cause named is the missing derivation, never the kind of number its T is
-    assert "ranks on the full order-finding board" in intake_v2.FULL_BOARD_B3_UNDERIVED
+    assert "--qualify-readout" in argv and (code, result["status"]) == (0, "success")
+    q = receipt["localFullBoardPrimitiveQualification"]
+    assert (q["primitive"], q["pricingRule"], q["ruleSha256"]) == ("adaptiveB3", fb3.RULE, fb3.rule_fingerprint())

@@ -234,25 +234,18 @@ def test_a_compiled_hybrid_export_with_b2_prices_through_price_run(key):
         hc.bind_compiled_hybrid(P, d, verifier_pin=readout_overlay.VERIFIER_PIN, lean_source=b"source")
 
 
-# --------------------------------------------------------------------------- adaptiveB3 stays off
-def test_adaptive_b3_is_refused_by_name_everywhere(ref):
-    """adaptiveB3 is not built on full runs. Fails if the reference run, the hybrid, the ranked price or the
-    expected composition prices it instead of refusing it by name."""
+# --------------------------------------------------------------------------- adaptiveB3 is its own rule's
+def test_adaptive_b3_is_not_this_modules_and_the_pipeline_takes_it_to_its_own(ref):
+    """This frozen module prices catalyticB2 and still refuses adaptiveB3 by name; the pipeline hands adaptiveB3 to
+    `full_board_b3` (its own rule, `test_full_board_b3.py`), so the ranked route never sees this refusal. Fails if the
+    frozen module starts pricing B3 itself, or the pipeline still routes B3 here."""
     P, full = ref
     for measured in (False, True):
         with pytest.raises(fbp.PrimitiveRefused, match="^R:exclusive"):
             fbp.project_reference(P, full, B3, measured=measured)
-    _h, _r, b = _hybrid("template", "measured")
-    with pytest.raises(fbp.PrimitiveRefused, match="^R:exclusive"):
-        fbp.project_hybrid(S.template_policy(), S.coherent_of("template"), b, B3)
-    with pytest.raises(fbp.PrimitiveRefused, match="^R:exclusive"):
+    with pytest.raises(fbp.PrimitiveRefused, match="^R:kick-b3-atlas"):
         pricing.price_views(P, "t", "1e-2", ["full"], measured=True, full_primitive=B3)
-    expected = {"T": 1.0, "tKind": "expectedAdaptive", "rankedTKind": "expectedAdaptive", "tExpectedAdaptive": 1.0,
-                "tDeterministic": None, "primitive": "adaptiveB3"}
-    with pytest.raises(ValueError, match="R:exclusive"):
-        mapping.ranked_price_of({"T": 2.0, "primitive": expected})
-    assert not hasattr(fbp, "divide_b3") and not Path(fbp.__file__).with_name("b3_atlases").exists()
-    from export_v2 import expected_t      # nor as a term of an expected full-run price
+    from export_v2 import expected_t      # never a term of an expected full-run price: it is the projection itself
     with pytest.raises(ValueError, match="is not one of"):
         expected_t.term(method="adaptive-b3", scope="pp:leaves", sites=1, T=1.0, qubits=0, rule="r", ruleSha256="0" * 64,
                         basis="b")
@@ -293,8 +286,9 @@ def test_b2_plus_fallback_on_a_scope_the_projection_did_not_keep_is_refused(ref)
 
 
 def test_an_expected_t_is_ranked_as_one_and_never_collapsed():
-    """mapping.ranked_price_of reads a primitive block by its own kind: a deterministic one (B2) is a base, an expected one
-    is refused. Fails if an expected T is read as deterministic or both kinds are offered."""
+    """mapping.ranked_price_of reads a primitive block by its own kind: a deterministic one is catalyticB2's, an expected one
+    adaptiveB3's under its own rule. Fails if an expected T is read as deterministic, both kinds are offered, or a kind is
+    accepted from the other primitive's rule."""
     det = {"T": 1.0, "tKind": "deterministic", "rankedTKind": "deterministic", "tDeterministic": 1.0, "tExpectedAdaptive": None}
     assert mapping.ranked_price_of({"T": 2.0, "primitive": det}) is det
     expected = {"T": 1.0, "tKind": "expectedAdaptive", "rankedTKind": "expectedAdaptive", "tExpectedAdaptive": 1.0,
@@ -303,8 +297,13 @@ def test_an_expected_t_is_ranked_as_one_and_never_collapsed():
                 {**expected, "tExpectedAdaptive": None}, {**expected, "tKind": "deterministic"}):
         with pytest.raises(ValueError, match="kind"):
             mapping.ranked_price_of({"T": 2.0, "primitive": bad})
-    with pytest.raises(ValueError, match="R:exclusive"):       # well-formed, but an expected T: not on full runs
+    with pytest.raises(ValueError, match="its own rule"):      # an expected T is adaptiveB3's, priced by its own rule
         mapping.ranked_price_of({"T": 2.0, "primitive": expected})
+    from export_v2 import full_board_b3 as fb3
+    b3 = {**expected, "primitive": "adaptiveB3", "pricingRule": fb3.RULE}
+    assert mapping.ranked_price_of({"T": 2.0, "primitive": b3}) is b3
+    with pytest.raises(ValueError, match="its own rule"):      # and catalyticB2's T is never an expectation
+        mapping.ranked_price_of({"T": 2.0, "primitive": {**det, "primitive": "adaptiveB3", "pricingRule": fb3.RULE}})
 
 
 def test_b2_reprices_the_phaseproduct_row_from_its_certified_preparation_words():

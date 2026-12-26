@@ -243,7 +243,7 @@ SYNTHESIS_EXPONENT_SITE = "exponent"
 #: The primitive priced on the FULL board (`export_v2.full_board_primitive`, the publish request's
 #: `archive.primitive`), a different axis from the standalone `primitive` above: it re-prices the full run and leaves the
 #: standalone row alone. Recorded with the kind of number its T is, as the standalone axis is (`fullPrimitiveTKind`).
-FULL_PRIMITIVE_T_KIND = {"catalyticB2": "deterministic"}     # adaptiveB3 is not built on full runs
+FULL_PRIMITIVE_T_KIND = {"catalyticB2": "deterministic", "adaptiveB3": "expectedAdaptive"}
 #: The approximate-QFT driver that was priced (the publish request's `archive.aqft`, the compiled
 #: `forshor.aqft-driver/v1` object; `export_v2.aqft_overlay`, the full board only). Shape only here: the values were bound
 #: by the intake (`intake_v2.compiled_aqft`) and re-derived by the request (`request.check_archive_aqft`).
@@ -703,9 +703,12 @@ def check_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
     primitive = entry.get("primitive")
     synthesis = entry.get("synthesis")
     if primitive is not None and synthesis is not None:
-        if primitive != "catalyticB2" or entry.get("tKind") != MIXED_T_KIND:
-            raise ArchiveRefused(f"a synthesis result beside {primitive} is a {MIXED_T_KIND!r} T (the primitive's deterministic base plus the "
-                                 "method's expectation) and only `catalyticB2` has such a base: it records that kind and nothing else")
+        # catalyticB2's deterministic base plus the method's expectation is its own kind; adaptiveB3's expected base plus the
+        # method's expectation is an expectation.
+        want = MIXED_T_KIND if primitive == "catalyticB2" else "expected" if primitive == "adaptiveB3" else None
+        if want is None or entry.get("tKind") != want:
+            raise ArchiveRefused(f"a synthesis result beside {primitive} is a {want!r} T: beside catalyticB2 a {MIXED_T_KIND!r} one "
+                                 "(its deterministic base plus the method's expectation), beside adaptiveB3 an 'expected' one")
     elif primitive is not None and entry.get("tKind") != PRIMITIVE_T_SITE_KIND.get(primitive):
         raise ArchiveRefused(f"{primitive} prices a {PRIMITIVE_T_SITE_KIND.get(primitive)!r} T, not a "
                              f"{entry.get('tKind')!r} one; a deterministic and an expected T are never the same claim")
@@ -1216,7 +1219,7 @@ def write_policy(checkout: Path, v: Dict[str, Any], *, login: str, pull: int, he
                                    + tuple(key for key in COMPARATOR_OPTIONAL_KEYS if key in comparator)}
         if synthesis is not None:
             entry["synthesis"] = {site: synthesis[site] for site in sorted(synthesis)}
-            entry["tKind"] = MIXED_T_KIND if primitive is not None else "expected"     # freeing:audit-fix B3
+            entry["tKind"] = MIXED_T_KIND if primitive == "catalyticB2" else "expected"     # freeing:audit-fix B3
         if full_primitive is not None:
             entry["fullPrimitive"] = full_primitive
             entry["fullPrimitiveTKind"] = FULL_PRIMITIVE_T_KIND[full_primitive]

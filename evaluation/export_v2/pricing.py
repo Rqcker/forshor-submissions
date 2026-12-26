@@ -581,8 +581,11 @@ def full_hooks(P: Any, full: Dict[str, Any], view_full: Dict[str, Any], delta_ke
         # gradient). The sites a synthesis method names stay rotations (`keep_rs`): one method per site.
         from . import full_board_primitive as fbp
         keep = fbp.kept_scopes(fallback)
+        # adaptiveB3 (`full_board_b3`): the same census, its own division of the pool and frame
+        from . import full_board_b3 as fb3
+        b3 = fb3.is_b3(dict(full_primitive))
         # freeing:C5 begin
-        if aqft is not None:
+        if aqft is not None:       # catalyticB2 only: adaptiveB3 beside the driver is Lean's `OptIn.aqftExclusive`
             from .aqft_primitive import project as _aqft_primitive_project
             view_full["primitive"] = json.loads(json.dumps(_aqft_primitive_project(
                 P, full, view_full["aqft"], full_primitive, design=design, fallback=fallback)))
@@ -591,9 +594,14 @@ def full_hooks(P: Any, full: Dict[str, Any], view_full: Dict[str, Any], delta_ke
         # freeing:C3 freeing:H6 begin
         from . import steps_compose
         keep = sorted(set(keep) | set(getattr(full_primitive, "rs_steps", ())))
-        view_full["primitive"] = json.loads(json.dumps(
-            fbp.project_hybrid(P, full, hybrid, full_primitive, keep_rs=keep) if hybrid is not None else
-            steps_compose.project_primitive(P, full, full_primitive, design=design, measured=measured, keep_rs=keep)))
+        if b3:
+            view_full["primitive"] = json.loads(json.dumps(
+                fb3.project_hybrid(P, full, hybrid, dict(full_primitive), keep_rs=keep) if hybrid is not None else
+                fb3.project_reference(P, full, dict(full_primitive), design=design, measured=measured, keep_rs=keep)))
+        else:
+            view_full["primitive"] = json.loads(json.dumps(
+                fbp.project_hybrid(P, full, hybrid, full_primitive, keep_rs=keep) if hybrid is not None else
+                steps_compose.project_primitive(P, full, full_primitive, design=design, measured=measured, keep_rs=keep)))
         # freeing:C3 freeing:H6 end
         if fallback:
             # As without the primitive: beside the semiclassical readout, or beside the coherent HRS-PP-hybrid (B2's
@@ -602,6 +610,8 @@ def full_hooks(P: Any, full: Dict[str, Any], view_full: Dict[str, Any], delta_ke
                 raise ValueError(f"a synthesis-method design is priced beside the semiclassical readout or the coherent "
                                  f"HRS-PP-hybrid at delta {DESIGN_DELTA} only, not {delta_key}")
             from .steps_compose import expected_with       # freeing:H7 (full_leaf_overlay.expected_with when no step is composed)
+            if b3:
+                expected_with = fb3.expected_with
             expected, synthesis = expected_with(P, full, view_full, fallback)
             view_full["expected"] = json.loads(json.dumps(expected))
             view_full["synthesis"] = json.loads(json.dumps(synthesis))
