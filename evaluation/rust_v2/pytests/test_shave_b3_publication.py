@@ -114,20 +114,34 @@ def test_shave_b3_entry_is_verified_archived_and_published(tmp_path: Path):
         assert "rustPrimitive" not in item["panel"]["shave"]
 
 
-CATALYTIC_B2_BILL = {  # ForShor-Rust's bill for the same entry with catalytic-b2, PhaseProduct board, delta 1e-2
-    "Q": 4156, "T": 477712938.0, "T_kind": "deterministic",
-    "attribution": {"arithmetic_T": 2024096, "bits": 33, "carries": 30, "method": "catalytic-b2", "overflow": "shave",
-                    "phase_T": 475688268, "prep_T": 574, "prep_budget": "1/400", "resident": 30, "rounding_share": "1/400",
-                    "sites": 3931308},
+CATALYTIC_B2_BILL = {  # ForShor-Rust's bill for the same entry with catalytic-b2, PhaseProduct board, delta 1e-2:
+    # on an ancilla-free walk the primitive is the walk's own B2u kick form, which merges the walk's three rotations per
+    # controlled phase into one kick per pair parity and one per qubit's merged phase.
+    "Q": 4152, "T": 185730961.22927672, "T_kind": "FIT", "base": 2024096, "controlled": False,
+    "counts": {"and": 0, "rotation": 0, "toffoli": 506024},
+    "kick": {"W": 31, "carries": 28, "catalyst": 28, "form": "b2u", "phase_T": 183705682,
+             "prep_T": 1183.2292767287636, "sites": 1625714},
+}
+# The same primitive on the PhaseTripleProduct walk, which kicks each of the walk's rotations and recounts its
+# preparation from the pinned words.
+PTP_B2_BILL = {
+    "Q": 6218, "T": 116302703251.0, "T_kind": "deterministic",
+    "attribution": {"arithmetic_T": 1235588976, "bits": 40, "carries": 37, "method": "catalytic-b2",
+                    "overflow": "shave", "phase_T": 115067113692, "prep_T": 583, "prep_budget": "1/400",
+                    "resident": 37, "rounding_share": "1/400", "sites": 772262508},
 }
 WALK = {"tBreakdown": {"tFromToffoliClass": 2024096}, "gateCounts": {"rotation": 3931308}}
+PTP_WALK = {"tBreakdown": {"tFromToffoliClass": 1235588976}, "gateCounts": {"rotation": 772262508}}
 
 
 def test_catalytic_b2_on_the_walk_is_re_derived_from_its_census():
     blk = export_site_v2.build_af_primitive_block(WALK, CATALYTIC_B2_BILL, "pp", "1e-2")
-    assert (blk["form"], blk["qubits"], blk["rankedT"], blk["tKind"]) == ("AF-B2u", 4096 + 30 + 30, 477712938, "deterministic")
-    for path, value in ((("attribution", "phase_T"), 475688269), (("attribution", "bits"), 32), (("attribution", "rounding_share"), "1/200"),
-                        (("Q",), 4155), (("T_kind",), "expected")):
+    assert (blk["form"], blk["qubits"], blk["rankedT"], blk["tKind"]) == ("AF-B2u", 4096 + 28 + 28, 185730961.22927672, "deterministic")
+    assert blk["sites"] < WALK["gateCounts"]["rotation"]                      # the kick form merges the walk's rotations
+    assert blk["roundingShare"] == blk["prepBudget"] == "1/400"
+    for path, value in ((("kick", "phase_T"), 183705683), (("kick", "W"), 30), (("kick", "sites"), 3931309),
+                        (("kick", "prep_T"), 574.0), (("counts", "toffoli"), 506025), (("Q",), 4151), (("T",), 185730962.0),
+                        (("controlled",), True)):
         bill = copy.deepcopy(CATALYTIC_B2_BILL)
         target = bill
         for k in path[:-1]:
@@ -137,3 +151,18 @@ def test_catalytic_b2_on_the_walk_is_re_derived_from_its_census():
             export_site_v2.build_af_primitive_block(WALK, bill, "pp", "1e-2")
     with pytest.raises(RuntimeError):
         export_site_v2.build_af_primitive_block(WALK, CATALYTIC_B2_BILL, "ptp", "1e-2")
+
+
+def test_catalytic_b2_on_the_triple_product_walk_kicks_each_rotation():
+    blk = export_site_v2.build_af_primitive_block(PTP_WALK, PTP_B2_BILL, "ptp", "1e-2")
+    assert (blk["form"], blk["qubits"], blk["rankedT"]) == ("AF-B2u", 3 * 2048 + 37 + 37, 116302703251)
+    assert blk["sites"] == PTP_WALK["gateCounts"]["rotation"]
+    for path, value in ((("attribution", "phase_T"), 115067113693), (("attribution", "bits"), 39),
+                        (("attribution", "rounding_share"), "1/200"), (("Q",), 6217), (("T_kind",), "expected")):
+        bill = copy.deepcopy(PTP_B2_BILL)
+        target = bill
+        for k in path[:-1]:
+            target = target[k]
+        target[path[-1]] = value
+        with pytest.raises(RuntimeError):
+            export_site_v2.build_af_primitive_block(PTP_WALK, bill, "ptp", "1e-2")
