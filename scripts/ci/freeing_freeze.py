@@ -188,6 +188,9 @@ BYTE_READERS_EXEMPT = {
     # freeing:H3 end
     EXPORT + "ptp_leaf_overlay.py": "row F2: hashes itself and pp_leaf_overlay.py and phase_leaf.py, both frozen",
     EXPORT + "ptp_primitive_overlay.py": "row F3: hashes itself and primitive_overlay.py, which is frozen",
+    # freeing:B3R -- the adaptive primitive's own pricer, beside the frozen catalytic one
+    EXPORT + "adaptive_b3_overlay.py": "row B3R: hashes its own bytes and primitive_overlay.py's, which is frozen; it "
+                                       "prices the adaptive arm the frozen overlay never priced and edits no frozen byte",
     EXPORT + "receipt_origin.py": "reads the repository state for the receipt stamp, not a price input",
     EXPORT + "synthesis_table.py": "self-checks the table against pin.json (both frozen)",
     EXPORT + "negation_overlay.py": "hashes its own bytes for the scratch-negation annotation's ruleSha256 (row I1)",   # freeing:I1
