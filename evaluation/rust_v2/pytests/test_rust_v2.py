@@ -3689,7 +3689,7 @@ COMPOSE_REPLAY_DIR = Path(__file__).resolve().parent / "data"
 
 
 def _compose_replay_runner():
-    """Replays pinned ForShor-Rust v1.0.0 responses recorded for `data/compose_full_board_cases.json` (circuit_ir stripped)."""
+    """Replays pinned ForShor-Rust v1.1.0 responses recorded for `data/compose_full_board_cases.json` (circuit_ir stripped)."""
     import gzip
 
     recorded = json.loads(gzip.decompress((COMPOSE_REPLAY_DIR / "compose_full_board_replay.json.gz").read_bytes()))

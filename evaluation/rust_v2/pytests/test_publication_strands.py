@@ -9,7 +9,8 @@ verification sealed:
 * catalytic-b2 beside the HRS-PP-hybrid, alone and beside a catalytic Step 2: the verifier bills it per comparator slot,
   and the publisher prices it as `fullRun.primitive` from those rows;
 * catalytic-b2 and the uniform leaf (its kick form) on the ancilla-free PhaseTripleProduct walk: the verifier prices the
-  uniform B2 kick at every site; the panel stays the plain walk and the kick sits beside it as `shave.rustPrimitive`.
+  walk's B2u kick form (one clean transient beside the kick's own qubits); the panel stays the plain walk and the kick sits
+  beside it as `shave.rustPrimitive`.
 """
 from __future__ import annotations
 
@@ -133,30 +134,31 @@ def test_the_kick_on_the_ancilla_free_triple_product_walk_publishes_at_its_seale
     for d in DELTAS:
         item = rows[("ptp", d)]
         prim = item["panel"]["shave"]["rustPrimitive"]
-        assert item["row"]["qubits"] == bills[f"ptp/{d}"]["Q"] == 3 * 2048 + prim["residentSlots"] + prim["carries"]
+        # v1.1.0 prices it as the walk's B2u kick form: the slices' `and` blocks hold one clean transient beside the kick.
+        assert prim["form"] == "AF-B2u" and prim["transientQubits"] == 1
+        assert item["row"]["qubits"] == bills[f"ptp/{d}"]["Q"] == 3 * 2048 + 1 + prim["residentSlots"] + prim["carries"]
         assert item["row"]["T"] == prim["rankedT"] and math.isclose(item["row"]["T"], float(bills[f"ptp/{d}"]["T"]), rel_tol=1e-9)
         assert item["panel"]["shave"]["qubits"] == item["panel"]["qubits"]
-    assert [rows[("ptp", d)]["row"]["qubits"] for d in DELTAS] == [6224, 6234, 6236, 6250]
+    assert [rows[("ptp", d)]["row"]["qubits"] for d in DELTAS] == [6223, 6233, 6237, 6249]
 
 
-def test_a_walk_kick_bill_that_does_not_add_up_is_refused():
+def test_a_walk_kick_bill_that_does_not_add_up_is_refused(tmp_path: Path):
+    _bills, rows = _verify_and_publish(tmp_path, "af_ptp_kick_b2")
+    panel = rows[("ptp", "1e-2")]["panel"]
     recorded = json.loads(gzip.decompress((DATA / "af_ptp_kick_b2_replay.json.gz").read_bytes()))
     bill = next(res["bill"] for _env, res in recorded.values()
-                if res and isinstance(res["bill"].get("attribution"), dict) and res["bill"]["attribution"].get("method") == "catalytic-b2")
-    panel = {"tBreakdown": {"tFromToffoliClass": int(bill["attribution"]["arithmetic_T"])},
-             "gateCounts": {"rotation": int(bill["attribution"]["sites"])}}
-    delta = bill.get("delta") or "1e-2"
-    delta = delta if delta in export_site_v2.DELTA_EXACT else "1e-2"
-    export_site_v2.build_af_primitive_block(panel, bill, "ptp", delta)
+                if res and (res["bill"].get("kick") or {}).get("form") == "b2u" and res["bill"].get("delta") in (None, "1e-2"))
+    export_site_v2.build_af_primitive_block(panel, bill, "ptp", "1e-2")
     mutations = [
-        lambda b: b["attribution"].__setitem__("phase_T", b["attribution"]["phase_T"] + 1),
-        lambda b: b["attribution"].__setitem__("carries", b["attribution"]["carries"] - 1),
+        lambda b: b["kick"].__setitem__("phase_T", b["kick"]["phase_T"] + 1),
+        lambda b: b["kick"].__setitem__("carries", b["kick"]["carries"] - 1),
+        lambda b: b["kick"].__setitem__("transient", 0),
+        lambda b: b["kick"].__setitem__("kick_ands", b["kick"]["kick_ands"] + 1),
         lambda b: b.__setitem__("Q", b["Q"] - 1),
-        lambda b: b["attribution"].__setitem__("rounding_share", "1/100000000000000000000"),
-        lambda b: b["attribution"].__setitem__("overflow", "grow"),
+        lambda b: b["kick"].__setitem__("prep_T", b["kick"]["prep_T"] + 1),
     ]
     for mutate in mutations:
         b = copy.deepcopy(bill)
         mutate(b)
         with pytest.raises(RuntimeError):
-            export_site_v2.build_af_primitive_block(panel, b, "ptp", delta)
+            export_site_v2.build_af_primitive_block(panel, b, "ptp", "1e-2")
