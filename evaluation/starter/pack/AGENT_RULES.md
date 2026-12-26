@@ -313,7 +313,7 @@ A design option changes the circuit that the harness prices. Declare an option i
 - **RULE-145** Price a design option at δ = 0.01 only. The harness does this for a design, the HRS comparator, a rotations leaf, and a `.cma` leaf.
 - **RULE-146** Keep every allowance of the HRS comparator inside the rotation pool of δ = 0.01. The id is `R:budget`.
 - **RULE-147** Build and check the file that you submit. Make sure that the compiled design is the same as the declared design.
-- **RULE-148** Do not offer a local-only option as a way to score. The options `.adaptiveB3` and a standalone primitive run locally and do not publish.
+- **RULE-148** Do not offer a local-only option as a way to score. A standalone primitive runs locally and does not publish.
 
 **Table 6. Selectors, types, and shipped forms**
 
