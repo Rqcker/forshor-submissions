@@ -36,7 +36,7 @@ class PublishLane(unittest.TestCase):
         text = code(WORKFLOWS["publish-results.yml"])
         dispatch = text.split("workflow_dispatch:\n", 1)[1].split("\n  workflow_run:\n", 1)[0]
         inputs = re.findall(r"(?m)^      ([a-z0-9_]+):\s*$", dispatch)
-        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run", "migrate_input_sha256", "migrate_legacy_snapshot", "retire_submissions", "retire_reason", "reprice_submission", "reprice_reason"])
+        self.assertEqual(inputs, ["source_run_id", "source_run_attempt", "migrate_epoch", "dry_run", "migrate_input_sha256", "migrate_legacy_snapshot", "migrate_input_url", "migrate_input_gzip_sha256", "retire_submissions", "retire_reason", "reprice_submission", "reprice_reason"])
         block = {name: re.search(rf"(?m)^      {name}:\n((?:        .*\n)+)", dispatch + "\n").group(1) for name in inputs}
         self.assertIn("type: boolean", block["migrate_epoch"])
         self.assertIn("default: false", block["migrate_epoch"])
@@ -69,6 +69,16 @@ class PublishLane(unittest.TestCase):
         self.assertIn("REPRICE_LEGACY_SNAPSHOT: ${{ inputs.migrate_legacy_snapshot }}", job)
         self.assertNotIn("inputs.migrate_input_sha256", text.replace("REPRICE_INPUT_SHA256: ${{ inputs.migrate_input_sha256 }}", ""))
         self.assertNotIn("inputs.migrate_legacy_snapshot", text.replace("REPRICE_LEGACY_SNAPSHOT: ${{ inputs.migrate_legacy_snapshot }}", ""))
+        # Staging from a release asset: also environment values only, in a step that runs only when a URL is named, before the
+        # migration request and after the identity is obtained; the staging script is unit-tested before any identity.
+        self.assertIn("REPRICE_INPUT_URL: ${{ inputs.migrate_input_url }}", job)
+        self.assertIn("REPRICE_INPUT_GZIP_SHA256: ${{ inputs.migrate_input_gzip_sha256 }}", job)
+        self.assertNotIn("inputs.migrate_input_url", text.replace("REPRICE_INPUT_URL: ${{ inputs.migrate_input_url }}", "").replace("if: inputs.migrate_input_url != ''", ""))
+        self.assertNotIn("inputs.migrate_input_gzip_sha256", text.replace("REPRICE_INPUT_GZIP_SHA256: ${{ inputs.migrate_input_gzip_sha256 }}", ""))
+        self.assertIn("run: python3 -I scripts/ci/stage_reprice_input.py", job)
+        self.assertLess(job.index("test_stage_reprice_input.py"), job.index("google-github-actions/auth@"))
+        self.assertLess(job.index("google-github-actions/auth@"), job.index("stage_reprice_input.py\n"))
+        self.assertLess(job.index("stage_reprice_input.py\n"), job.index("scripts/ci/migrate_epoch.py --real"))
 
     def test_the_retirement_is_manual_main_only_queued_with_publications_dry_by_default_and_takes_its_inputs_as_data(self):
         text = code(WORKFLOWS["publish-results.yml"])
