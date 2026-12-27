@@ -31,6 +31,16 @@ on:
         required: false
         default: ''
         type: string
+      migrate_input_url:
+        description: With migrate_input_sha256, stage the input from this ForShor-Rust release asset (gzipped) before migrating (leave empty if already staged)
+        required: false
+        default: ''
+        type: string
+      migrate_input_gzip_sha256:
+        description: With migrate_input_url, the sha256 of the gzipped asset (refused on any mismatch)
+        required: false
+        default: ''
+        type: string
       retire_submissions:
         description: Operator retirement of published submissions, comma-separated full 40-hex ids (leave empty otherwise)
         required: false
@@ -369,7 +379,9 @@ jobs:
   # write. dry_run (the default) writes nothing and prints the parity report; the real run moves the pointer once, and a second
   # real run is refused because the live epoch has changed. Same queue as publications, so it never overlaps one.
   # With migrate_input_sha256 (and migrate_legacy_snapshot) it is a re-pricing migration: the operator has staged the input in the
-  # publisher (POST /v2/migrate-epoch/stage), and the publisher checks every row against it before any write.
+  # publisher (POST /v2/migrate-epoch/stage), and the publisher checks every row against it before any write. With
+  # migrate_input_url and migrate_input_gzip_sha256 this job stages it first: it downloads the gzipped input from a ForShor-Rust
+  # release asset, refuses it unless its sha256 matches, and sends it to the stage route under the CI identity.
   migrate-epoch:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrate_epoch && inputs.retire_submissions == '' && inputs.reprice_submission == ''
     runs-on: ubuntu-24.04
@@ -390,7 +402,9 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Test the migration request
-        run: python3 -m unittest discover -s scripts/ci -p 'test_migrate_epoch.py'
+        run: |
+          python3 -m unittest discover -s scripts/ci -p 'test_migrate_epoch.py'
+          python3 -m unittest discover -s scripts/ci -p 'test_stage_reprice_input.py'
       - name: Obtain short-lived publisher identity
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
@@ -401,6 +415,15 @@ jobs:
           id_token_audience: ${{ vars.PUBLISHER_URL }}
           id_token_include_email: true
           create_credentials_file: false
+      - name: Stage the re-pricing input from the release asset
+        if: inputs.migrate_input_url != ''
+        timeout-minutes: 10
+        env:
+          PUBLISHER_TOKEN: ${{ steps.google.outputs.id_token }}
+          REPRICE_INPUT_URL: ${{ inputs.migrate_input_url }}
+          REPRICE_INPUT_GZIP_SHA256: ${{ inputs.migrate_input_gzip_sha256 }}
+          REPRICE_INPUT_SHA256: ${{ inputs.migrate_input_sha256 }}
+        run: python3 -I scripts/ci/stage_reprice_input.py
       - name: Migrate the live epoch inside the publisher
         timeout-minutes: 12
         env:
